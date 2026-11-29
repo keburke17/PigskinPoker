@@ -2758,3 +2758,34 @@ none since 2010, bar 2020) are not covered: Scott named Wednesday.
 **Considered and not taken:** freezing any player whose game has kicked off so he cannot
 be stolen, redrawn or blocked. It would handle any day, but it is a change to what a
 scheme can do rather than when it runs. Left for Scott if Wednesday is not enough.
+
+---
+
+### OQ-42. Live numbers during the games. **[OPEN - raised 2026-11-28 by Kyle, for Scott]**
+
+**The problem.** Nothing moves on a Sunday afternoon. nflverse posts stats after each
+group of games, so the Scoreboard sits still until a pull lands hours later. Kyle has a
+balldontlie trial that reports stats while games are being played, and wants to pilot
+showing them. The plumbing is in `docs/LIVE-STATS-PILOT.md`; **how it looks and feels is
+yours.**
+
+**What is fixed either way:** live numbers are unofficial and display only. They never
+finalize a week, never overwrite a line the commissioner typed or the nflverse pull
+filled, and are replaced by the official numbers when those land. The trial may end with
+the plan dropped, so the pilot must switch off cleanly. **Kyle, 2026-11-28:** it is a
+per-league switch, off by default, so you can turn it on for your own league first.
+
+**Questions:**
+
+1. **Where do live numbers show?** Scoreboard only, or also My Team (per player) and
+   Rosters?
+2. **Does the projected standings column move live**, or only players' points and team
+   totals? (Recommendation: it moves, labelled live - it is already a projection.)
+3. **How is "live" told apart from "official"?** A badge, a colour, wording such as "LIVE -
+   unofficial until stats are final"? And what, if anything, when the official number
+   later differs from the last live one (it usually will, by a little)?
+4. **The Coach card mid-game.** Show "leading 14-10", or nothing until the game is final?
+5. **A player's game state.** Not started / in progress (with quarter and clock?) / final.
+6. **Refresh.** Updates itself about once a minute, or a refresh button?
+7. **Commissioner stat entry.** Should live numbers ever be offered as a one-tap fill?
+   (Recommendation: not in the pilot - that is the line between a view and finalize.)
