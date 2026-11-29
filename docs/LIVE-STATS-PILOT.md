@@ -1,8 +1,26 @@
 # Live in-game stats - a pilot on balldontlie
 
 **Status: planned, not built.** Prepared by Kyle on 2026-11-28, while a balldontlie trial
-key is in hand. What the numbers look like on screen is Scott's to decide - OQ-41 in
+key is in hand. **Kyle's decisions, 2026-11-28, are in the next section.** What the numbers look like on screen is Scott's to decide - OQ-41 in
 `docs/OPEN-QUESTIONS.md`. This file is the plumbing and the reasoning behind it.
+
+## Decided (Kyle, 2026-11-28)
+
+- **Display only.** balldontlie is not a source for scoring. Final numbers stay with
+  nflverse and the existing stats pull; changing that would be a separate decision.
+- **Opt-in per league, off by default.** A new `leagues.live_stats` boolean, default
+  false, beside `auto_pull_stats` / `notify_members`, turned on by the commissioner -
+  so Scott can switch it on for his own league first. The minute job makes no request
+  unless at least one league has it on AND a game is in progress.
+- **Storage A, the table.** The switch is a migration anyway, so the table rides in the
+  same one: a single `db:push`, server-only, added to `SECRETS` in
+  `scripts/verify-grants.mjs`.
+- **The plan continues after the trial.** The trial is 7 days; Kyle intends to keep a
+  paid plan afterwards (GOAT, 600/min), so the trial's 5/min is a limit for the first
+  week only. Until then the compare tool on the Mac mini (through 2026-12-05) shares
+  the same key and the same 5/min - pace by the headers, and expect skipped minutes.
+- **The key is in Netlify, production only.** Deploy previews have no key and show no
+  live numbers, which is the intended behaviour, not a fault.
 
 ## The idea in one paragraph
 
@@ -132,14 +150,12 @@ there is nothing to repair.
 projected standings points move with them, how "live" is told apart from "official",
 what a Coach card says mid-game, and how often the screen refreshes.
 
-**Kyle**
-- Add `BALLDONTLIE_API_KEY` in Netlify (Functions scope; **production only** - deploy
-  previews would otherwise burn the same 5/min), and in `.env.local` to try it locally.
-- Confirm when the trial ends, and whether in-progress stats are an ALL-STAR or a GOAT
-  feature (`tools/compare/README.md` lists `/stats` as ALL-STAR).
-- Choose storage A, B or C; with A, `npm run db:push` once it is merged.
-- Every league, or an opt-in switch? A switch is a `leagues` column, so a migration;
-  every-league is simpler for a pilot, and the key is the off switch.
+**Kyle** - done except two steps:
+- ~~Add `BALLDONTLIE_API_KEY` in Netlify~~ - done 2026-11-28, production only.
+- ~~Trial end, storage, opt-in~~ - decided, above.
+- Still to confirm: whether in-progress stats are an ALL-STAR or a GOAT feature
+  (`tools/compare/README.md` lists `/stats` as ALL-STAR) - this decides which plan to buy.
+- `npm run db:push` once the pilot's migration is merged.
 
 ## Rough size
 
@@ -149,7 +165,8 @@ what a Coach card says mid-game, and how often the screen refreshes.
 | Match + snapshot rules, pure | `server/liveStats.js` + tests | medium |
 | Minute job, guarded on kickoffs and the key | `netlify/functions/live-stats-scheduled.mjs`, `netlify.toml` | small |
 | Read route | `server/operations.js`, `netlify/functions/api.mjs` | small |
-| Table (option A) | one migration, `scripts/verify-grants.mjs` | small |
+| Table + `leagues.live_stats` switch | one migration, `scripts/verify-grants.mjs` | small |
+| The commissioner's on/off switch | league settings screen, `setLiveStats` route | small |
 | Overlay on a copy of state, pure | `src/engine/` or `src/components/` helper + tests | small |
 | The screen | Scott's design | depends on OQ-41 |
 

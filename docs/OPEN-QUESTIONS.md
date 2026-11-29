@@ -2772,7 +2772,8 @@ yours.**
 **What is fixed either way:** live numbers are unofficial and display only. They never
 finalize a week, never overwrite a line the commissioner typed or the nflverse pull
 filled, and are replaced by the official numbers when those land. The trial may end with
-the plan dropped, so the pilot must switch off cleanly.
+the plan dropped, so the pilot must switch off cleanly. **Kyle, 2026-11-28:** it is a
+per-league switch, off by default, so you can turn it on for your own league first.
 
 **Questions:**
 
