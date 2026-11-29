@@ -1,7 +1,7 @@
 # Live in-game stats - a pilot on balldontlie
 
 **Status: planned, not built.** Prepared by Kyle on 2026-11-28, while a balldontlie trial
-key is in hand. **Kyle's decisions, 2026-11-28, are in the next section.** What the numbers look like on screen is Scott's to decide - OQ-41 in
+key is in hand. **Kyle's decisions, 2026-11-28, are in the next section.** What the numbers look like on screen is Scott's to decide - OQ-42 in
 `docs/OPEN-QUESTIONS.md`. This file is the plumbing and the reasoning behind it.
 
 ## Decided (Kyle, 2026-11-28)
@@ -146,7 +146,7 @@ there is nothing to repair.
 
 ## What needs whom
 
-**Scott** - OQ-41: everything a manager sees. Where live numbers appear, whether the
+**Scott** - OQ-42: everything a manager sees. Where live numbers appear, whether the
 projected standings points move with them, how "live" is told apart from "official",
 what a Coach card says mid-game, and how often the screen refreshes.
 
@@ -168,7 +168,7 @@ what a Coach card says mid-game, and how often the screen refreshes.
 | Table + `leagues.live_stats` switch | one migration, `scripts/verify-grants.mjs` | small |
 | The commissioner's on/off switch | league settings screen, `setLiveStats` route | small |
 | Overlay on a copy of state, pure | `src/engine/` or `src/components/` helper + tests | small |
-| The screen | Scott's design | depends on OQ-41 |
+| The screen | Scott's design | depends on OQ-42 |
 
 About two working sessions for the plumbing; the screen on top once Scott has said what
 it should be.

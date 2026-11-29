@@ -2761,7 +2761,7 @@ scheme can do rather than when it runs. Left for Scott if Wednesday is not enoug
 
 ---
 
-### OQ-41. Live numbers during the games. **[OPEN - raised 2026-11-28 by Kyle, for Scott]**
+### OQ-42. Live numbers during the games. **[OPEN - raised 2026-11-28 by Kyle, for Scott]**
 
 **The problem.** Nothing moves on a Sunday afternoon. nflverse posts stats after each
 group of games, so the Scoreboard sits still until a pull lands hours later. Kyle has a
