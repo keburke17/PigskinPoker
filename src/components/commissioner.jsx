@@ -46,16 +46,16 @@ export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam })
   const [newName, setNewName] = useState("");
   /* OQ-35: teams normally arrive by people redeeming the invite link and naming their
    * own. Adding one by hand is still here, for a manager with no email, up to the cap. */
-  const full = state.teams.length >= SEASON_TEAMS_MAX;
+  const full = state.teams.length >= maxTeamsOf(state);
   return (
     <div>
       <div className="pp-card">
         <h3 className="pp-h3">Add a Team</h3>
         <p className="pp-sub" style={{ marginBottom: 8 }}>
           {full
-            ? "The league is full - " + SEASON_TEAMS_MAX + " teams is the most a season can have."
+            ? "The league is full - " + maxTeamsOf(state) + " teams is the most this league takes."
             : "Usually you won't need this: everyone who joins with your invite link makes their own team. " +
-              state.teams.length + " of " + SEASON_TEAMS_MAX + " teams so far."}
+              state.teams.length + " of " + maxTeamsOf(state) + " teams so far."}
         </p>
         <div style={{ display: "flex", gap: 8 }}>
           <input className="pp-input" placeholder="Team name" value={newName} disabled={full} onChange={(e) => setNewName(e.target.value)} />
@@ -1282,7 +1282,7 @@ function SeasonInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
   const [copied, setCopied] = useState(false);
   const p = state.currentPeriod;
   const open = p.type === "week" && p.number === 1 && p.phase === "pre-deal";
-  const full = state.teams.length >= SEASON_TEAMS_MAX;
+  const full = state.teams.length >= maxTeamsOf(state);
 
   const issue = async (forTeam, forRole) => {
     setError(null); setIssued(null); setCopied(false);
@@ -1298,8 +1298,8 @@ function SeasonInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
       <h3 className="pp-h3">Invite Players</h3>
       <p className="pp-sub" style={{ marginBottom: 10 }}>
         One link for the whole league: paste it in the group chat. Everyone who opens it
-        signs in with their email, names their team, and is in - up to {SEASON_TEAMS_MAX} teams.
-        {" " + state.teams.length + " of " + SEASON_TEAMS_MAX + " so far."}
+        signs in with their email, names their team, and is in - up to {maxTeamsOf(state)} teams.
+        {" " + state.teams.length + " of " + maxTeamsOf(state) + " so far."}
         {!open
           ? " The season has started, so the link no longer makes new teams - it closed when Week 1 was dealt."
           : full ? " The league is full, so it will turn people away." : " It stops taking new teams once Week 1 is dealt."}
@@ -1400,12 +1400,90 @@ function SeasonInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
  * now, so the checklist is a map of what is below it rather than a set of links. Keep it
  * inert: if a line here ever needs a button, the panel it points at is on the same page
  * and should simply move next to it instead. */
+/* OQ-41: the NFL week a season made since 2026-12-01 starts in, or null for an older
+ * league, whose commissioner deals Week 1 himself. */
+export const seasonStartOf = (state) => (state && state._meta && state._meta.seasonStartWeek) || null;
+const maxTeamsOf = (state) => (state && state._meta && state._meta.maxTeams) || SEASON_TEAMS_MAX;
+
+/**
+ * When a season starts, and how many teams it takes (Scott, 2026-11-30). The clock deals
+ * Week 1 at 6am Tuesday of the start week to whoever has joined, if that is at least 2;
+ * with fewer it moves the start back a week itself. Here the commissioner can move it
+ * later - to wait for everybody - until the first deal. The server holds every rule
+ * (setSeasonStart); this only offers what it will allow.
+ */
+export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
+  const start = seasonStartOf(state);
+  const [weeks, setWeeks] = useState(null);
+  const [week, setWeek] = useState(start);
+  const [cap, setCap] = useState(maxTeamsOf(state));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setWeek(start); }, [start]);
+  useEffect(() => { setCap(maxTeamsOf(state)); }, [state]);
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve(loadStartWeeks?.()).then((r) => {
+      if (!cancelled) setWeeks(r && r.ok ? r.weeks || [] : []);
+    });
+    return () => { cancelled = true; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const choices = [...new Set([start, ...(weeks || [])])].filter((w) => w >= start).sort((a, b) => a - b);
+  const joined = state.teams.length;
+  const changed = week !== start || cap !== maxTeamsOf(state);
+  const save = async () => {
+    setBusy(true);
+    await onSave?.(week !== start ? week : null, cap !== maxTeamsOf(state) ? cap : null);
+    setBusy(false);
+  };
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Start Week</h3>
+      <p className="pp-sub">
+        Week 1 is dealt automatically at <strong>6am Tuesday of NFL Week {start}</strong> to
+        every team that has joined by then - {joined} of {maxTeamsOf(state)} so far. It needs
+        at least 2; with fewer it moves to the next week by itself. To wait for more teams,
+        move the start later. Once Week 1 is dealt the start is fixed and nobody else can join.
+      </p>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+        <div className="pp-field" style={{ marginBottom: 0 }}>
+          <label className="pp-label" htmlFor="comm-start-week">Starts In</label>
+          <select id="comm-start-week" className="pp-select" value={week} disabled={busy} onChange={(e) => setWeek(Number(e.target.value))}>
+            {choices.map((w) => <option key={w} value={w}>NFL Week {w}</option>)}
+          </select>
+        </div>
+        <div className="pp-field" style={{ marginBottom: 0 }}>
+          <label className="pp-label" htmlFor="comm-max-teams">Number Of Teams</label>
+          <select id="comm-max-teams" className="pp-select" value={cap} disabled={busy} onChange={(e) => setCap(Number(e.target.value))}>
+            {Array.from({ length: SEASON_TEAMS_MAX - 1 }, (_, i) => i + 2).filter((n) => n >= joined).map((n) => (
+              <option key={n} value={n}>{n} teams</option>
+            ))}
+          </select>
+        </div>
+        <button className="pp-btn pp-btn-gold" disabled={!changed || busy} onClick={save}>{busy ? "Saving..." : "Save"}</button>
+      </div>
+    </div>
+  );
+}
+
 export function CommSetupChecklist({ state }) {
   /* A table's setup is shorter (issue #75): its teams arrive by people redeeming the
    * invite, so "add your teams" and "invite the managers" are one step, and it has no
    * playoffs to schedule. */
   if (isTable(state)) return <TableSetupChecklist state={state} />;
-  const steps = [
+  const start = seasonStartOf(state);
+  const steps = start ? [
+    { done: state.teams.length > 1, label: "Invite your league", note: "Send one invite link - everyone who opens it names their own team, up to " + maxTeamsOf(state) + "." },
+    {
+      done: state.playoffConfig && state.playoffConfig.startNflWeek != null,
+      label: "Set when the playoffs start",
+      note: "The playoffs will not start on their own until this league picks a week.",
+    },
+    {
+      done: false,
+      label: "Week 1 deals itself",
+      note: "6am Tuesday of NFL Week " + start + ", to every team in by then. Move the start below if you want to wait for more.",
+    },
+  ] : [
     /* OQ-35: the commissioner's own team is there from the start, so "done" is a second
      * team - somebody came in through the link. */
     { done: state.teams.length > 1, label: "Invite your league", note: "Send one invite link - everyone who opens it names their own team, up to " + SEASON_TEAMS_MAX + "." },
@@ -1424,13 +1502,13 @@ export function CommSetupChecklist({ state }) {
     },
     { done: false, label: "Deal " + periodLabel(state.currentPeriod), note: "Every team gets a fresh random 12-player roster. It is the last thing on this page." },
   ];
+  const intro = start
+    ? "Three steps, in the order they appear below. This league runs itself from the first deal on - this disappears once Week 1 is dealt."
+    : "Four steps to a running league, in the order they appear below. Scroll down and fill them in - this disappears once the first week is dealt.";
   return (
     <div className="pp-card">
       <h3 className="pp-h3">Setting up</h3>
-      <p className="pp-sub" style={{ marginBottom: 10 }}>
-        Four steps to a running league, in the order they appear below. Scroll down and
-        fill them in - this disappears once the first week is dealt.
-      </p>
+      <p className="pp-sub" style={{ marginBottom: 10 }}>{intro}</p>
       {steps.map((st, i) => (
         <div key={i} className="pp-checkstep">
           <span className={"pp-checkbox" + (st.done ? " done" : "")}>{st.done ? "x" : String(i + 1)}</span>
@@ -1535,7 +1613,9 @@ export function CommSetupScreen(props) {
       {isTable(props.state) ? (
         <TableSeatsPanel state={props.state} onSetSeat={props.onSetSeat} onRenameTeam={props.onRenameTeam} lobbyOps={props.lobbyOps} myTeamId={props.myTeamId} />
       ) : null}
-      <CommNflWeekPanel state={props.state} onSetNflWeek={props.onSetNflWeek} />
+      {seasonStartOf(props.state)
+        ? <CommSeasonStartPanel state={props.state} onSave={props.onSetSeasonStart} loadStartWeeks={props.loadStartWeeks} />
+        : <CommNflWeekPanel state={props.state} onSetNflWeek={props.onSetNflWeek} />}
       <div className="pp-card">
         <h3 className="pp-h3">League settings</h3>
         <p className="pp-sub">
@@ -1596,6 +1676,8 @@ export function CommissionerTab(props) {
       {setupPhase ? (
         <CommSetupScreen
           state={props.state}
+          onSetSeasonStart={props.onSetSeasonStart}
+          loadStartWeeks={props.loadStartWeeks}
           onAddTeam={props.onAddTeam}
           onRenameTeam={props.onRenameTeam}
           onRemoveTeam={props.onRemoveTeam}

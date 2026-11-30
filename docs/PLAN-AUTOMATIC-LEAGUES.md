@@ -142,6 +142,9 @@ league to automatic is what loads the clock the most, so the clock is made sturd
 7. **Stat corrections** (section 4), on top of 5 and 6: a finished week re-scores until
    Thursday 3am, with the correction notices.
 8. **Start weeks** (section 3) for all three games, and the settings rules (section 5).
+   **Season leagues done 2026-11-30**: start week and team limit at creation, the clock
+   deals Week 1 or moves it back, the commissioner may move it later until the deal.
+   Tables and Last Digit, and the settings rules, are not done.
 9. **Switch every league to automatic and take the step buttons away from commissioners.**
    **Kyle:** a migration turning the three switches on for every existing league.
 10. **Prove it at scale before next season**: a test that runs a whole simulated season

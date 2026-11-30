@@ -17,6 +17,8 @@
  *   schemes_overdue   the scheme deadline passed and the clock did not process them
  *   finalize_overdue  the week's football is over, Tuesday has passed, not finalized
  *   deal_overdue      Tuesday has passed and the next week was not dealt
+ *   start_overdue     a season's start-week Tuesday has passed and Week 1 neither dealt
+ *                     nor moved to a later week (OQ-41, server/seasonStart.js)
  *   deal_unrecorded   a week is dealt but its deal time was never saved
  *   unmapped          an open week with no NFL week - no stats, no lock times
  *   email_mismatch    the roster email went out before the deal the league kept - the
@@ -41,6 +43,7 @@ import {
   schemesEligibility,
   zoneOf,
 } from "./autoCycle.js";
+import { firstWeekVerdict } from "./seasonStart.js";
 
 /** How late a step may be before it counts as stuck. Two hourly runs. */
 export const GRACE_MS = 2 * 60 * 60 * 1000;
@@ -189,6 +192,23 @@ export function findLeagueProblems({
     });
     if (v.eligible) {
       add("deal_overdue", current.id, name + " should have been dealt by now and has not.");
+    }
+  }
+  /* A season that picked its start week: ask the clock's own first-week question two
+   * hours late. Anything but "wait" means it should have dealt or moved the start. The
+   * start week's first kickoff comes from the season's games, as everything here does. */
+  if (league.season_start_week && current.type === "week" && current.number === 1 &&
+      current.phase === "pre-deal" && league.auto_advance_week && games) {
+    const kicks = gamesOf(games, league.season_start_week)
+      .map((g) => Date.parse(g.kickoff ?? "")).filter(Number.isFinite);
+    if (kicks.length) {
+      const weekStarts = { [league.season_start_week]: new Date(Math.min(...kicks)).toISOString() };
+      const v = firstWeekVerdict({ league, period: current, teamCount, weekStarts, now: then });
+      if (v.act !== "wait") {
+        add("start_overdue", current.id,
+          "Week 1 should have " + (v.act === "deal" ? "been dealt" : "moved to NFL week " + v.to) +
+          " at the NFL week " + league.season_start_week + " Tuesday 6am deal, and has not.");
+      }
     }
   }
 

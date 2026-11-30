@@ -147,7 +147,13 @@ function tableMeta(league, teamRows, current, teamLegacy, season) {
       createdAt: league.created_at ?? null,
     };
   }
-  if (league.mode !== "table") return { mode: "season" };
+  /* OQ-41: a season made since 2026-12-01 names its start week and team limit, and the
+   * clock deals its Week 1. An older season has neither, and its _meta is unchanged. */
+  if (league.mode !== "table") {
+    return league.season_start_week
+      ? { mode: "season", seasonStartWeek: league.season_start_week, maxTeams: league.max_teams ?? 12 }
+      : { mode: "season" };
+  }
   const seats = {};
   const lobby = {};
   teamRows.forEach((t) => {

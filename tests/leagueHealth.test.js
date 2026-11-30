@@ -181,3 +181,23 @@ describe("resultsFromSeasonGames", () => {
     expect(resultsFromSeasonGames(games, 12).size).toBe(0);
   });
 });
+
+describe("a season that starts itself (OQ-41)", () => {
+  const starter = { ...league, season_start_week: 12 };
+  const w1 = { ...week(1), number: 1, nfl_week: 12, phase: "pre-deal", dealt_at: null, deal_seed: null };
+  it("says nothing before its start-week deal", () => {
+    const out = findLeagueProblems({
+      league: starter, season, periods: [w1], current: w1, teamCount: 3, games,
+      now: Date.parse("2026-11-24T10:30:00Z"), // Tue 5:30am ET
+    });
+    expect(out).toEqual([]);
+  });
+  it("reports Week 1 not dealt two hours after the start-week Tuesday 6am", () => {
+    const out = findLeagueProblems({
+      league: starter, season, periods: [w1], current: w1, teamCount: 3, games,
+      now: Date.parse("2026-11-24T14:00:00Z"), // Tue 9am ET
+    });
+    expect(kinds(out)).toEqual(["start_overdue"]);
+    expect(out[0].message).toMatch(/should have been dealt/);
+  });
+});

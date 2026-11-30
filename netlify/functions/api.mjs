@@ -35,7 +35,10 @@ const ROUTES = {
 
   /* Phase 3d. `createLeague`, `myLeagues` and `redeemInvite` take an ACCOUNT rather than
    * a league session, so they are the only routes that work with no leagueId at all. */
-  createLeague: (db, p) => ops.createLeague(db, p),
+  createLeague: (db, p) => ops.createLeague(db, { ...p, feed: undefined, now: undefined }),
+  /* OQ-41: the weeks a new season league may start in, for the create screen. */
+  seasonStartOptions: (db, p) => ops.seasonStartOptions(db, { accountToken: p.accountToken, year: p.year, tz: p.tz }),
+  setSeasonStart: (db, p) => ops.setSeasonStart(db, { leagueId: p.leagueId, token: p.token, startWeek: p.startWeek, maxTeams: p.maxTeams }),
   myLeagues: (db, p) => ops.myLeagues(db, p),
   redeemInvite: (db, p) => ops.redeemInvite(db, p),
   createInvite: (db, p) => ops.createInvite(db, p),
