@@ -235,7 +235,7 @@ export default function App() {
   const [coaches, setCoaches] = useState(null);
   const [adminError, setAdminError] = useState(null);
   useEffect(() => {
-    if (route.name !== "admin" || !siteAdmin) return;
+    if (route.name !== "admin" || route.section !== "coaches" || !siteAdmin) return;
     let cancelled = false;
     store.listCoaches?.().then((r) => {
       if (cancelled) return;
@@ -243,7 +243,7 @@ export default function App() {
       else setAdminError(r?.message || "Could not read the coach list.");
     });
     return () => { cancelled = true; };
-  }, [route.name, siteAdmin, store]);
+  }, [route.name, route.section, siteAdmin, store]);
 
   /* Both writes return the WHOLE list back, so the screen re-renders from what the
    * server actually holds rather than from what the client hoped it wrote. */
@@ -551,6 +551,9 @@ export default function App() {
         onSyncAll={onSyncCoaches}
         onSignInWithEmail={onSignInWithEmail}
         onLeave={() => go({ name: "landing" })}
+        route={route}
+        go={go}
+        store={store}
       />
     );
   }

@@ -48,7 +48,7 @@ const must = ({ data, error }, what) => {
 export async function readLeaguesForCheck(db) {
   const leagues = must(await selectAll(() =>
     db.from("leagues")
-      .select("id, name, mode, tz, auto_process_schemes, auto_advance_week, auto_pull_stats, notify_members")
+      .select("id, name, mode, tz, auto_process_schemes, auto_advance_week, auto_pull_stats, notify_members, created_at")
       .order("id")), "leagues");
 
   const seasons = must(await selectAll(() =>

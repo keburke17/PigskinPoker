@@ -10,7 +10,8 @@
  *   /join/<code>             a shared invite link, code prefilled
  *   /l/<leagueId>            a league, default tab
  *   /l/<leagueId>/<tab>      a league, on a named tab
- *   /admin                   the site admins' screen - NOT inside a league (issue #40)
+ *   /admin                   the site admins' console - NOT inside a league (issue #40):
+ *                            /admin/problems, /admin/coaches, /admin/l/<leagueId>
  *
  * That is five shapes and no nesting. `/admin` sits outside `/l/` deliberately: the head
  * coaches are one list shared by every league, so hanging it off a league id would be a
@@ -50,7 +51,13 @@ export function parsePath(pathname) {
 
   // Not league-scoped, and its own gate: the screen asks the server whether the signed-in
   // account is a site admin. A URL is not authorization - anyone may type this one.
-  if (parts[0] === "admin") return { name: "admin" };
+  if (parts[0] === "admin") {
+    /* The console's three places: /admin/problems, /admin/coaches, and one league at
+     * /admin/l/<id>. A bare /admin, or anything else under it, is the league list. */
+    if (parts[1] === "l" && parts[2]) return { name: "admin", leagueId: decodeURIComponent(parts[2]) };
+    if (parts[1] === "problems" || parts[1] === "coaches") return { name: "admin", section: parts[1] };
+    return { name: "admin" };
+  }
 
   if (parts[0] === "join") {
     // The code may legitimately be absent - /join is still the redeem screen, just with
@@ -72,7 +79,11 @@ export function parsePath(pathname) {
 /** The inverse. Kept next to parsePath so the two cannot drift apart. */
 export function buildPath(route) {
   if (!route) return "/";
-  if (route.name === "admin") return "/admin";
+  if (route.name === "admin") {
+    if (route.leagueId) return "/admin/l/" + encodeURIComponent(route.leagueId);
+    if (route.section === "problems" || route.section === "coaches") return "/admin/" + route.section;
+    return "/admin";
+  }
   if (route.name === "join") return route.code ? "/join/" + encodeURIComponent(route.code) : "/join";
   if (route.name === "league") {
     const tab = route.tab && route.tab !== DEFAULT_TAB ? "/" + route.tab : "";

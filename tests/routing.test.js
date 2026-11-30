@@ -42,6 +42,13 @@ describe("parsePath", () => {
     expect(TABS).not.toContain("admin"); // never a league tab, whatever the nav draws
   });
 
+  it("reads the admin console's places (docs/PLAN-AUTOMATIC-LEAGUES.md step 4)", () => {
+    expect(parsePath("/admin/problems")).toEqual({ name: "admin", section: "problems" });
+    expect(parsePath("/admin/coaches")).toEqual({ name: "admin", section: "coaches" });
+    expect(parsePath("/admin/l/abc-123")).toEqual({ name: "admin", leagueId: "abc-123" });
+    expect(parsePath("/admin/l")).toEqual({ name: "admin" }); // no id: the list
+  });
+
   it("falls back to the landing page for anything unrecognised", () => {
     expect(parsePath("/nonsense")).toEqual({ name: "landing" });
     expect(parsePath("/l")).toEqual({ name: "landing" }); // no league id
@@ -67,6 +74,9 @@ describe("buildPath", () => {
   it("builds the admin path", () => {
     expect(buildPath({ name: "admin" })).toBe("/admin");
     expect(parsePath(buildPath({ name: "admin" }))).toEqual({ name: "admin" });
+    for (const p of ["/admin/problems", "/admin/coaches", "/admin/l/abc-123"]) {
+      expect(buildPath(parsePath(p))).toBe(p);
+    }
   });
 
   it("is the inverse of parsePath for every shape", () => {

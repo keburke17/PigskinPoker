@@ -22,6 +22,7 @@
 import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TitleBall } from "./games.jsx";
+import { AdminLeague, LeaguesPanel, ProblemsPanel } from "./adminConsole.jsx";
 
 function CoachRow({ row, onSave, busy }) {
   const [editing, setEditing] = useState(false);
@@ -134,7 +135,16 @@ function Report({ report }) {
   );
 }
 
-export function AdminScreen({ account, admin, checked, coaches, error, onSetCoach, onSyncAll, onSignInWithEmail, onLeave }) {
+/* The console's three tabs (docs/PLAN-AUTOMATIC-LEAGUES.md step 4). A league opened from
+ * the list is its own URL, /admin/l/<id>, so it can be bookmarked and sent between the two
+ * admins. */
+const SECTIONS = [
+  { key: "leagues", label: "Leagues" },
+  { key: "problems", label: "Problems" },
+  { key: "coaches", label: "Head Coaches" },
+];
+
+export function AdminScreen({ account, admin, checked, coaches, error, onSetCoach, onSyncAll, onSignInWithEmail, onLeave, route = {}, go = () => {}, store }) {
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState(null);
   const [email, setEmail] = useState("");
@@ -221,8 +231,8 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
     );
   }
 
-  const rows = coaches?.coaches ?? [];
-  const behind = rows.filter((r) => (r.disagreements ?? []).length).length;
+  const section = route.leagueId ? "leagues" : (route.section ?? "leagues");
+  const openLeague = (id) => go({ name: "admin", leagueId: id });
 
   return (
     <div className="pp-root">
@@ -235,9 +245,47 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
             </div>
             <button className="pp-btn pp-btn-sm pp-btn-ghost" onClick={onLeave}>My Leagues</button>
           </div>
+          <div className="pp-nav-wrap">
+            <nav className="pp-nav">
+              {SECTIONS.map((n) => (
+                <button
+                  key={n.key}
+                  className={"pp-nav-btn" + (section === n.key ? " active" : "")}
+                  onClick={() => go(n.key === "leagues" ? { name: "admin" } : { name: "admin", section: n.key })}
+                >{n.label}</button>
+              ))}
+            </nav>
+          </div>
         </div>
 
         <div style={{ paddingTop: 14 }}>
+          {route.leagueId && store ? (
+            <AdminLeague store={store} leagueId={route.leagueId} onBack={() => go({ name: "admin" })} />
+          ) : section === "problems" && store ? (
+            <ProblemsPanel store={store} onOpen={openLeague} />
+          ) : section === "coaches" ? (
+            <CoachesPanel
+              coaches={coaches} error={error} busy={busy} report={report}
+              onSave={save} onSyncAll={syncAll}
+            />
+          ) : store ? (
+            <LeaguesPanel store={store} onOpen={openLeague} />
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* Issue #40's screen, unchanged apart from moving under its own tab. */
+function CoachesPanel({ coaches, error, busy, report, onSave, onSyncAll }) {
+  const rows = coaches?.coaches ?? [];
+  const behind = rows.filter((r) => (r.disagreements ?? []).length).length;
+  const save = onSave;
+  const syncAll = onSyncAll;
+
+  return (
+        <>
           {error ? <ErrorBanner message={{ headline: error }} /> : null}
 
           <div className="pp-card">
@@ -282,8 +330,6 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
               <CoachRow key={r.team} row={r} onSave={save} busy={busy} />
             )) : <p className="pp-sub">Loading the list...</p>}
           </div>
-        </div>
-      </div>
-    </div>
+        </>
   );
 }
