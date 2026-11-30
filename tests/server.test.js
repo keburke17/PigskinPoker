@@ -4220,3 +4220,141 @@ gate()("site admin: the admin console", () => {
     })).status).toBe(404);
   });
 });
+
+/* THE ADMIN CONSOLE, part 2: the step buttons (adminStep in server/operations.js). The
+ * same steps the commissioner and the clock press, so what is tested here is what is
+ * NEW: who may press them, that they still refuse what the phase rules refuse, that two
+ * presses at once deal once, and that the admin's name goes in admin_actions and never
+ * in the league's own log. */
+gate()("site admin: the step buttons", () => {
+  const ADMIN = "buttons-admin@example.test";
+  const asAdmin = async () => {
+    const acct = await accountFor(ADMIN);
+    await db.from("site_admins").upsert({ email: ADMIN, note: "test" }, { onConflict: "email" });
+    return acct.token;
+  };
+  const actions = async () => {
+    const { data } = await db.from("admin_actions").select("*").eq("league_id", leagueId).order("created_at");
+    return data ?? [];
+  };
+  const phaseNow = async () => hydrate(await fetchLeagueRows(db, leagueId)).currentPeriod;
+  beforeEach(async () => {
+    await resetDemo();
+    await db.from("admin_actions").delete().eq("league_id", leagueId);
+  });
+  afterAll(async () => {
+    await db.from("site_admins").delete().eq("email", ADMIN);
+    await db.from("admin_actions").delete().eq("league_id", leagueId);
+    if (available) await resetDemo().catch(() => {});
+  });
+
+  it("refuses everybody who is not a site admin, and changes nothing", async () => {
+    const before = await fetchLeagueRows(db, leagueId);
+    const comm = await asCommissioner();
+    const acct = await accountFor("buttons-nobody@example.test");
+    for (const accountToken of [null, acct.token, comm]) {
+      const r = await ops.adminStep(db, { accountToken, leagueId, step: "finalize" });
+      expect(r.status).toBe(403);
+    }
+    expect(await fetchLeagueRows(db, leagueId)).toEqual(before);
+    expect(await actions()).toEqual([]);
+  });
+
+  it("runs a whole week: finalize, deal, process schemes", async () => {
+    const token = await asAdmin();
+    const fixture = await import("../server/feed/fixture.js");
+
+    const fin = await ops.adminStep(db, { accountToken: token, leagueId, step: "finalize", feed: fixture });
+    expect(fin.status).toBe(200);
+    expect(await phaseNow()).toMatchObject({ number: 3, phase: "pre-deal" });
+
+    const deal = await ops.adminStep(db, { accountToken: token, leagueId, step: "deal", feed: fixture });
+    expect(deal.status).toBe(200);
+    expect(await phaseNow()).toMatchObject({ number: 3, phase: "dealt" });
+
+    const proc = await ops.adminStep(db, { accountToken: token, leagueId, step: "processSchemes" });
+    expect(proc.status).toBe(200);
+    expect(await phaseNow()).toMatchObject({ number: 3, phase: "schemes-processed" });
+
+    // The league's log says an admin did it - and never which one.
+    const log = hydrate(await fetchLeagueRows(db, leagueId)).activityLog;
+    expect(log.some((e) => /by a Pigskin Poker admin/.test(e.text) && e.type === "deal")).toBe(true);
+    expect(log.some((e) => /Schemes for Week 3 were processed by a Pigskin Poker admin/.test(e.text))).toBe(true);
+    expect(JSON.stringify(log)).not.toContain(ADMIN);
+
+    // The record does name them.
+    const rec = await actions();
+    expect(rec.map((a) => a.action)).toEqual(["finalize", "deal", "processSchemes"]);
+    expect(rec.every((a) => a.ok && a.admin_email === ADMIN)).toBe(true);
+    expect(rec[0].message).toBe("Finalize - Week 2 -> Week 3");
+  });
+
+  it("pulls stats and refreshes the pool, each in the phase it belongs to", async () => {
+    const token = await asAdmin();
+    const fixture = await import("../server/feed/fixture.js");
+    // The demo's Week 2 sits in 'stats' with rosters locked: a pull fits.
+    const pull = await ops.adminStep(db, { accountToken: token, leagueId, step: "pullStats", feed: fixture });
+    expect(pull.status).toBe(200);
+    expect(pull.body.report.nflWeek).toBe(2);
+    // The pool only before a deal.
+    expect((await ops.adminStep(db, { accountToken: token, leagueId, step: "refreshPool", feed: fixture })).status).toBe(409);
+    await ops.adminStep(db, { accountToken: token, leagueId, step: "finalize", feed: fixture });
+    expect((await ops.adminStep(db, { accountToken: token, leagueId, step: "refreshPool", feed: fixture })).status).toBe(200);
+    expect((await actions()).map((a) => [a.action, a.ok])).toEqual([
+      ["pullStats", true], ["refreshPool", false], ["finalize", true], ["refreshPool", true],
+    ]);
+  });
+
+  it("still refuses a step the week is not ready for, and records the refusal", async () => {
+    const token = await asAdmin();
+    const before = await fetchLeagueRows(db, leagueId);
+    // The demo's Week 2 is in 'stats': nothing to deal, no schemes to process.
+    expect((await ops.adminStep(db, { accountToken: token, leagueId, step: "deal" })).status).toBe(409);
+    expect((await ops.adminStep(db, { accountToken: token, leagueId, step: "processSchemes" })).status).toBe(409);
+    expect(await fetchLeagueRows(db, leagueId)).toEqual(before);
+    const rec = await actions();
+    expect(rec).toHaveLength(2);
+    expect(rec.every((a) => a.ok === false)).toBe(true);
+  });
+
+  it("refuses a press drawn from a screen that is out of date", async () => {
+    const token = await asAdmin();
+    const view = hydrate(await fetchLeagueRows(db, leagueId));
+    const stale = { period: view._meta.versions.period };
+    expect((await ops.adminStep(db, { accountToken: token, leagueId, step: "finalize", expect: stale })).status).toBe(200);
+    // The same screen, pressed again after the week moved on.
+    const again = await ops.adminStep(db, { accountToken: token, leagueId, step: "finalize", expect: stale });
+    expect(again.status).toBe(409);
+    expect(await phaseNow()).toMatchObject({ number: 3, phase: "pre-deal" });
+  });
+
+  it("two presses at the same moment run the step once - the Week 12 race, from the console", async () => {
+    const token = await asAdmin();
+    const fixture = await import("../server/feed/fixture.js");
+    await ops.adminStep(db, { accountToken: token, leagueId, step: "finalize", feed: fixture });
+    await ops.adminStep(db, { accountToken: token, leagueId, step: "deal", feed: fixture });
+    const comm = await asCommissioner();
+    const [a, b] = await Promise.all([
+      ops.adminStep(db, { accountToken: token, leagueId, step: "processSchemes" }),
+      ops.processSchemes(db, { leagueId, token: comm }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(await phaseNow()).toMatchObject({ number: 3, phase: "schemes-processed" });
+  });
+
+  it("checks a skipped-week repair without writing, and refuses a league that is not the incident", async () => {
+    const token = await asAdmin();
+    const before = await fetchLeagueRows(db, leagueId);
+    const r = await ops.adminStep(db, { accountToken: token, leagueId, step: "repairWeek", week: 1 });
+    expect(r.status).toBe(409);
+    expect(await fetchLeagueRows(db, leagueId)).toEqual(before);
+    expect(await actions()).toEqual([]); // a check is not a press
+  });
+
+  it("the record of presses is unreachable from a browser", async () => {
+    await db.from("admin_actions").insert({ league_id: leagueId, admin_email: ADMIN, action: "probe", ok: true, message: "probe" });
+    const anon = createClient(dbUrl, dbPublishable, { auth: { persistSession: false } });
+    const { data } = await anon.from("admin_actions").select("*");
+    expect(data ?? []).toEqual([]);
+  });
+});

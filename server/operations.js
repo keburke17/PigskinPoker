@@ -97,6 +97,7 @@ import {
 } from "./auth.js";
 import { planCoachUpdate, summarizeCoaches, NFL_TEAM_NAMES } from "./coaches.js";
 import { notifyLeague } from "./notify.js";
+import { repairSkippedWeek } from "../scripts/repair-skipped-week.mjs";
 
 const PHASE_RULES = {
   dealPeriod: ["pre-deal"],
@@ -154,6 +155,12 @@ async function systemContext(db, leagueId) {
   const period = rows.periods.find((p) => p.id === view?._meta?.periodId) ?? null;
   return { session: null, rows, view, period };
 }
+
+/* Who pressed a lifecycle step, for its line in the league's activity log: the
+ * commissioner (no words), "the schedule" (automatically), or a site admin from the
+ * console. The admin's OWN name is never written there - managers read that log - it
+ * goes in the server-only `admin_actions` instead (see adminStep). */
+const BY_ADMIN = "admin";
 
 function guard(ctx, opName, expect, keys) {
   const { view, period } = ctx;
@@ -2021,7 +2028,7 @@ function applyDeal({ poolRefresh, feed, by = "commissioner", now = null }) {
       ts: new Date().toISOString(),
       type: "deal",
       text:
-        "Rosters dealt" + (by === "commissioner" ? "" : " automatically") + " for " + label +
+        "Rosters dealt" + (by === "commissioner" ? "" : by === BY_ADMIN ? " by a Pigskin Poker admin" : " automatically") + " for " + label +
         " (" + teamIds.length + " team" + (teamIds.length === 1 ? "" : "s") +
         (fromLine.length ? ", " + fromLine.length + " from the lobby" : "") + ")." +
         poolRefreshNote(poolRefresh),
@@ -2113,10 +2120,11 @@ function applyProcessSchemes({ by = "commissioner" } = {}) {
         periodLabel: label,
         ts: new Date().toISOString(),
         type: "auto",
-        text:
-          "Schemes for " + label + " were processed automatically at the " +
-          deadlineWords(schemeDeadlineOfPeriod(ctx.rows.leagues[0], ctx.period)) +
-          " deadline. Rosters are now locked.",
+        text: by === BY_ADMIN
+          ? "Schemes for " + label + " were processed by a Pigskin Poker admin. Rosters are now locked."
+          : "Schemes for " + label + " were processed automatically at the " +
+            deadlineWords(schemeDeadlineOfPeriod(ctx.rows.leagues[0], ctx.period)) +
+            " deadline. Rosters are now locked.",
       });
     }
     return {
@@ -2174,8 +2182,10 @@ function applyFinalize({ feed, by = "commissioner" } = {}) {
         periodLabel: label,
         ts: new Date().toISOString(),
         type: "auto",
-        text: label + " was finalized automatically - every game of NFL week " +
-          ctx.period.nfl_week + " was final.",
+        text: by === BY_ADMIN
+          ? label + " was finalized by a Pigskin Poker admin."
+          : label + " was finalized automatically - every game of NFL week " +
+            ctx.period.nfl_week + " was final.",
       });
     }
     const recaps = weekRecaps(ctx, result.state);
@@ -2405,6 +2415,12 @@ export async function refreshPlayerPool(db, { leagueId, token, expect, feed }) {
   if (!isCommissioner(ctx.session)) {
     return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
   }
+  return refreshPoolWith(db, leagueId, ctx, expect, feed);
+}
+
+/* The button's body once the caller is authorized - the commissioner's, or a site
+ * admin's from the console (adminStep). */
+async function refreshPoolWith(db, leagueId, ctx, expect, feed) {
   const bad = guard(ctx, "refreshPlayerPool", expect, []);
   if (bad) return bad;
 
@@ -2559,6 +2575,11 @@ export async function pullStats(db, { leagueId, token, expect, feed }) {
   if (!isCommissioner(ctx.session)) {
     return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
   }
+  return pullStatsWith(db, leagueId, ctx, expect, feed);
+}
+
+/* The button's body once the caller is authorized (see refreshPoolWith). */
+async function pullStatsWith(db, leagueId, ctx, expect, feed) {
   const bad = guard(ctx, "pullStats", expect, []);
   if (bad) return bad;
   if (!ctx.period) return fail(404, "This league has no current week.");
@@ -3656,4 +3677,142 @@ export async function syncCoaches(db, { accountToken }) {
     report: { rowsUpdated: ids.length, teamsChanged, skipped },
     ...summarizeCoaches(after),
   });
+}
+
+/* ======================================================================== */
+/*  SITE ADMIN - the step buttons, one league at a time                     */
+/* ======================================================================== */
+/*
+ * The admin console, part 2 (docs/PLAN-AUTOMATIC-LEAGUES.md step 4, OQ-41 section 6).
+ * Scott and Kyle press Deal, Process Schemes, Pull Stats, Refresh Pool or Finalize in a
+ * league they may not belong to, or put back a week the clock skipped.
+ *
+ * NOTHING NEW IS WRITTEN HERE. Each step is the SAME function the commissioner's button
+ * and the clock run - applyDeal, applyProcessSchemes, applyFinalize, runPoolRefresh,
+ * runStatsPull through the same `guard` (phase and version) and the same runLifecycle
+ * claim, so an admin pressing Deal at the moment the clock deals is the Week 12 race's
+ * exact situation and is refused the same way: one of them deals, the other is told the
+ * week moved on. The only differences are who is allowed (`verifySiteAdmin` instead of
+ * a commissioner's membership) and one phrase in the activity log.
+ *
+ * EVERY PRESS IS RECORDED in `admin_actions` with the admin's email, whether it worked
+ * or not - server-only, because the league's own activity log is read by its managers
+ * and says only "a Pigskin Poker admin". A failed record never stops the step: the
+ * league's activity log already has the line that matters.
+ */
+
+export const ADMIN_STEPS = ["deal", "processSchemes", "pullStats", "refreshPool", "finalize", "repairWeek"];
+
+const ADMIN_STEP_WORDS = {
+  deal: "Deal",
+  processSchemes: "Process Schemes",
+  pullStats: "Pull Stats",
+  refreshPool: "Refresh Pool",
+  finalize: "Finalize",
+  repairWeek: "Put back a skipped week",
+};
+
+async function recordAdminAction(db, entry) {
+  try {
+    const { error } = await db.from("admin_actions").insert(entry);
+    if (error) console.log("[admin] action not recorded -", error.message);
+  } catch (e) {
+    console.log("[admin] action not recorded -", e?.message);
+  }
+}
+
+const periodWords = (p) => (p ? (p.type === "playoff" ? "Playoff Round " : "Week ") + p.number : null);
+
+/**
+ * Press one step in one league, as a site admin.
+ *
+ * @param {object} p
+ * @param {string} p.accountToken
+ * @param {string} p.leagueId
+ * @param {string} p.step       one of ADMIN_STEPS
+ * @param {object} [p.expect]   the period version the admin's screen was drawn from
+ * @param {number} [p.week]     repairWeek only
+ * @param {boolean} [p.apply]   repairWeek only: false (the default) is a dry run
+ */
+export async function adminStep(db, { accountToken, leagueId, step, expect, feed, week, apply = false, now }) {
+  const admin = await verifySiteAdmin(db, accountToken);
+  if (!admin) return fail(AUTH_ERRORS.notSiteAdmin.status, AUTH_ERRORS.notSiteAdmin.error);
+  if (!ADMIN_STEPS.includes(step)) return fail(400, "Unknown step.");
+  if (!leagueId || typeof leagueId !== "string") return fail(400, "Which league?");
+
+  let ctx;
+  try {
+    ctx = await systemContext(db, leagueId);
+  } catch (e) {
+    if (/uuid/i.test(e.message)) return fail(404, "League not found.");
+    throw e;
+  }
+  if (ctx.error) return ctx.error;
+  if ((ctx.rows.leagues[0].mode ?? "season") === "lastdigit") {
+    return fail(400, "Last Digit has no weeks to deal, process or finalize.");
+  }
+  const before = periodWords(ctx.view?.currentPeriod);
+
+  let out;
+  if (step === "deal") {
+    const bad = guard(ctx, "dealPeriod", expect, [vkey.period()]);
+    if (bad) out = bad;
+    else {
+      /* The pool first, exactly as the commissioner's Deal does it (see dealPeriod): a
+       * feed outage is noted and the deal goes ahead; anything else stops it. */
+      let poolRefresh = null;
+      const refreshed = await refreshPoolWith(db, leagueId, ctx, expect, feed);
+      if (refreshed.status === 200) poolRefresh = { ok: true, report: refreshed.body.report };
+      else if (refreshed.status === 502) poolRefresh = { ok: false, why: refreshed.body?.error ?? "the stats feed was unreachable" };
+      else out = refreshed;
+      if (!out) {
+        const fresh = await systemContext(db, leagueId);
+        if (fresh.error) out = fresh.error;
+        else {
+          out = guard(fresh, "dealPeriod", null, [])
+            ?? await runLifecycle(db, leagueId, fresh, applyDeal({ poolRefresh, feed, by: BY_ADMIN, now }));
+        }
+      }
+    }
+  } else if (step === "processSchemes") {
+    out = guard(ctx, "processSchemes", expect, [vkey.period()])
+      ?? await runLifecycle(db, leagueId, ctx, applyProcessSchemes({ by: BY_ADMIN }));
+  } else if (step === "finalize") {
+    out = guard(ctx, "finalizePeriod", expect, [vkey.period()])
+      ?? await runLifecycle(db, leagueId, ctx, applyFinalize({ feed, by: BY_ADMIN }));
+  } else if (step === "pullStats") {
+    out = await pullStatsWith(db, leagueId, ctx, expect, feed);
+  } else if (step === "refreshPool") {
+    out = await refreshPoolWith(db, leagueId, ctx, expect, feed);
+  } else if (step === "repairWeek") {
+    const n = Number(week);
+    if (!Number.isInteger(n) || n < 1 || n > 18) out = fail(400, "Which week? A number from 1 to 18.");
+    else {
+      const lines = [];
+      const r = await repairSkippedWeek(db, { leagueId, week: n, apply: !!apply, log: (l) => lines.push(l) });
+      out = r.ok
+        ? good({
+          applied: !!r.applied,
+          plan: r.plan,
+          lines,
+          view: r.view ?? hydrate(await fetchLeagueRows(db, leagueId)),
+        })
+        : fail(409, r.error, { reason: "refused" });
+    }
+  }
+
+  /* A dry run of the repair changes nothing and is not worth a line in the record. */
+  if (!(step === "repairWeek" && !apply)) {
+    const after = out.body?.view?.currentPeriod ? periodWords(out.body.view.currentPeriod) : null;
+    await recordAdminAction(db, {
+      league_id: leagueId,
+      admin_email: admin.email.trim().toLowerCase(),
+      action: step + (step === "repairWeek" ? ":" + week : ""),
+      ok: out.status === 200,
+      message: out.status === 200
+        ? ADMIN_STEP_WORDS[step] + " - " + (before ?? "?") + (after && after !== before ? " -> " + after : "")
+        : String(out.body?.error ?? "failed"),
+    });
+  }
+  return out;
 }

@@ -448,6 +448,8 @@ export function createSupabaseStore(config) {
     adminLeagues: () => callWithAccount("adminLeagues", {}),
     adminAlerts: () => callWithAccount("adminAlerts", {}),
     adminLeague: (leagueId) => callWithAccount("adminLeague", { leagueId }),
+    adminStep: (leagueId, step, opts = {}) =>
+      callWithAccount("adminStep", { leagueId, step, expect: opts.expect ?? null, week: opts.week ?? null, apply: !!opts.apply }),
 
     createInvite: (teamId, role, opts = {}) =>
       call("createInvite", { teamId, role, expiresAt: opts.expiresAt ?? null, maxUses: opts.maxUses ?? null }),
