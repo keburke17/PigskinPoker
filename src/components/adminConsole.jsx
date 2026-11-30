@@ -4,10 +4,11 @@
  * server refuses anybody else (server/adminConsole.js), and AdminScreen.jsx draws the
  * not-an-admin screen before any of this mounts.
  *
- * NOTHING HERE CHANGES A LEAGUE. The league page draws the same Week, Rosters and League
- * screens a member sees, from the same hydrated state, with no team of its own and no
- * handlers that write: every callback passed below only moves between tabs. The step
- * buttons are part 2.
+ * ONE TAB CHANGES A LEAGUE: Fix It (part 2), the step buttons, which call adminStep in
+ * server/operations.js - the same steps the commissioner and the clock press, under the
+ * same phase checks. Everything else draws the same Week, Rosters and League screens a
+ * member sees, from the same hydrated state, with no team of its own and no handlers that
+ * write: every callback passed to those only moves between tabs.
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -162,6 +163,7 @@ export function ProblemsPanel({ store, onOpen }) {
 
 const LEAGUE_TABS = [
   { key: "about", label: "Overview" },
+  { key: "fix", label: "Fix It" },
   { key: "clock", label: "Week By Week" },
   { key: "results", label: "Week" },
   { key: "hub", label: "Rosters" },
@@ -271,7 +273,10 @@ export function AdminLeague({ store, leagueId, onBack }) {
       {error ? <ErrorBanner message={{ headline: error }} /> : null}
       {!data ? (loading ? <p className="pp-sub">Loading...</p> : null) : (
         <>
-          <p className="pp-hint">Read-only. You are looking at this league as an admin; nothing on this page changes it.</p>
+          <p className="pp-hint">
+            You are looking at this league as an admin. Everything here is read-only except
+            the buttons on Fix It.
+          </p>
           <nav className="pp-nav" style={{ marginBottom: 10 }}>
             {tabs.map((t) => (
               <button key={t.key} className={"pp-nav-btn" + (tab === t.key ? " active" : "")} onClick={() => setTab(t.key)}>{t.label}</button>
@@ -279,6 +284,7 @@ export function AdminLeague({ store, leagueId, onBack }) {
           </nav>
           {lastDigit ? <p className="pp-hint">Last Digit's board is worked out from the NFL scores on the members' own screen; it is not drawn here yet.</p> : null}
           {tab === "about" && <Overview data={data} />}
+          {tab === "fix" && <FixIt data={data} store={store} leagueId={leagueId} onDone={reload} />}
           {tab === "clock" && (
             <div className="pp-card">
               <h3 className="pp-h3">Week By Week</h3>
@@ -294,4 +300,153 @@ export function AdminLeague({ store, leagueId, onBack }) {
       )}
     </>
   );
+}
+
+/* --------------------------------------------------------------- fix it -- */
+
+/* What each button does, in the words the confirm box uses. The phases are the
+ * server's PHASE_RULES; the button is only a shortcut to what the server will allow. */
+const STEPS = [
+  {
+    step: "deal", label: "Deal", phases: ["pre-deal"],
+    confirm: (w) => "Deal rosters for " + w + "?\n\nThe player pool is refreshed from the depth charts first, then every team is dealt a new roster. If this league has email on, every manager is emailed theirs.",
+  },
+  {
+    step: "processSchemes", label: "Process Schemes", phases: ["dealt"],
+    confirm: (w) => "Process schemes for " + w + " now?\n\nEvery block, steal and redraw on file runs, and rosters lock. A team that has not submitted gets nothing this week. This cannot be undone.",
+  },
+  {
+    step: "pullStats", label: "Pull Stats", phases: ["schemes-processed", "stats"],
+    confirm: (w) => "Pull stats for " + w + " from nflverse?\n\nFills every box the feed has a number for. Boxes typed by hand are kept.",
+  },
+  {
+    step: "refreshPool", label: "Refresh Pool", phases: ["pre-deal"],
+    confirm: () => "Refresh this league's player pool from the live depth charts?\n\nOnly possible before the deal, when nobody has a roster.",
+  },
+  {
+    step: "finalize", label: "Finalize", phases: ["schemes-processed", "stats"], danger: true,
+    confirm: (w) => "FINALIZE " + w + "?\n\nScores the week as it stands, moves the standings, and opens the next week. There is NO UNDO. Check the Week tab first: a box left empty scores 0.",
+  },
+];
+
+const PHASE_HELP = {
+  "pre-deal": "Not dealt yet. Deal is the next step.",
+  dealt: "Dealt, schemes open. Process Schemes is the next step.",
+  "schemes-processed": "Schemes processed. Pull Stats, then Finalize once the games are over.",
+  stats: "Stats in. Finalize once the games are over.",
+  finalized: "Finished.",
+};
+
+function FixIt({ data, store, leagueId, onDone }) {
+  const state = data.view;
+  const cur = state?.currentPeriod ?? null;
+  const w = cur ? (cur.type === "playoff" ? "Playoff Round " : "Week ") + cur.number : "this week";
+  const expect = state?._meta?.versions?.period != null ? { period: state._meta.versions.period } : null;
+  const [busy, setBusy] = useState(null);
+  const [result, setResult] = useState(null);
+  const [week, setWeek] = useState("");
+  const [repairPlan, setRepairPlan] = useState(null);
+
+  const press = async (s) => {
+    if (!globalThis.confirm?.(s.confirm(w))) return;
+    setBusy(s.step); setResult(null);
+    const r = await store.adminStep(leagueId, s.step, { expect });
+    setBusy(null);
+    setResult(r?.ok
+      ? { good: true, text: s.label + " done." + reportWords(r.report) }
+      : { good: false, text: s.label + " did not run: " + (r?.message || "unknown error") });
+    onDone();
+  };
+
+  const checkRepair = async () => {
+    setBusy("repair"); setResult(null); setRepairPlan(null);
+    const r = await store.adminStep(leagueId, "repairWeek", { week: Number(week), apply: false });
+    setBusy(null);
+    if (r?.ok) setRepairPlan({ week: Number(week), lines: r.lines ?? [] });
+    else setResult({ good: false, text: "Not possible: " + (r?.message || "unknown error") });
+  };
+  const applyRepair = async () => {
+    if (!globalThis.confirm?.("Put Week " + repairPlan.week + " back?\n\nWeek " + repairPlan.week + "'s results come out of the standings, Week " + (repairPlan.week + 1) + " is removed, and Week " + repairPlan.week + " is ready to deal again. There is no undo.")) return;
+    setBusy("repair");
+    const r = await store.adminStep(leagueId, "repairWeek", { week: repairPlan.week, apply: true });
+    setBusy(null); setRepairPlan(null);
+    setResult(r?.ok
+      ? { good: true, text: "Week " + week + " is back and ready to deal. Press Deal when you are ready." }
+      : { good: false, text: "Not repaired: " + (r?.message || "unknown error") });
+    onDone();
+  };
+
+  return (
+    <>
+      <div className="pp-card">
+        <h3 className="pp-h3">{w}</h3>
+        <p className="pp-sub">{cur ? PHASE_HELP[cur.phase] ?? cur.phase : "No current week."}</p>
+        <p className="pp-sub">
+          These are the commissioner's buttons, pressed from here. They run the same steps the
+          commissioner's buttons and the clock run, and refuse the same way: a button that does not fit
+          where the week is will not run, and if the clock or the commissioner moves the week
+          first, yours is turned away rather than run twice. The league's activity log will
+          say "a Pigskin Poker admin"; which of you it was is kept below.
+        </p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {STEPS.map((s) => {
+            const fits = cur && s.phases.includes(cur.phase);
+            return (
+              <button
+                key={s.step}
+                className={"pp-btn" + (fits ? (s.danger ? " pp-admin-alarm" : " pp-btn-gold") : "")}
+                disabled={!fits || !!busy}
+                title={fits ? "" : "Not while the week is '" + (cur?.phase ?? "-") + "'"}
+                onClick={() => press(s)}
+              >{busy === s.step ? "Working..." : s.label}</button>
+            );
+          })}
+        </div>
+        {result ? <p className={"pp-hint " + (result.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: 8 }}>{result.text}</p> : null}
+      </div>
+
+      <div className="pp-card">
+        <h3 className="pp-h3">Put Back A Skipped Week</h3>
+        <p className="pp-sub">
+          For the Week 12 problem only: a week finished before it was ever dealt, with every
+          team on 0, and the next week dealt in its place. It takes the empty week out of the
+          standings, removes the week after it, and leaves the empty week ready to deal.
+          It refuses any league that does not look exactly like that. Check first - checking
+          changes nothing.
+        </p>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <input className="pp-input" style={{ width: 120 }} inputMode="numeric" placeholder="Week #" value={week}
+            onChange={(e) => { setWeek(e.target.value.replace(/[^0-9]/g, "")); setRepairPlan(null); }} />
+          <button className="pp-btn" disabled={!week || !!busy} onClick={checkRepair}>{busy === "repair" && !repairPlan ? "Checking..." : "Check"}</button>
+          {repairPlan ? <button className="pp-btn pp-admin-alarm" disabled={!!busy} onClick={applyRepair}>Put Week {repairPlan.week} Back</button> : null}
+        </div>
+        {repairPlan ? (
+          <pre className="pp-roster-slot-meta" style={{ whiteSpace: "pre-wrap", marginTop: 8 }}>{repairPlan.lines.filter((l) => !/^\n?Dry run/.test(l)).join("\n")}</pre>
+        ) : null}
+      </div>
+
+      <div className="pp-card">
+        <h3 className="pp-h3">Pressed By An Admin</h3>
+        {(data.actions ?? []).length ? data.actions.map((a, i) => (
+          <div key={i} className="pp-roster-slot" style={{ flexWrap: "wrap" }}>
+            <div style={{ flex: 3, minWidth: 200 }}>
+              <div className={a.ok ? "" : "pp-hint-bad"}>{a.ok ? "" : "Refused: "}{a.message}</div>
+            </div>
+            <div style={{ flex: 2, minWidth: 160 }} className="pp-roster-slot-meta">{a.admin}, {when(a.at)}</div>
+          </div>
+        )) : <p className="pp-sub">Nothing yet.</p>}
+      </div>
+    </>
+  );
+}
+
+/* A pool refresh or stats pull says what it did. Short, because the details are in the
+ * league's own activity log. */
+function reportWords(report) {
+  if (!report) return "";
+  const bits = [];
+  if (report.filled != null) bits.push((Array.isArray(report.filled) ? report.filled.length : report.filled) + " stat boxes filled");
+  if (Array.isArray(report.added) && report.added.length) bits.push(report.added.length + " players added");
+  if (report.retired) bits.push(report.retired + " retired");
+  return bits.length ? " " + bits.join(", ") + "." : "";
 }

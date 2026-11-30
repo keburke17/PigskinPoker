@@ -126,8 +126,9 @@ league to automatic is what loads the clock the most, so the clock is made sturd
    week dealt twice; a league week out of step with the NFL week; a week past a deadline
    and not moved; a step left half-done. Record each in the admin console (it emailed both admins until 2026-11-30, when Scott chose the console instead).
    Needs a small table to remember what was already reported (**Kyle:** `db:push`).
-4. **Part 1 done (2026-11-30): every league, the problem list, any league read-only.**
-   Part 2, the step buttons, is next. **The admin console** (section 6). Server routes guarded by `site_admins`, the same
+4. **Done (2026-11-30).** Part 1: every league, the problem list, any league read-only.
+   Part 2: the step buttons on a Fix It tab, recorded in `admin_actions` (**Kyle:**
+   `db:push`). **The admin console** (section 6). Server routes guarded by `site_admins`, the same
    pattern as `server/coaches.js`.
 5. **One job per league.** The hourly function only decides which leagues are due and
    queues one job each; each job runs on its own, with its own time allowance, retry and

@@ -11,9 +11,8 @@
  * head-coach screen has used since issue #40. `tests/server.test.js` asserts each one
  * refuses a commissioner, a manager and a signed-out caller.
  *
- * READ-ONLY. Nothing in this file writes anything. The step buttons are part 2, and they
- * will go through the same shared steps the clock and the commissioner use
- * (server/operations.js), not a third copy.
+ * READ-ONLY. Nothing in this file writes anything. The step buttons (part 2) are
+ * `adminStep` in server/operations.js, beside the shared steps they press.
  *
  * SCALE. `adminLeagues` reads in a fixed number of paged queries however many leagues
  * there are (it shares readLeaguesForCheck with the hourly checker), except for the
@@ -163,7 +162,7 @@ export async function adminLeague(db, { accountToken, leagueId }) {
   if (!rows) return fail(404, "No league with that id.");
 
   const periodIds = rows.periods.map((p) => p.id);
-  const [members, alerts, sends] = await Promise.all([
+  const [members, alerts, sends, actions] = await Promise.all([
     db.from("league_members").select("user_id, role, team_id, created_at").eq("league_id", leagueId),
     selectAll(() => db.from("league_alerts").select("*").eq("league_id", leagueId)
       .order("first_seen", { ascending: false }).order("id")),
@@ -171,6 +170,10 @@ export async function adminLeague(db, { accountToken, leagueId }) {
       ? selectAll(() => db.from("notifications").select("period_id, kind, status, created_at")
         .eq("league_id", leagueId).order("id"))
       : { data: [] },
+    /* Part 2's record of who pressed what. Read softly: a database the migration has not
+     * reached yet shows an empty list rather than breaking the page. */
+    db.from("admin_actions").select("admin_email, action, ok, message, created_at")
+      .eq("league_id", leagueId).order("created_at", { ascending: false }).limit(50),
   ]);
 
   const memberRows = must(members, "league_members");
@@ -232,6 +235,9 @@ export async function adminLeague(db, { accountToken, leagueId }) {
       lastSeen: a.last_seen, resolvedAt: a.resolved_at, emailedAt: a.emailed_at,
     })),
     clock,
+    actions: (actions?.error ? [] : (actions?.data ?? [])).map((a) => ({
+      admin: a.admin_email, action: a.action, ok: a.ok, message: a.message, at: a.created_at,
+    })),
     view: hydrate(rows),
   });
 }
