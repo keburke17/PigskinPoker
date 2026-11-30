@@ -29,6 +29,7 @@ import * as ops from "../server/operations.js";
 import { fetchLeagueRows, hydrate, persistBlob } from "../server/league.js";
 import { repairSkippedWeek } from "../scripts/repair-skipped-week.mjs";
 import { scheduledLeagueCheck } from "../server/leagueCheck.js";
+import * as adminConsole from "../server/adminConsole.js";
 import { finalizeCurrentPeriod } from "../src/engine/standings.js";
 import { autoSeatIds, lobbyLine, nextHandTeamIds, periodTeamIds, slotAcceptsPosition, tableRecord } from "../src/engine/index.js";
 
@@ -3432,9 +3433,9 @@ gate()("the scheduled weekly cycle", () => {
     expect(await periodsOf()).toEqual(before);
   });
 
-  /* THE CHECKER (server/leagueCheck.js) on the same incident: it finds it, records it,
-   * emails the admins once, and clears it once the league is repaired. */
-  it("the league checker finds the skipped week, reports it once, and clears it after the repair", async () => {
+  /* THE CHECKER (server/leagueCheck.js) on the same incident: it finds it, records it
+   * once, and clears it once the league is repaired. It emails nobody (2026-11-30). */
+  it("the league checker finds the skipped week, records it once, and clears it after the repair", async () => {
     await db.from("league_alerts").delete().eq("league_id", leagueId);
     await stageSkippedWeek();
     const feed = { fetchSeasonGames: async () => ({ games: [] }) };
@@ -3446,11 +3447,11 @@ gate()("the scheduled weekly cycle", () => {
     expect(open.map((a) => a.kind)).toContain("empty_week");
     expect(open.find((a) => a.kind === "empty_week").message).toMatch(/Week 3 .*every team on 0/);
 
-    expect(first.emailed).toBeGreaterThan(0); // captured locally, never really sent
+    expect(first.new).toBeGreaterThan(0);
 
-    // A second hour: still open, not a second alert, and not emailed again.
+    // A second hour: still open, the same alert rather than a second one.
     const second = await scheduledLeagueCheck(db, { feed, env });
-    expect(second.emailed).toBe(0);
+    expect(second.new).toBe(0);
     const { data: again } = await db.from("league_alerts").select("id").eq("league_id", leagueId).eq("kind", "empty_week");
     expect(again).toHaveLength(1);
 
@@ -4111,5 +4112,111 @@ gate()("last digit", () => {
     expect((await ops.dealLastDigitTeams(db, { leagueId, token, feed: FUTURE })).status).toBe(400);
     expect((await ops.lastDigitGames(db, { leagueId, token, feed: FUTURE })).status).toBe(400);
     expect(hydrate(await fetchLeagueRows(db, leagueId))._meta.mode).toBe("season");
+  });
+});
+
+/* THE ADMIN CONSOLE, part 1 (server/adminConsole.js, docs/PLAN-AUTOMATIC-LEAGUES.md step
+ * 4). The second place, after the head coaches, where `site_admins` and not a
+ * `league_members` row decides what an account may see - and this time what it may see is
+ * OTHER PEOPLE'S LEAGUES, whole. So the refusals are the tests that matter most. */
+gate()("site admin: the admin console", () => {
+  const ADMIN = "console-admin@example.test";
+  const asAdmin = async () => {
+    const acct = await accountFor(ADMIN);
+    await db.from("site_admins").upsert({ email: ADMIN, note: "test" }, { onConflict: "email" });
+    return acct.token;
+  };
+  beforeEach(async () => { await resetDemo(); });
+  afterAll(async () => {
+    await db.from("site_admins").delete().eq("email", ADMIN);
+    await db.from("league_alerts").delete().eq("league_id", leagueId);
+  });
+
+  it("refuses a signed-out caller, a manager and a commissioner", async () => {
+    const calls = (token) => [
+      adminConsole.adminLeagues(db, { accountToken: token }),
+      adminConsole.adminAlerts(db, { accountToken: token }),
+      adminConsole.adminLeague(db, { accountToken: token, leagueId }),
+    ];
+    for (const r of await Promise.all(calls(null))) expect(r.status).toBe(403);
+
+    const comm = await accountFor("console-commish@example.test");
+    await db.from("league_members").upsert(
+      { league_id: leagueId, user_id: comm.userId, role: "commissioner", team_id: null },
+      { onConflict: "league_id,user_id" });
+    for (const r of await Promise.all(calls(comm.token))) {
+      expect(r.status).toBe(403);
+      expect(JSON.stringify(r.body)).not.toContain("Demo League"); // not a byte of anybody's league
+    }
+  });
+
+  const addCommissioner = async () => {
+    const comm = await accountFor("console-commish2@example.test");
+    await db.from("league_members").upsert(
+      { league_id: leagueId, user_id: comm.userId, role: "commissioner", team_id: null },
+      { onConflict: "league_id,user_id" });
+  };
+
+  it("lists every league, including one the admin is not a member of", async () => {
+    const token = await asAdmin();
+    await addCommissioner();
+    const { data: mine } = await db.from("league_members").select("league_id")
+      .eq("user_id", (await accountFor(ADMIN)).userId);
+    expect(mine ?? []).toEqual([]); // the admin belongs to no league at all
+
+    const r = await adminConsole.adminLeagues(db, { accountToken: token });
+    expect(r.status).toBe(200);
+    const demo = r.body.leagues.find((l) => l.id === leagueId);
+    expect(demo).toBeTruthy();
+    expect(demo.mode).toBe("season");
+    expect(demo.week).toMatchObject({ type: "week", number: 2 });
+    expect(demo.teams).toBeGreaterThan(0);
+    expect(demo.commissioners).toContain("console-commish2@example.test");
+    expect(demo.problems).toBe(0);
+  });
+
+  it("counts a league's open problems, and lists them with its name", async () => {
+    const token = await asAdmin();
+    await db.from("league_alerts").insert([
+      { league_id: leagueId, kind: "empty_week", key: "a", message: "Week 3 finished with every team on 0." },
+      { league_id: leagueId, kind: "probe", key: "b", message: "Cleared one.", resolved_at: new Date().toISOString() },
+    ]);
+    const list = await adminConsole.adminLeagues(db, { accountToken: token });
+    expect(list.body.leagues.find((l) => l.id === leagueId).problems).toBe(1);
+    // The count on the Admin button - the console's only alarm, since it emails nobody.
+    expect((await ops.adminWhoami(db, { accountToken: token })).body.openProblems).toBeGreaterThanOrEqual(1);
+    const nobody = await accountFor("console-nobody@example.test");
+    expect((await ops.adminWhoami(db, { accountToken: nobody.token })).body).not.toHaveProperty("openProblems");
+
+    const r = await adminConsole.adminAlerts(db, { accountToken: token });
+    expect(r.status).toBe(200);
+    const open = r.body.open.filter((a) => a.leagueId === leagueId);
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ kind: "empty_week", leagueName: expect.stringMatching(/Demo League/) });
+    expect(r.body.cleared.some((a) => a.leagueId === leagueId && a.kind === "probe")).toBe(true);
+    await db.from("league_alerts").delete().eq("league_id", leagueId);
+  });
+
+  it("opens one league whole, read-only - the same view a member is drawn from", async () => {
+    const token = await asAdmin();
+    await addCommissioner();
+    const before = await fetchLeagueRows(db, leagueId);
+    const r = await adminConsole.adminLeague(db, { accountToken: token, leagueId });
+    expect(r.status).toBe(200);
+    expect(r.body.view).toEqual(hydrate(before));
+    expect(r.body.league).toMatchObject({ id: leagueId, mode: "season" });
+    expect(r.body.members.some((m) => m.role === "commissioner" && m.email === "console-commish2@example.test")).toBe(true);
+    expect(r.body.clock.map((p) => p.number)).toEqual([1, 2]);
+    expect(r.body.clock[0].phase).toBe("finalized");
+    // And it wrote nothing.
+    expect(await fetchLeagueRows(db, leagueId)).toEqual(before);
+  });
+
+  it("says so plainly for a league that does not exist", async () => {
+    const token = await asAdmin();
+    expect((await adminConsole.adminLeague(db, { accountToken: token, leagueId: "not-a-uuid" })).status).toBe(404);
+    expect((await adminConsole.adminLeague(db, {
+      accountToken: token, leagueId: "00000000-0000-0000-0000-000000000000",
+    })).status).toBe(404);
   });
 });

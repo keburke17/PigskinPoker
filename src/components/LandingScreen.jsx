@@ -32,6 +32,9 @@ export function LandingScreen({
   onCreateLeague,
   onOpenLeague,
   onSignOut,
+  siteAdmin = false,
+  adminProblems = 0,
+  onOpenAdmin,
   error,
   setError,
 }) {
@@ -102,6 +105,18 @@ export function LandingScreen({
         {/* THE HOMEPAGE (Scott, 2026-11-04 - "option A" on the design canvas).
           * Your leagues on top, each with its game's picture and what is happening in it
           * this week; then every game the site offers. Sleeper's shape, the site's look. */}
+        {/* THE ADMIN CONSOLE'S DOOR, for Scott and Kyle only - nobody else is told it
+          * exists. The count is the hourly checker's open problems (2026-11-30): the
+          * console emails nobody, so this is where a broken league shows up. */}
+        {signedIn && !mode && siteAdmin && onOpenAdmin ? (
+          <button className={"pp-btn pp-btn-block pp-home-tap" + (adminProblems ? " pp-admin-alarm" : "")} style={{ marginBottom: 14 }} onClick={onOpenAdmin}>
+            Admin Console
+            {adminProblems
+              ? <> - <span className="pp-admin-count">{adminProblems}</span> problem{adminProblems === 1 ? "" : "s"}</>
+              : " - all clear"}
+          </button>
+        ) : null}
+
         {signedIn && !mode && (
           <section className="pp-home-section">
             <h2 className="pp-h2 pp-home-h">Your Leagues</h2>

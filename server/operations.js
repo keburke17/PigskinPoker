@@ -3538,7 +3538,15 @@ export async function adminWhoami(db, { accountToken }) {
   const user = await verifyAccount(db, accountToken);
   if (!user) return fail(401, AUTH_ERRORS.noSession.error);
   const admin = await verifySiteAdmin(db, accountToken);
-  return good({ admin: !!admin, email: user.email ?? null });
+  /* The admin console's only signal (Scott, 2026-11-30 - no emails): how many problems
+   * the hourly checker has open, for the count on the Admin button. Admins only. */
+  let openProblems = 0;
+  if (admin) {
+    const { count } = await db.from("league_alerts")
+      .select("id", { count: "exact", head: true }).is("resolved_at", null);
+    openProblems = count ?? 0;
+  }
+  return good({ admin: !!admin, email: user.email ?? null, ...(admin ? { openProblems } : {}) });
 }
 
 /** The 32 teams, the master name for each, and wherever a league disagrees. */

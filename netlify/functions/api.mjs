@@ -13,6 +13,7 @@
 
 import { createSecretClient } from "../../server/supabase.js";
 import * as ops from "../../server/operations.js";
+import * as adminConsole from "../../server/adminConsole.js";
 
 const json = (status, body) => ({
   statusCode: status,
@@ -57,6 +58,12 @@ const ROUTES = {
   listCoaches: (db, p) => ops.listCoaches(db, p),
   setCoach: (db, p) => ops.setCoach(db, p),
   syncCoaches: (db, p) => ops.syncCoaches(db, p),
+  /* The admin console, part 1 (docs/PLAN-AUTOMATIC-LEAGUES.md step 4). Read-only, and
+   * gated by site_admins alone: every league on the site, the checker's problem list,
+   * and any one league whole. */
+  adminLeagues: (db, p) => adminConsole.adminLeagues(db, p),
+  adminAlerts: (db, p) => adminConsole.adminAlerts(db, { accountToken: p.accountToken }),
+  adminLeague: (db, p) => adminConsole.adminLeague(db, p),
 
   setStatLine: (db, p) => ops.setStatLine(db, p),
   swapLineupSlot: (db, p) => ops.swapLineupSlot(db, p),

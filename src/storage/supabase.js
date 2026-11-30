@@ -443,6 +443,11 @@ export function createSupabaseStore(config) {
     listCoaches: () => callWithAccount("listCoaches", {}),
     setCoach: (team, name) => callWithAccount("setCoach", { team, name }),
     syncCoaches: () => callWithAccount("syncCoaches", {}),
+    /* The admin console (docs/PLAN-AUTOMATIC-LEAGUES.md step 4). Read-only; the server
+     * refuses anybody who is not in site_admins. */
+    adminLeagues: () => callWithAccount("adminLeagues", {}),
+    adminAlerts: () => callWithAccount("adminAlerts", {}),
+    adminLeague: (leagueId) => callWithAccount("adminLeague", { leagueId }),
 
     createInvite: (teamId, role, opts = {}) =>
       call("createInvite", { teamId, role, expiresAt: opts.expiresAt ?? null, maxUses: opts.maxUses ?? null }),
