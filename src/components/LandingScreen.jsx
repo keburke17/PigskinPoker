@@ -35,6 +35,7 @@ export function LandingScreen({
   siteAdmin = false,
   adminProblems = 0,
   onOpenAdmin,
+  loadStartWeeks,
   error,
   setError,
 }) {
@@ -60,10 +61,28 @@ export function LandingScreen({
   const [startWeek, setStartWeek] = useState(() => nflWeekGuess());
   const [teamDraw, setTeamDraw] = useState("random");
   const [busy, setBusy] = useState(false);
+  /* OQ-41 (Scott, 2026-11-30): a season names the NFL week it starts in and how many
+   * teams it takes. The weeks on offer come from the server, which knows the schedule:
+   * the earliest is the next week whose Tuesday 6am deal is still ahead. */
+  const [startOptions, setStartOptions] = useState(null);
+  const [seasonStartWeek, setSeasonStartWeek] = useState(null);
+  const [maxTeams, setMaxTeams] = useState(12);
 
   useEffect(() => {
     if (initialCode) { setCode(initialCode); setMode("code"); }
   }, [initialCode]);
+
+  useEffect(() => {
+    if (mode !== "create" || leagueMode !== "season" || !account || !loadStartWeeks || startOptions) return;
+    let cancelled = false;
+    Promise.resolve(loadStartWeeks()).then((r) => {
+      if (cancelled) return;
+      const weeks = r?.ok ? (r.weeks ?? []) : [];
+      setStartOptions({ weeks, failed: !r?.ok });
+      if (weeks.length) setSeasonStartWeek((w) => w ?? weeks[0]);
+    });
+    return () => { cancelled = true; };
+  }, [mode, leagueMode, account, startOptions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const signedIn = !!account;
 
@@ -86,7 +105,7 @@ export function LandingScreen({
         ? { mode: "table", seats, fill, teamName: myTeamName.trim() || null }
         : leagueMode === "lastdigit"
           ? { mode: "lastdigit", startWeek, teamDraw, teamName: myTeamName.trim() || null }
-          : { teamName: myTeamName.trim() || null }
+          : { teamName: myTeamName.trim() || null, startWeek: seasonStartWeek, maxTeams }
     );
     setBusy(false);
   };
@@ -312,19 +331,60 @@ export function LandingScreen({
                     </div>
                   </>
                 ) : (
-                  <div className="pp-field">
-                    <label className="pp-label">Your Team Name</label>
-                    <input className="pp-input" type="text" value={myTeamName} onChange={(e) => setMyTeamName(e.target.value)} placeholder="The Commish" />
-                  </div>
+                  <>
+                    <div className="pp-field">
+                      <label className="pp-label" htmlFor="season-start-week">Starts In</label>
+                      {startOptions?.weeks?.length ? (
+                        <select id="season-start-week" className="pp-select" value={seasonStartWeek ?? ""} onChange={(e) => setSeasonStartWeek(Number(e.target.value))}>
+                          {startOptions.weeks.map((w, i) => (
+                            <option key={w} value={w}>Week {w}{i === 0 ? " (the soonest)" : ""}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <p className="pp-sub">{startOptions?.failed ? "The NFL schedule could not be read - try again in a minute." : startOptions ? "There is no week left this season to start a league in." : "Reading the NFL schedule..."}</p>
+                      )}
+                    </div>
+                    <div className="pp-field">
+                      <label className="pp-label" htmlFor="season-max-teams">Number Of Teams</label>
+                      <select id="season-max-teams" className="pp-select" value={maxTeams} onChange={(e) => setMaxTeams(Number(e.target.value))}>
+                        {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
+                          <option key={n} value={n}>{n} teams{n === 12 ? " (the most)" : ""}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="pp-card pp-card-tight" style={{ margin: "6px 0 10px" }}>
+                      <p className="pp-sub" style={{ margin: 0 }}>
+                        <strong>Your league runs itself, in step with the NFL.</strong> It starts in
+                        {seasonStartWeek ? " Week " + seasonStartWeek : " the week you pick"} - the same
+                        week the NFL is playing - with rosters dealt at 6am that Tuesday;
+                        schemes process Thursday at 3am (Wednesday at 3am in a week with a Wednesday
+                        game), stats come in on their own, and each week finishes Tuesday morning.
+                      </p>
+                      <p className="pp-sub" style={{ margin: "6px 0 0" }}>
+                        <strong>It starts with whoever has joined.</strong> If {maxTeams} is your
+                        number and only some are in by then, the league starts anyway with those
+                        teams - as long as there are at least 2. With fewer than 2 it moves to the
+                        next week by itself. If you would rather wait for everyone, move the start
+                        week later on your Commish tab any time before the first deal.
+                      </p>
+                      <p className="pp-sub" style={{ margin: "6px 0 0" }}>
+                        <strong>Once {seasonStartWeek ? "Week " + seasonStartWeek : "the first week"} is dealt, nobody else can join.</strong>
+                      </p>
+                    </div>
+                    <div className="pp-field">
+                      <label className="pp-label">Your Team Name</label>
+                      <input className="pp-input" type="text" value={myTeamName} onChange={(e) => setMyTeamName(e.target.value)} placeholder="The Commish" />
+                    </div>
+                  </>
                 )}
                 <div className="pp-hint">
                   {leagueMode === "table"
                     ? "You will be its dealer, and you take one of the seats yourself. Tables are private - people join the lobby with an invite you send them."
                     : leagueMode === "lastdigit"
                       ? "You will be its commissioner, and you hold a team too. Then send one join link to everyone else - up to 32 players. Joining closes at kickoff. Games are private - only players can see them."
-                      : "You will be its commissioner, and you play in it with a team of your own. Then send your invite link to everyone else - up to 12 teams. New leagues are private - only members can see them."}
+                      : "You will be its commissioner, and you play in it with a team of your own. Then send your invite link to everyone else - up to " + maxTeams + " teams. New leagues are private - only members can see them."}
                 </div>
-                <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy} onClick={create}>
+                <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy || (leagueMode === "season" && !seasonStartWeek)} onClick={create}>
                   {busy ? "Creating..." : leagueMode === "table" ? "Open The Table" : leagueMode === "lastdigit" ? "Create Game" : "Create League"}
                 </button>
               </>

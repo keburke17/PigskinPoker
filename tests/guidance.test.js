@@ -270,7 +270,15 @@ describe("isBrandNewLeague", () => {
     expect(isBrandNewLeague(stateWith({ currentPeriod: { type: "week", number: 1, phase: "dealt" } }))).toBe(false);
   });
   it("is false mid-season, even at a pre-deal", () => {
-    expect(isBrandNewLeague(stateWith({ currentPeriod: { type: "week", number: 6, phase: "pre-deal" } }))).toBe(false);
+    expect(isBrandNewLeague({
+      ...stateWith({ currentPeriod: { type: "week", number: 6, phase: "pre-deal" } }),
+      weeklyResults: [{ week: 5 }],
+    })).toBe(false);
+  });
+  /* OQ-41 (Scott, 2026-11-30): a league that starts in NFL week 13 opens on Week 13, so
+   * "brand new" is "nothing played yet", not "Week 1". */
+  it("is true for a league that opens on a later week with nothing played", () => {
+    expect(isBrandNewLeague(stateWith({ currentPeriod: { type: "week", number: 13, phase: "pre-deal" } }))).toBe(true);
   });
   it("is false in the playoffs", () => {
     expect(isBrandNewLeague(stateWith({ currentPeriod: { type: "playoff", number: 1, phase: "pre-deal" } }))).toBe(false);

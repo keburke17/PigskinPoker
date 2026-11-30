@@ -50,6 +50,20 @@ export function createDefaultState() {
 
 /* ---- roster/team helpers ---- */
 
+/**
+ * Is this season still waiting for its first deal? A regular week in pre-deal with no week
+ * finished behind it.
+ *
+ * NOT "is it Week 1". Since OQ-41 (Scott, 2026-11-30) a season that starts in NFL week 13
+ * numbers its first week 13, so the week a league opens on is whatever week it picked.
+ * Every "before the season starts" question - the setup screen, the invite door, the
+ * clock's first deal - asks this instead.
+ */
+export function isSeasonOpening(state) {
+  const p = state && state.currentPeriod;
+  return !!p && p.type === "week" && p.phase === "pre-deal" && ((state.weeklyResults || []).length === 0);
+}
+
 export function allRosteredPlayerIds(state) {
   const set = new Set();
   state.teams.forEach((t) => {

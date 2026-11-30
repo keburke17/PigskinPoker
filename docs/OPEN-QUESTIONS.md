@@ -2835,6 +2835,16 @@ only an admin, or the feed's own correction.
   consolation total decides. Weekly consolation callout, one-way steals, every round
   settles at Thursday 3am. Worked example and the full rule in the plan.
 
+**Added 2026-11-30 by Scott, and built the same day (season leagues):** the commissioner
+also picks **how many teams** the league takes. If the league is set for 12 and only 10
+have joined when the start week arrives, it starts with the 10 - the commissioner may
+instead move the start a week later to wait, any time before Week 1 is dealt. The
+**earliest start is the following week**: a league made in the middle of week 3 starts
+in week 4 at the soonest. **Once Week 1 is dealt nobody else joins a season league** (a
+Weekly table keeps its lobby). The create screen says all of this. **A league's weeks
+carry the NFL's numbers** (Scott, same day: "it should be consistent with the week that
+is being played"): a league starting in NFL week 13 opens on Week 13, not Week 1.
+
 **Nothing left open on OQ-41.**
 
 **Nothing is built.** The build order, and what each step needs from Kyle, is in the plan.

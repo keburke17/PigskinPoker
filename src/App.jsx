@@ -406,6 +406,8 @@ export default function App() {
   const onRefreshPool = () => ops.refreshPlayerPool();
   const onPullStats = () => ops.pullStats();
   const onSetNflWeek = (week) => ops.setNflWeek(week);
+  const onSetSeasonStart = (week, maxTeams) => ops.setSeasonStart(week, maxTeams);
+  const loadStartWeeks = () => store.seasonStartOptions?.();
   const onSetLineupLock = (mode) => ops.setLineupLock(mode);
   const onRefreshKickoffs = () => ops.refreshKickoffs();
   const onRefreshInjuries = () => ops.refreshInjuries();
@@ -587,6 +589,7 @@ export default function App() {
           siteAdmin={!!siteAdmin}
           adminProblems={adminProblems}
           onOpenAdmin={() => go({ name: "admin" })}
+          loadStartWeeks={store.seasonStartOptions ? () => store.seasonStartOptions() : null}
           error={loginError}
           setError={setLoginError}
         />
@@ -1001,6 +1004,7 @@ export default function App() {
               onAddPlayer={onAddPlayer} onSetStatus={onSetStatus} onDeletePlayer={onDeletePlayer} onRenamePlayer={onRenamePlayer} onRestorePlayer={onRestorePlayer}
               onRefreshPool={onRefreshPool} poolReport={poolReport}
               onSetNflWeek={onSetNflWeek}
+              onSetSeasonStart={onSetSeasonStart} loadStartWeeks={loadStartWeeks}
               onSetLineupLock={onSetLineupLock} onRefreshKickoffs={onRefreshKickoffs}
               kickoffReport={kickoffReport}
               onRefreshInjuries={onRefreshInjuries} injuryReport={injuryReport}

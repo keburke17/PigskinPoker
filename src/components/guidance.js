@@ -14,6 +14,7 @@
  */
 
 import {
+  isSeasonOpening,
   LINEUP_LOCK,
   advanceDeadlineWords,
   autoAdvanceWeek,
@@ -82,9 +83,10 @@ function clockWillDeal(state) {
  * and without this a commissioner opening a league mid-season on a new phone would be
  * told to set up a league that is already being played.
  */
+const periodLabelOf = (p) => (p && p.type === "playoff" ? "Playoff Round " : "Week ") + ((p && p.number) || 1);
+
 export function isBrandNewLeague(state) {
-  const p = state.currentPeriod || {};
-  return p.type === "week" && p.number === 1 && p.phase === "pre-deal" && (state.weeklyResults || []).length === 0;
+  return isSeasonOpening(state);
 }
 
 /**
@@ -238,11 +240,11 @@ function commissionerStep(state) {
    * panel's disabled Deal button was the whole of issue #24's complaint. Since OQ-35 the
    * commissioner's own team is there from the start, so a league with only that one is
    * still waiting on its invites. */
-  const firstWeek = state.currentPeriod.type === "week" && state.currentPeriod.number === 1 && phase === "pre-deal";
+  const firstWeek = isSeasonOpening(state);
   if (teams === 0 || (teams === 1 && firstWeek)) {
     return {
       headline: "Invite your league.",
-      detail: "Send one invite link - Commissioner " + ARROWED + " Invite. Everyone who opens it signs in, names their own team, and is in, up to 12 teams. Then deal Week 1.",
+      detail: "Send one invite link - Commissioner " + ARROWED + " Invite. Everyone who opens it signs in, names their own team, and is in, up to 12 teams. Then deal " + periodLabelOf(state.currentPeriod) + ".",
       tab: "comm",
     };
   }

@@ -482,6 +482,13 @@ export function useLeague(store) {
     [store, immediate]
   );
 
+  /* OQ-41: move a season's start later, or change how many teams it takes - only until
+   * Week 1 is dealt. The server checks both. */
+  const setSeasonStart = useCallback(
+    (startWeek, maxTeams) => immediate("setSeasonStart", () => store.setSeasonStart(startWeek, maxTeams)),
+    [store, immediate]
+  );
+
   /* When this league's lineups lock: each player at his own kickoff, or every lineup
    * at the week's first one. A league rule rather than a weekly move - pressed once and
    * then left alone. See src/engine/lineupLock.js. */
@@ -634,6 +641,7 @@ export function useLeague(store) {
       refreshPlayerPool,
       pullStats,
       setNflWeek,
+      setSeasonStart,
       setLineupLock,
       refreshKickoffs,
       refreshInjuries,

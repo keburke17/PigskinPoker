@@ -431,6 +431,8 @@ export function createSupabaseStore(config) {
     createLeague: (name, year, visibility, opts = {}) =>
       callWithAccount("createLeague", { name, year, visibility, ...opts }),
     myLeagues: () => callWithAccount("myLeagues", {}),
+    /* OQ-41: the NFL weeks a new season league may start in. */
+    seasonStartOptions: (year) => callWithAccount("seasonStartOptions", { year }),
     /* `teamName` names the team an open invite makes for you; ignored when the invite
      * hands over an existing team. */
     redeemInvite: (code, teamName = null) => callWithAccount("redeemInvite", { code, teamName }),
@@ -446,6 +448,7 @@ export function createSupabaseStore(config) {
     /* The admin console (docs/PLAN-AUTOMATIC-LEAGUES.md step 4). Read-only; the server
      * refuses anybody who is not in site_admins. */
     adminLeagues: () => callWithAccount("adminLeagues", {}),
+    setSeasonStart: (startWeek, maxTeams) => call("setSeasonStart", { startWeek, maxTeams }),
     adminAlerts: () => callWithAccount("adminAlerts", {}),
     adminLeague: (leagueId) => callWithAccount("adminLeague", { leagueId }),
     adminStep: (leagueId, step, opts = {}) =>
