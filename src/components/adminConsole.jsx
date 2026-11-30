@@ -121,7 +121,6 @@ function AlertRow({ a, onOpen, showLeague = true }) {
       <div style={{ flex: 1, minWidth: 150 }} className="pp-roster-slot-meta">
         <div>Found {when(a.firstSeen)}</div>
         {a.resolvedAt ? <div>Cleared {when(a.resolvedAt)}</div> : <div>Still there {when(a.lastSeen)}</div>}
-        <div>{a.emailedAt ? "Emailed " + when(a.emailedAt) : "Not emailed yet"}</div>
       </div>
     </div>
   );
@@ -138,8 +137,9 @@ export function ProblemsPanel({ store, onOpen }) {
         <h3 className="pp-h3">Problems</h3>
         <p className="pp-sub">
           What the hourly league checker found. It looks at every league at twenty past each
-          hour, emails you both the first time it sees something, and clears it here once it
-          has gone. It never changes a league - fixing one is your call.
+          hour, and clears a problem from here by itself once it has gone. The red number on
+          the Admin button is how many are open. It never changes a league - fixing one is
+          your call.
         </p>
         <button className="pp-btn" disabled={loading} onClick={reload}>{loading ? "..." : "Refresh"}</button>
       </div>

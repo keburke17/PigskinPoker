@@ -106,8 +106,10 @@ screen uses today):
 - **The step buttons, for one league at a time**: Deal, Process Schemes, Pull Stats,
   Refresh Pool, Finalize, and the repairs ("put back a skipped week", re-run a step that
   failed). Every press goes in that league's activity log with which admin pressed it.
-- **The problem list**, fed by the checker in the build plan below, and an email to both
-  admins when a league goes wrong.
+- **The problem list**, fed by the checker in the build plan below. **No email** (Scott,
+  2026-11-30: "I can just check the admin page to see if there are any issues"): a red
+  count of open problems on the Admin Console button on the homepage, the Admin pill in a
+  league, and the console's Problems tab is the signal.
 
 ## The build plan
 
@@ -122,7 +124,7 @@ league to automatic is what loads the clock the most, so the clock is made sturd
 3. **Done - PR #128.** **The checker.** Hourly, after the clock: scan every league for states that should be
    impossible - a week finalized that was never dealt; a week where every team scored 0; a
    week dealt twice; a league week out of step with the NFL week; a week past a deadline
-   and not moved; a step left half-done. Email both admins with the league's name and ID.
+   and not moved; a step left half-done. Record each in the admin console (it emailed both admins until 2026-11-30, when Scott chose the console instead).
    Needs a small table to remember what was already reported (**Kyle:** `db:push`).
 4. **Part 1 done (2026-11-30): every league, the problem list, any league read-only.**
    Part 2, the step buttons, is next. **The admin console** (section 6). Server routes guarded by `site_admins`, the same

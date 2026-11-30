@@ -3433,9 +3433,9 @@ gate()("the scheduled weekly cycle", () => {
     expect(await periodsOf()).toEqual(before);
   });
 
-  /* THE CHECKER (server/leagueCheck.js) on the same incident: it finds it, records it,
-   * emails the admins once, and clears it once the league is repaired. */
-  it("the league checker finds the skipped week, reports it once, and clears it after the repair", async () => {
+  /* THE CHECKER (server/leagueCheck.js) on the same incident: it finds it, records it
+   * once, and clears it once the league is repaired. It emails nobody (2026-11-30). */
+  it("the league checker finds the skipped week, records it once, and clears it after the repair", async () => {
     await db.from("league_alerts").delete().eq("league_id", leagueId);
     await stageSkippedWeek();
     const feed = { fetchSeasonGames: async () => ({ games: [] }) };
@@ -3447,11 +3447,11 @@ gate()("the scheduled weekly cycle", () => {
     expect(open.map((a) => a.kind)).toContain("empty_week");
     expect(open.find((a) => a.kind === "empty_week").message).toMatch(/Week 3 .*every team on 0/);
 
-    expect(first.emailed).toBeGreaterThan(0); // captured locally, never really sent
+    expect(first.new).toBeGreaterThan(0);
 
-    // A second hour: still open, not a second alert, and not emailed again.
+    // A second hour: still open, the same alert rather than a second one.
     const second = await scheduledLeagueCheck(db, { feed, env });
-    expect(second.emailed).toBe(0);
+    expect(second.new).toBe(0);
     const { data: again } = await db.from("league_alerts").select("id").eq("league_id", leagueId).eq("kind", "empty_week");
     expect(again).toHaveLength(1);
 
@@ -4183,6 +4183,10 @@ gate()("site admin: the admin console", () => {
     ]);
     const list = await adminConsole.adminLeagues(db, { accountToken: token });
     expect(list.body.leagues.find((l) => l.id === leagueId).problems).toBe(1);
+    // The count on the Admin button - the console's only alarm, since it emails nobody.
+    expect((await ops.adminWhoami(db, { accountToken: token })).body.openProblems).toBeGreaterThanOrEqual(1);
+    const nobody = await accountFor("console-nobody@example.test");
+    expect((await ops.adminWhoami(db, { accountToken: nobody.token })).body).not.toHaveProperty("openProblems");
 
     const r = await adminConsole.adminAlerts(db, { accountToken: token });
     expect(r.status).toBe(200);

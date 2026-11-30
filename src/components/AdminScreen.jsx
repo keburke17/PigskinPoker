@@ -144,7 +144,7 @@ const SECTIONS = [
   { key: "coaches", label: "Head Coaches" },
 ];
 
-export function AdminScreen({ account, admin, checked, coaches, error, onSetCoach, onSyncAll, onSignInWithEmail, onLeave, route = {}, go = () => {}, store }) {
+export function AdminScreen({ account, admin, checked, coaches, error, onSetCoach, onSyncAll, onSignInWithEmail, onLeave, route = {}, go = () => {}, store, problems = 0 }) {
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState(null);
   const [email, setEmail] = useState("");
@@ -252,7 +252,7 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
                   key={n.key}
                   className={"pp-nav-btn" + (section === n.key ? " active" : "")}
                   onClick={() => go(n.key === "leagues" ? { name: "admin" } : { name: "admin", section: n.key })}
-                >{n.label}</button>
+                >{n.label}{n.key === "problems" && problems ? <span className="pp-admin-count">{problems}</span> : null}</button>
               ))}
             </nav>
           </div>

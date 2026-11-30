@@ -10,21 +10,19 @@
  *   3. ask leagueHealth.js what is wrong with each league;
  *   4. record each problem in `league_alerts`, one row per (league, kind, key), and mark
  *      anything no longer found as resolved;
- *   5. email every site admin ONE message listing the problems not yet emailed, each
- *      with the league's name, id and link.
+ *   5. NOT email anybody. The problems show on the admin console - a count on the Admin
+ *      button, and the Problems tab - which is where Scott chose to look (2026-11-30):
+ *      "I can just check the admin page to see if there are any issues". The admin email
+ *      this used to send is gone; `league_alerts.emailed_at` stays, unused, and a send
+ *      could come back as one function if they ever want it.
  *
  * READ-ONLY TOWARDS THE GAME. It never deals, processes, finalizes or repairs anything:
  * it only writes `league_alerts`. Fixing a league stays a decision a person makes.
- *
- * Local development never emails anybody - sendEmail captures to the console when the
- * database is local (server/email/resend.js), the same rule league mail follows.
  */
 
-import { createHash } from "node:crypto";
 import { selectAll } from "../src/storage/selectAll.js";
 import { selectFeed } from "./feed/index.js";
 import { sharedFeed } from "./feed/shared.js";
-import { sendEmail, siteUrl } from "./email/resend.js";
 import { currentPeriodOf, findLeagueProblems, lastFinalizedOf } from "./leagueHealth.js";
 
 /* PostgREST puts `in.(...)` in the URL, so long id lists go in chunks. */
@@ -140,7 +138,7 @@ async function gamesByYear(feed, years) {
   return out;
 }
 
-/** Record what was found; returns the alerts that still need emailing. */
+/** Record what was found; returns how many problems are new this hour. */
 async function recordAlerts(db, found, now) {
   const stamp = new Date(now).toISOString();
   const open = must(await selectAll(() =>
@@ -171,46 +169,7 @@ async function recordAlerts(db, found, now) {
     if (error) throw new Error("league_alerts resolve: " + error.message);
   }
 
-  return must(await selectAll(() =>
-    db.from("league_alerts").select("*").is("resolved_at", null).is("emailed_at", null).order("first_seen")),
-  "unemailed alerts");
-}
-
-/** The admins' email: every new problem, grouped by league. */
-export function alertEmail(alerts, names, site) {
-  const byLeague = new Map();
-  for (const a of alerts) {
-    if (!byLeague.has(a.league_id)) byLeague.set(a.league_id, []);
-    byLeague.get(a.league_id).push(a);
-  }
-  const n = alerts.length;
-  const subject = "Pigskin Poker: " + n + " league problem" + (n === 1 ? "" : "s") + " found";
-  const blocks = [...byLeague.entries()].map(([leagueId, list]) => {
-    const name = names.get(leagueId) ?? "(league gone)";
-    return [
-      name,
-      "  League id: " + leagueId,
-      "  Open it:   " + site + "/l/" + leagueId,
-      ...list.map((a) => "  - " + a.message),
-    ].join("\n");
-  });
-  const text = [
-    "The hourly league checker found " + n + " new problem" + (n === 1 ? "" : "s") + ".",
-    "Nothing has been changed - this is only a report. Each problem is emailed once; you",
-    "will not hear about it again unless it clears and comes back.",
-    "",
-    ...blocks.flatMap((b) => [b, ""]),
-  ].join("\n");
-  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const html =
-    "<p>The hourly league checker found " + n + " new problem" + (n === 1 ? "" : "s") +
-    ". Nothing has been changed - this is only a report.</p>" +
-    [...byLeague.entries()].map(([leagueId, list]) =>
-      "<h3 style=\"margin-bottom:4px\">" + esc(names.get(leagueId) ?? "(league gone)") + "</h3>" +
-      "<p style=\"margin-top:0;color:#555\">League id " + esc(leagueId) + " - <a href=\"" +
-      esc(site + "/l/" + leagueId) + "\">open it</a></p><ul>" +
-      list.map((a) => "<li>" + esc(a.message) + "</li>").join("") + "</ul>").join("");
-  return { subject, text, html };
+  return found.filter((a) => !openById.has(id(a))).length;
 }
 
 /**
@@ -231,43 +190,13 @@ export async function scheduledLeagueCheck(db, { now = Date.now(), feed: given, 
     for (const p of problems) found.push({ league_id: item.league.id, ...p });
   }
 
-  const unemailed = await recordAlerts(db, found, now);
-
-  let emailed = 0;
-  let emailWhy = "nothing new";
-  if (unemailed.length) {
-    const admins = must(await db.from("site_admins").select("email"), "site_admins").map((a) => a.email);
-    const names = new Map(leagues.map((l) => [l.league.id, l.league.name]));
-    const message = alertEmail(unemailed, names, siteUrl(env));
-    let allOk = admins.length > 0;
-    for (const to of admins) {
-      const sent = await sendEmail({ to, ...message }, {
-        /* The same set of alerts to the same admin is the same message, so a retry after a
-         * lost response is not a second email. Hashed: Resend caps the key's length. */
-        idempotencyKey: "league-check-" + createHash("sha256")
-          .update(to + ":" + unemailed.map((a) => a.id).sort().join(",")).digest("hex"),
-        env,
-      });
-      if (!sent.ok) allOk = false;
-      emailWhy = sent.why;
-    }
-    if (!admins.length) emailWhy = "no site admins to email";
-    /* Only marked once every admin was sent it, so a failed send is retried next hour. */
-    if (allOk) {
-      const { error } = await db.from("league_alerts")
-        .update({ emailed_at: new Date(now).toISOString() })
-        .in("id", unemailed.map((a) => a.id));
-      if (error) throw new Error("league_alerts emailed: " + error.message);
-      emailed = unemailed.length;
-    }
-  }
+  const fresh = await recordAlerts(db, found, now);
 
   return {
     ok: true,
     leagues: leagues.length,
     problems: found.length,
-    emailed,
-    emailWhy,
+    new: fresh,
     found: found.map((f) => ({ league: f.league_id, kind: f.kind })),
   };
 }

@@ -219,15 +219,23 @@ export default function App() {
    * Re-asked whenever the account changes, and cleared on sign-out, for the same reason
    * `identity` is: a stale yes left in a variable is a screen someone should not see. */
   const [siteAdmin, setSiteAdmin] = useState(null);
+  /* How many problems the hourly checker has open, for the count on the Admin button -
+   * the console's only alarm, since it emails nobody (Scott, 2026-11-30). Re-asked on
+   * every move between screens, which is often enough for something checked hourly. */
+  const [adminProblems, setAdminProblems] = useState(0);
   useEffect(() => {
     if (!accountChecked) return;
-    if (!account) { setSiteAdmin(false); return; }
+    if (!account) { setSiteAdmin(false); setAdminProblems(0); return; }
     let cancelled = false;
     store.adminWhoami?.()
-      .then((r) => { if (!cancelled) setSiteAdmin(!!(r?.ok && r.admin)); })
+      .then((r) => {
+        if (cancelled) return;
+        setSiteAdmin(!!(r?.ok && r.admin));
+        setAdminProblems(r?.ok && r.admin ? (r.openProblems ?? 0) : 0);
+      })
       .catch(() => { if (!cancelled) setSiteAdmin(false); });
     return () => { cancelled = true; };
-  }, [account, accountChecked, store]);
+  }, [account, accountChecked, store, route.name]);
 
   /* The coach list. Only read on the admin route, and only by an admin - the operation
    * refuses anybody else, so this is about not making a pointless request rather than
@@ -554,6 +562,7 @@ export default function App() {
         route={route}
         go={go}
         store={store}
+        problems={adminProblems}
       />
     );
   }
@@ -575,6 +584,9 @@ export default function App() {
           onCreateLeague={onCreateLeague}
           onOpenLeague={onOpenLeague}
           onSignOut={onLogout}
+          siteAdmin={!!siteAdmin}
+          adminProblems={adminProblems}
+          onOpenAdmin={() => go({ name: "admin" })}
           error={loginError}
           setError={setLoginError}
         />
@@ -785,7 +797,7 @@ export default function App() {
     { key: "schedule", label: "Schedule" },
     { key: "rules", label: "Rules" },
     ...(isCommissioner ? [{ key: "comm", label: "Commish" }] : []),
-    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" } }] : []),
+    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems }] : []),
   ];
   const NAV = [
     { key: "results", label: table ? "Hand" : "Week" },
@@ -798,7 +810,7 @@ export default function App() {
      * coaches are one list shared by every league (issue #40). It rides in the nav
      * because that is where a person looks for it, and it is drawn for the two site
      * admins only, so it costs nobody else a pill. */
-    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" } }] : []),
+    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems }] : []),
   ];
 
   return (
@@ -913,7 +925,7 @@ export default function App() {
                   key={n.key}
                   className={"pp-nav-btn" + (tab === n.key ? " active" : "")}
                   onClick={() => (n.route ? go(n.route) : goToTab(n.key))}
-                >{n.label}</button>
+                >{n.label}{n.count ? <span className="pp-admin-count">{n.count}</span> : null}</button>
               ))}
             </nav>
           </div>

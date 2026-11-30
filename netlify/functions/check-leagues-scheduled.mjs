@@ -3,12 +3,12 @@
  * A PEER OF run-cycle-scheduled.mjs, with the same shape: it reads the secret key from
  * the deployment's own environment and calls server/ directly, so there is no new route
  * into the API and nothing to authenticate. Thin on purpose - the rules are in
- * server/leagueHealth.js and the reading and emailing in server/leagueCheck.js, both
+ * server/leagueHealth.js and the reading and recording in server/leagueCheck.js, both
  * tested against a real Postgres.
  *
  * RUNS AT TWENTY PAST, after the weekly cycle at the top of the hour, so it reads what
  * that run left behind. It changes nothing in any league: it records what it found in
- * `league_alerts` and emails the site admins about anything new.
+ * `league_alerts`, which the admin console shows. It emails nobody (Scott, 2026-11-30).
  */
 
 import { createSecretClient } from "../../server/supabase.js";
