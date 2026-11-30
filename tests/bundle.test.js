@@ -47,6 +47,13 @@ describe("the client bundle", () => {
     expect(bundle).not.toContain("SUPABASE_SECRET_KEY");
   });
 
+  it("never references the balldontlie key or calls balldontlie directly", () => {
+    // Live stats are a server-side pull (docs/LIVE-STATS-PILOT.md). The key is sent as a
+    // bare Authorization header, so a browser that held it could hand it to anyone.
+    expect(bundle).not.toContain("BALLDONTLIE_API_KEY");
+    expect(bundle).not.toContain("api.balldontlie.io");
+  });
+
   it("does not pull in the server-side modules", () => {
     // These names only exist in server/, which src/ must never import.
     for (const marker of ["createSecretClient", "verifySession", "createSession", "scryptSync"]) {

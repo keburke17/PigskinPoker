@@ -1,9 +1,10 @@
 # Every league on the clock, and an admin console - the plan
 
 Written 2026-11-25 from Scott's decisions in one session, for Kyle and Scott to read
-together before anything is built. **Nothing here is built yet.** The bug fix this grew
-out of is PR #125 (`docs/INCIDENT-2026-11-24.md`); that PR stands on its own and should
-merge first.
+together before anything is built. **Steps 1-3 of the build plan are done** (PR #125,
+merged 2026-11-26; PR #128, merged 2026-11-28 with its migration applied); everything from
+step 4 on is not built yet. The bug fix this grew out of is PR #125
+(`docs/INCIDENT-2026-11-24.md`).
 
 The decisions are Scott's and are recorded as OQ-41 in `docs/OPEN-QUESTIONS.md`. The
 "what it needs" notes, and the parts marked **Kyle**, are where the hosting, the database
@@ -113,12 +114,12 @@ screen uses today):
 In order. Each step is safe to ship on its own, and the order matters: switching every
 league to automatic is what loads the clock the most, so the clock is made sturdy first.
 
-1. **PR #125** - the Week 12 race, the deal race, `finalized_at`, the Wednesday rule.
+1. **Done - PR #125** - the Week 12 race, the deal race, `finalized_at`, the Wednesday rule.
    **Kyle:** merge after 3am ET Thursday Nov 26, before 6am ET Tuesday Dec 1. Run
    `scripts/repair-skipped-week.mjs` for Week 12 before that (it does not need the merge).
-2. **Download each NFL file once per run** and share it across leagues. Small, no schema
+2. **Done - PR #128.** **Download each NFL file once per run** and share it across leagues. Small, no schema
    change.
-3. **The checker.** Hourly, after the clock: scan every league for states that should be
+3. **Done - PR #128.** **The checker.** Hourly, after the clock: scan every league for states that should be
    impossible - a week finalized that was never dealt; a week where every team scored 0; a
    week dealt twice; a league week out of step with the NFL week; a week past a deadline
    and not moved; a step left half-done. Email both admins with the league's name and ID.

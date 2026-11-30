@@ -18,6 +18,12 @@
 #   NOTIFY_SIGNING_SECRET          SERVER ONLY. Signs unsubscribe links. 64 random hex
 #                                  characters - docs/EMAIL-SETUP.md says how to make one.
 #   SITE_URL                       optional; Netlify's own URL is used when it is unset.
+#
+#   LIVE IN-GAME STATS PILOT (docs/LIVE-STATS-PILOT.md). Optional. Without it nothing
+#   live is shown and nothing calls balldontlie - the app is exactly what it was, which is
+#   also how the pilot is switched off if we do not keep the plan.
+#   BALLDONTLIE_API_KEY            SERVER ONLY. Never prefix with VITE_. Sent as the
+#                                  Authorization header to api.balldontlie.io.
 
 [build]
   command = "npm run build"
@@ -90,6 +96,11 @@
 # 2026-10-17), so this is roughly one run after each new report and well inside the hours
 # a manager has before a Sunday kickoff to see a Saturday downgrade. It is downloaded ONCE
 # per run whatever the number of leagues - see scheduledInjuryPull.
+# The hourly league checker (docs/PLAN-AUTOMATIC-LEAGUES.md, step 3). Twenty past, after
+# the weekly cycle has run. Reads every league; writes only league_alerts.
+[functions."check-leagues-scheduled"]
+  schedule = "20 * * * *"
+
 [functions."pull-injuries-scheduled"]
   schedule = "30 */3 * * *"
 
