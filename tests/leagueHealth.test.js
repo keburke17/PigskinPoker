@@ -184,7 +184,7 @@ describe("resultsFromSeasonGames", () => {
 
 describe("a season that starts itself (OQ-41)", () => {
   const starter = { ...league, season_start_week: 12 };
-  const w1 = { ...week(1), number: 1, nfl_week: 12, phase: "pre-deal", dealt_at: null, deal_seed: null };
+  const w1 = { ...week(12), number: 12, nfl_week: 12, phase: "pre-deal", dealt_at: null, deal_seed: null };
   it("says nothing before its start-week deal", () => {
     const out = findLeagueProblems({
       league: starter, season, periods: [w1], current: w1, teamCount: 3, games,

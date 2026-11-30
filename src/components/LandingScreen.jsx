@@ -337,7 +337,7 @@ export function LandingScreen({
                       {startOptions?.weeks?.length ? (
                         <select id="season-start-week" className="pp-select" value={seasonStartWeek ?? ""} onChange={(e) => setSeasonStartWeek(Number(e.target.value))}>
                           {startOptions.weeks.map((w, i) => (
-                            <option key={w} value={w}>NFL Week {w}{i === 0 ? " (the soonest)" : ""}</option>
+                            <option key={w} value={w}>Week {w}{i === 0 ? " (the soonest)" : ""}</option>
                           ))}
                         </select>
                       ) : (
@@ -354,8 +354,9 @@ export function LandingScreen({
                     </div>
                     <div className="pp-card pp-card-tight" style={{ margin: "6px 0 10px" }}>
                       <p className="pp-sub" style={{ margin: 0 }}>
-                        <strong>Your league runs itself.</strong> Rosters are dealt at 6am Tuesday
-                        {seasonStartWeek ? " of NFL Week " + seasonStartWeek : " of the week you pick"},
+                        <strong>Your league runs itself, in step with the NFL.</strong> It starts in
+                        {seasonStartWeek ? " Week " + seasonStartWeek : " the week you pick"} - the same
+                        week the NFL is playing - with rosters dealt at 6am that Tuesday;
                         schemes process Thursday at 3am (Wednesday at 3am in a week with a Wednesday
                         game), stats come in on their own, and each week finishes Tuesday morning.
                       </p>
@@ -367,7 +368,7 @@ export function LandingScreen({
                         week later on your Commish tab any time before the first deal.
                       </p>
                       <p className="pp-sub" style={{ margin: "6px 0 0" }}>
-                        <strong>Once Week 1 is dealt, nobody else can join.</strong>
+                        <strong>Once {seasonStartWeek ? "Week " + seasonStartWeek : "the first week"} is dealt, nobody else can join.</strong>
                       </p>
                     </div>
                     <div className="pp-field">

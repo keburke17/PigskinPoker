@@ -10,7 +10,8 @@ for (let w = 1; w <= 18; w++) {
   weekStarts[w] = new Date(Date.parse("2031-09-05T00:20:00Z") + (w - 1) * 7 * 864e5).toISOString();
 }
 const league = { mode: "season", tz: ET, season_start_week: 4, auto_advance_week: true };
-const week1 = { type: "week", number: 1, phase: "pre-deal" };
+/* The first week carries the start week's number (Scott, 2026-11-30). */
+const week1 = { type: "week", number: 4, phase: "pre-deal" };
 const TUE_WEEK4 = Date.parse("2031-09-23T10:00:00Z"); // 6am EDT
 
 describe("the deal moment", () => {
@@ -60,6 +61,6 @@ describe("the clock on the start week", () => {
     expect(verdict({ period: { ...week1, phase: "dealt" } }).act).toBe("wait");
   });
   it("has nowhere to move after week 18", () => {
-    expect(verdict({ league: { ...league, season_start_week: 18 }, teamCount: 1, now: startDealAt(weekStarts, 18, ET) }).act).toBe("wait");
+    expect(verdict({ league: { ...league, season_start_week: 18 }, period: { ...week1, number: 18 }, teamCount: 1, now: startDealAt(weekStarts, 18, ET) }).act).toBe("wait");
   });
 });

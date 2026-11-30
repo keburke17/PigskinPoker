@@ -4390,9 +4390,12 @@ gate()("a season that starts itself", () => {
     return { token, r, leagueId: r.body?.leagueId };
   };
   const leagueRow = async (id) => (await db.from("leagues").select("*").eq("id", id).single()).data;
+  /* The league's first week - numbered as its start week, so a league starting in NFL
+   * week 4 opens on Week 4 (Scott, 2026-11-30). There is only one week row until it is
+   * dealt and finished. */
   const week1 = async (id) => {
     const rows = await fetchLeagueRows(db, id);
-    return rows.periods.find((p) => p.type === "week" && p.number === 1);
+    return rows.periods.find((p) => p.type === "week");
   };
   const addTeam = (id, n) => db.from("teams").insert({ league_id: id, name: "Joiner " + n, legacy_id: "team_join" + n + Date.now() });
 
@@ -4410,8 +4413,10 @@ gate()("a season that starts itself", () => {
       season_start_week: 4, max_teams: 3,
       auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true,
     });
-    expect((await week1(leagueId)).nfl_week).toBe(4);
-    expect(hydrate(await fetchLeagueRows(db, leagueId))._meta).toMatchObject({ seasonStartWeek: 4, maxTeams: 3 });
+    expect(await week1(leagueId)).toMatchObject({ number: 4, nfl_week: 4 });
+    const view = hydrate(await fetchLeagueRows(db, leagueId));
+    expect(view._meta).toMatchObject({ seasonStartWeek: 4, maxTeams: 3 });
+    expect(view.currentPeriod).toMatchObject({ type: "week", number: 4, phase: "pre-deal" });
   });
 
   it("moves itself back a week when only the commissioner has joined, then deals with two", async () => {
@@ -4424,23 +4429,28 @@ gate()("a season that starts itself", () => {
     // Tuesday, one team: the start moves to week 5, and the league is told why.
     await ops.scheduledWeeklyCycle(db, { now: TUE_WEEK4, feed });
     expect((await leagueRow(leagueId)).season_start_week).toBe(5);
-    expect((await week1(leagueId))).toMatchObject({ phase: "pre-deal", nfl_week: 5 });
+    expect((await week1(leagueId))).toMatchObject({ phase: "pre-deal", number: 5, nfl_week: 5 });
     const log = hydrate(await fetchLeagueRows(db, leagueId)).activityLog;
-    expect(log.some((e) => /did not start in NFL week 4 - fewer than 2 teams/.test(e.text))).toBe(true);
+    expect(log.some((e) => /did not start in Week 4 - fewer than 2 teams.*now starts in Week 5/.test(e.text))).toBe(true);
 
     // A second team joins; next Tuesday it deals.
     await addTeam(leagueId, 2);
     await ops.scheduledWeeklyCycle(db, { now: TUE_WEEK5, feed });
     const w1 = await week1(leagueId);
-    expect(w1.phase).toBe("dealt");
+    expect(w1).toMatchObject({ number: 5, phase: "dealt" });
     expect(w1.dealt_at).toBeTruthy();
+    // And the week after it is Week 6, in step with the NFL.
+    const { token: t } = await makeAccount("starter@example.test");
+    await db.from("periods").update({ phase: "schemes-processed" }).eq("id", w1.id);
+    expect((await ops.finalizePeriod(db, { leagueId, token: t, feed })).status).toBe(200);
+    expect(hydrate(await fetchLeagueRows(db, leagueId)).currentPeriod).toMatchObject({ type: "week", number: 6 });
   });
 
   it("lets the commissioner move the start later - never earlier, never after the deal", async () => {
     const { token, leagueId } = await make();
     expect((await ops.setSeasonStart(db, { leagueId, token, startWeek: 6, feed, now: FRIDAY_WEEK3 })).status).toBe(200);
     expect((await leagueRow(leagueId)).season_start_week).toBe(6);
-    expect((await week1(leagueId)).nfl_week).toBe(6);
+    expect(await week1(leagueId)).toMatchObject({ number: 6, nfl_week: 6 });
 
     const early = await ops.setSeasonStart(db, { leagueId, token, startWeek: 3, feed, now: FRIDAY_WEEK3 });
     expect(early.status).toBe(400);

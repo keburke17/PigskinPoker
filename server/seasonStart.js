@@ -66,8 +66,10 @@ export function startWeekProblem(week, weekStarts, now, tz) {
 export function firstWeekVerdict({ league, period, teamCount, weekStarts, now }) {
   const start = league?.season_start_week;
   if (!start) return { act: "wait", why: "this league has no start week - its commissioner deals Week 1" };
-  if (!period || period.type !== "week" || period.number !== 1 || period.phase !== "pre-deal") {
-    return { act: "wait", why: "Week 1 is not waiting to be dealt" };
+  /* The first week carries the start week's number (OQ-41, 2026-11-30: "consistent with
+   * the week that is being played"), so a league starting in NFL week 13 opens on Week 13. */
+  if (!period || period.type !== "week" || period.number !== start || period.phase !== "pre-deal") {
+    return { act: "wait", why: "the first week is not waiting to be dealt" };
   }
   const tz = zoneOf(league);
   const dealAt = startDealAt(weekStarts, start, tz);

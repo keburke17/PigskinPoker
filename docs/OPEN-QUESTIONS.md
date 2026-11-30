@@ -2841,7 +2841,9 @@ have joined when the start week arrives, it starts with the 10 - the commissione
 instead move the start a week later to wait, any time before Week 1 is dealt. The
 **earliest start is the following week**: a league made in the middle of week 3 starts
 in week 4 at the soonest. **Once Week 1 is dealt nobody else joins a season league** (a
-Weekly table keeps its lobby). The create screen says all of this.
+Weekly table keeps its lobby). The create screen says all of this. **A league's weeks
+carry the NFL's numbers** (Scott, same day: "it should be consistent with the week that
+is being played"): a league starting in NFL week 13 opens on Week 13, not Week 1.
 
 **Nothing left open on OQ-41.**
 

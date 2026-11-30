@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { TableSeatsPanel } from "./table.jsx";
 import {
+  isSeasonOpening,
   DEFAULT_SCORING,
   TABLE_MIN_PLAYERS,
   SEASON_TEAMS_MAX,
@@ -69,7 +70,7 @@ export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam })
             * step 1 of the setup screen (OQ-23), where invites and the deal are both
             * further down the same page rather than behind a tab. */}
           No teams yet. Send your invite link - each person who opens it names their own
-          team and appears here. Once everyone is in, deal Week 1.
+          team and appears here. Once everyone is in, deal the first week.
         </EmptyState>
       ) : null}
     </div>
@@ -1280,8 +1281,7 @@ function SeasonInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
   const [issued, setIssued] = useState(null);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
-  const p = state.currentPeriod;
-  const open = p.type === "week" && p.number === 1 && p.phase === "pre-deal";
+  const open = isSeasonOpening(state);
   const full = state.teams.length >= maxTeamsOf(state);
 
   const issue = async (forTeam, forRole) => {
@@ -1301,8 +1301,8 @@ function SeasonInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
         signs in with their email, names their team, and is in - up to {maxTeamsOf(state)} teams.
         {" " + state.teams.length + " of " + maxTeamsOf(state) + " so far."}
         {!open
-          ? " The season has started, so the link no longer makes new teams - it closed when Week 1 was dealt."
-          : full ? " The league is full, so it will turn people away." : " It stops taking new teams once Week 1 is dealt."}
+          ? " The season has started, so the link no longer makes new teams - it closed when the first week was dealt."
+          : full ? " The league is full, so it will turn people away." : " It stops taking new teams once the first week is dealt."}
       </p>
       <button className="pp-btn pp-btn-gold" onClick={() => issue(null, "manager")}>Create Invite Link</button>
       {error ? <div className="pp-hint pp-hint-bad">{error}</div> : null}
@@ -1439,16 +1439,17 @@ export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
     <div className="pp-card">
       <h3 className="pp-h3">Start Week</h3>
       <p className="pp-sub">
-        Week 1 is dealt automatically at <strong>6am Tuesday of NFL Week {start}</strong> to
-        every team that has joined by then - {joined} of {maxTeamsOf(state)} so far. It needs
-        at least 2; with fewer it moves to the next week by itself. To wait for more teams,
-        move the start later. Once Week 1 is dealt the start is fixed and nobody else can join.
+        Your league starts in <strong>Week {start}</strong>, the same week the NFL is playing:
+        rosters are dealt automatically at <strong>6am Tuesday</strong> to every team that has
+        joined by then - {joined} of {maxTeamsOf(state)} so far. It needs at least 2; with fewer
+        it moves to the next week by itself. To wait for more teams, move the start later. Once
+        Week {start} is dealt the start is fixed and nobody else can join.
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
         <div className="pp-field" style={{ marginBottom: 0 }}>
           <label className="pp-label" htmlFor="comm-start-week">Starts In</label>
           <select id="comm-start-week" className="pp-select" value={week} disabled={busy} onChange={(e) => setWeek(Number(e.target.value))}>
-            {choices.map((w) => <option key={w} value={w}>NFL Week {w}</option>)}
+            {choices.map((w) => <option key={w} value={w}>Week {w}</option>)}
           </select>
         </div>
         <div className="pp-field" style={{ marginBottom: 0 }}>
@@ -1480,8 +1481,8 @@ export function CommSetupChecklist({ state }) {
     },
     {
       done: false,
-      label: "Week 1 deals itself",
-      note: "6am Tuesday of NFL Week " + start + ", to every team in by then. Move the start below if you want to wait for more.",
+      label: "Week " + start + " deals itself",
+      note: "Your first week. 6am Tuesday of NFL Week " + start + ", to every team in by then. Move the start below if you want to wait for more.",
     },
   ] : [
     /* OQ-35: the commissioner's own team is there from the start, so "done" is a second
@@ -1503,7 +1504,7 @@ export function CommSetupChecklist({ state }) {
     { done: false, label: "Deal " + periodLabel(state.currentPeriod), note: "Every team gets a fresh random 12-player roster. It is the last thing on this page." },
   ];
   const intro = start
-    ? "Three steps, in the order they appear below. This league runs itself from the first deal on - this disappears once Week 1 is dealt."
+    ? "Three steps, in the order they appear below. This league runs itself from the first deal on - this disappears once Week " + start + " is dealt."
     : "Four steps to a running league, in the order they appear below. Scroll down and fill them in - this disappears once the first week is dealt.";
   return (
     <div className="pp-card">
@@ -1655,9 +1656,7 @@ export function CommissionerTab(props) {
   const [sub, setSub] = useState(null);
   /* Only before the very first deal. A league in week 6 sitting at pre-deal is a
    * commissioner between weeks, not a commissioner setting up. */
-  const setupPhase = !midWeek
-    && props.state.currentPeriod.type === "week"
-    && props.state.currentPeriod.number === 1;
+  const setupPhase = !midWeek && isSeasonOpening(props.state);
   /* While the setup screen is up it IS the page (OQ-23), so the sub-tabs are only the two
    * panels it does NOT hold. Teams, Invite, Weeks, Scoring and Playoffs are all above,
    * and listing them here would render each of them on the page twice. */

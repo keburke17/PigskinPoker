@@ -197,7 +197,7 @@ export function findLeagueProblems({
   /* A season that picked its start week: ask the clock's own first-week question two
    * hours late. Anything but "wait" means it should have dealt or moved the start. The
    * start week's first kickoff comes from the season's games, as everything here does. */
-  if (league.season_start_week && current.type === "week" && current.number === 1 &&
+  if (league.season_start_week && current.type === "week" && current.number === league.season_start_week &&
       current.phase === "pre-deal" && league.auto_advance_week && games) {
     const kicks = gamesOf(games, league.season_start_week)
       .map((g) => Date.parse(g.kickoff ?? "")).filter(Number.isFinite);
@@ -206,8 +206,8 @@ export function findLeagueProblems({
       const v = firstWeekVerdict({ league, period: current, teamCount, weekStarts, now: then });
       if (v.act !== "wait") {
         add("start_overdue", current.id,
-          "Week 1 should have " + (v.act === "deal" ? "been dealt" : "moved to NFL week " + v.to) +
-          " at the NFL week " + league.season_start_week + " Tuesday 6am deal, and has not.");
+          "Week " + league.season_start_week + ", the league's first, should have " +
+          (v.act === "deal" ? "been dealt" : "moved to Week " + v.to) + " at its Tuesday 6am deal, and has not.");
       }
     }
   }

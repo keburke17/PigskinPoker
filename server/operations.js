@@ -19,7 +19,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { createDefaultState } from "../src/engine/index.js";
+import { createDefaultState, isSeasonOpening } from "../src/engine/index.js";
 import { recapsApply, schemeMoves, writeWeekRecaps } from "../src/recap/index.js";
 import { decomposeLeague } from "../src/storage/decompose.js";
 import { splitColumnsFor } from "../src/storage/statLine.js";
@@ -442,12 +442,14 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
     return fail(400, "A league takes " + SEASON_TEAMS_MIN + " to " + SEASON_TEAMS_MAX + " teams.");
   }
 
-  rows.periods = (rows.periods ?? []).map((p) => ({
-    ...p,
-    nfl_week: seasonStart && p.type === "week" && p.number === 1
-      ? Number(startWeek)
-      : nextNflWeek({ periods: [], period: p, weekStarts }),
-  }));
+  /* A league that starts in NFL week 13 numbers its first week 13 - "consistent with the
+   * week that is being played" (Scott, 2026-11-30) - and every week after counts on from
+   * there, so the league's week and the NFL's are always the same number. */
+  rows.periods = (rows.periods ?? []).map((p) => (
+    seasonStart && p.type === "week" && p.number === 1
+      ? { ...p, number: Number(startWeek), nfl_week: Number(startWeek) }
+      : { ...p, nfl_week: nextNflWeek({ periods: [], period: p, weekStarts }) }
+  ));
 
   /* PLAYERS ARE NOT IN THAT LIST any more. They are copied from `player_pool` in one
    * statement instead of being shipped as 223 rows of JSON per league, which also means
@@ -1211,8 +1213,7 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
       if (view.teams.length >= cap) {
         return fail(409, "That league is full - it has " + cap + " teams.", { reason: "full" });
       }
-      const p = view.currentPeriod;
-      if (!(p && p.type === "week" && p.number === 1 && p.phase === "pre-deal")) {
+      if (!isSeasonOpening(view)) {
         return fail(409, "That league's season has started, so it is not taking new teams. Ask the commissioner.", { reason: "started" });
       }
     }
@@ -3369,7 +3370,7 @@ async function dealIfDue(db, { league, now, feed, ctx: known = null }) {
    * the calendar - the start week's Tuesday 6am - and moves itself back a week when fewer
    * than two teams have joined. A league made before start weeks existed has none, and
    * its commissioner deals Week 1 exactly as before. */
-  if (league.season_start_week && isSeasonOpening(ctx)) {
+  if (league.season_start_week && seasonOpening(ctx)) {
     if (!league.auto_advance_week) return { steps: [{ step: "deal", did: false, why: "automatic week advance is off" }] };
     const weekStarts = await readWeekStarts(ctx.rows.seasons[0]?.year, feed);
     const first = firstWeekVerdict({
@@ -3520,38 +3521,37 @@ function periodTeamCount(view) {
  * Written once. The activity log's ids are deterministic elsewhere for the same reason:
  * an hourly job that appended this every hour would bury the week it belongs to.
  */
-/** A season league still waiting for its Week 1 deal, with nothing finished behind it. */
-function isSeasonOpening(ctx) {
-  const p = ctx.period;
+/** A season league still waiting for its first deal, with nothing finished behind it. */
+function seasonOpening(ctx) {
   return (ctx.rows.leagues[0]?.mode ?? "season") === "season" &&
-    !!p && p.type === "week" && p.number === 1 && p.phase === "pre-deal" &&
-    !lastFinalizedAt(ctx.rows);
+    isSeasonOpening(ctx.view) && !lastFinalizedAt(ctx.rows);
 }
 
 /**
- * Move a season's start to a later NFL week: the league row, Week 1's mapping, and one
- * line in the activity log saying why. Through runLifecycle, so it claims Week 1 like any
- * step - a deal racing it wins or loses cleanly. Returns whether it moved.
+ * Move a season's start to a later NFL week. The first week carries the start week's
+ * number, so it is RENUMBERED as well as remapped: Week 13 becomes Week 14, the same row.
+ * One line in the activity log says why. Through runLifecycle, so it claims the week like
+ * any step - a deal racing it wins or loses cleanly. Returns whether it moved.
  */
 async function moveSeasonStart(db, ctx, leagueId, from, to, why) {
   const blob = JSON.parse(JSON.stringify(ctx.view));
   blob.activityLog.push({
     id: "act_startmove_" + to,
     period: { ...blob.currentPeriod },
-    periodLabel: "Week 1",
+    periodLabel: "Week " + from,
     ts: new Date().toISOString(),
     type: "auto",
     text: why
-      ? "The league did not start in NFL week " + from + " - " + why + ". It now starts in NFL week " + to +
+      ? "The league did not start in Week " + from + " - " + why + ". It now starts in Week " + to +
         ", dealt that Tuesday at 6am."
-      : "The commissioner moved the start to NFL week " + to + ", dealt that Tuesday at 6am.",
+      : "The commissioner moved the start to Week " + to + ", dealt that Tuesday at 6am.",
   });
   const out = await runLifecycle(db, leagueId, ctx, async () => ({
     blob,
     afterPersist: async (client) => {
       await client.from("leagues").update({ season_start_week: to }).eq("id", leagueId);
       await client.from("periods")
-        .update({ nfl_week: to, kickoffs: null, kickoffs_read_at: null })
+        .update({ number: to, nfl_week: to, kickoffs: null, kickoffs_read_at: null })
         .eq("id", ctx.period.id);
     },
   }));
@@ -3586,8 +3586,8 @@ export async function setSeasonStart(db, { leagueId, token, startWeek, maxTeams,
   }
   const league = ctx.rows.leagues[0];
   if ((league.mode ?? "season") !== "season") return fail(400, "Only a season league has a start week.");
-  if (!league.season_start_week) return fail(409, "This league was made before start weeks - deal Week 1 yourself.");
-  if (!isSeasonOpening(ctx)) return fail(409, "The season has started, so the start week is fixed.", { reason: "started" });
+  if (!league.season_start_week) return fail(409, "This league was made before start weeks - deal its first week yourself.");
+  if (!seasonOpening(ctx)) return fail(409, "The season has started, so the start week is fixed.", { reason: "started" });
 
   if (maxTeams != null) {
     const n = Number(maxTeams);
@@ -3604,7 +3604,7 @@ export async function setSeasonStart(db, { leagueId, token, startWeek, maxTeams,
     const problem = startWeekProblem(startWeek, weekStarts, now, zoneOf(league));
     if (problem) return fail(400, problem);
     const moved = await moveSeasonStart(db, ctx, leagueId, league.season_start_week, Number(startWeek), null);
-    if (!moved) return fail(409, "Week 1 moved on while you were changing it - reloaded.", { reason: "stale" });
+    if (!moved) return fail(409, "The first week moved on while you were changing it - reloaded.", { reason: "stale" });
   }
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
