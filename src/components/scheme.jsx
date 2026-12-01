@@ -22,7 +22,7 @@ import {
   SCHEME_POSITIONS,
   getPlayer,
   nowStamp,
-  periodLabel,
+  periodTitle,
   playerLabel,
   slotAcceptsPosition,
   teamRosterPlayerIds,
@@ -144,7 +144,7 @@ export function SchemeSummary({ state, team }) {
   const sc = state.schemes[team.id];
   if (!sc) return null;
   const player = getPlayer(state, sc.playerId);
-  const label = periodLabel(state.currentPeriod);
+  const label = periodTitle(state);
   let text;
   if (sc.type === "block") text = "Your submitted scheme for " + label + ": Block - protecting " + (player ? player.name : "?") + ".";
   else if (sc.type === "steal") text = "Your submitted scheme for " + label + ": Steal " + sc.position + " - dropping " + (player ? player.name : "?") + ".";

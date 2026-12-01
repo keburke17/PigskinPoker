@@ -34,6 +34,7 @@ import {
   leagueTimeZone,
   schemeDeadlineWords,
   periodLabel,
+  periodTitle,
   periodTeamIds,
   periodTeams,
   standingsPointsArray,
@@ -135,7 +136,7 @@ export function CommNflWeekPanel({ state, onSetNflWeek }) {
           <><strong>Not set.</strong> Stats cannot be pulled for a week nobody has said is
           a week - set it and every week after this one follows on by itself.</>
         ) : (
-          <>{periodLabel(state.currentPeriod)} plays <strong>NFL week {current}</strong>.
+          <>{isTable(state) ? "This week" : periodLabel(state.currentPeriod)} plays <strong>NFL week {current}</strong>.
           Weeks created after this one count on from it, so you should not need to come
           back here.</>
         )}
@@ -535,7 +536,7 @@ export function CommWeekActionsPanel({ state, onDeal, onProcessSchemes, dealErro
   const phase = state.currentPeriod.phase;
   return (
     <div className="pp-card">
-      <h3 className="pp-h3">{periodLabel(state.currentPeriod)} - {phase.replace("-", " ")}</h3>
+      <h3 className="pp-h3">{periodTitle(state)} - {phase.replace("-", " ")}</h3>
       {dealError ? <ErrorBanner message={dealError} /> : null}
       {phase === "pre-deal" && (
         <>
@@ -549,11 +550,11 @@ export function CommWeekActionsPanel({ state, onDeal, onProcessSchemes, dealErro
           {teams.length === 0 ? (
             <p className="pp-sub">
               No teams to deal to yet. Add them first - a league needs at least one team
-              before {periodLabel(state.currentPeriod)} can be dealt.
+              before {periodTitle(state)} can be dealt.
             </p>
           ) : (
             <>
-              <p className="pp-sub">Deal a fresh roster to {teams.length} team{teams.length === 1 ? "" : "s"} for {periodLabel(state.currentPeriod)}.</p>
+              <p className="pp-sub">Deal a fresh roster to {teams.length} team{teams.length === 1 ? "" : "s"} for {periodTitle(state)}.</p>
               {/* Says what the button does now that it does two things. If the feed is
                   down the deal still goes ahead on the current pool and the activity log
                   says so - see dealPeriod in server/operations.js. */}
@@ -1224,8 +1225,8 @@ function TableInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
       <h3 className="pp-h3">Invite Players</h3>
       <p className="pp-sub" style={{ marginBottom: 10 }}>
         One invite for the whole table: paste it in the group chat. Everyone who redeems it
-        joins the lobby with a team of their own. Up to {tableSeats(state)} are dealt into a
-        hand, and the rest wait their turn - Dealer, Lobby is where you seat them.
+        joins the lobby with a team of their own. Up to {tableSeats(state)} are dealt in each
+        week, and the rest wait their turn - Dealer, Lobby is where you seat them.
       </p>
       <button className="pp-btn pp-btn-gold" onClick={issue}>Create Invite</button>
       {error ? <div className="pp-hint pp-hint-bad">{error}</div> : null}
@@ -1560,23 +1561,23 @@ function TableSetupChecklist({ state }) {
     {
       done: state.teams.filter((t) => seatOf(state, t.id) !== SEAT.LEFT).length > 1,
       label: "Invite players to your table",
-      note: "One invite for everybody. Each person who redeems it joins the lobby with a team of their own, and up to " + tableSeats(state) + " are dealt into a hand.",
+      note: "One invite for everybody. Each person who redeems it joins the lobby with a team of their own, and up to " + tableSeats(state) + " are dealt in each week.",
     },
     { done: !!(state._meta && state._meta.nflWeek), label: "Set the NFL week", note: "Optional - it is what Pull Stats reads from." },
     {
       done: false,
-      label: "Deal the first hand",
+      label: "Deal the first week",
       note: seated >= TABLE_MIN_PLAYERS
-        ? seated + " players seated. Everyone seated gets a fresh 12-player hand."
-        : "A hand needs at least " + TABLE_MIN_PLAYERS + " players seated - you and one more.",
+        ? seated + " players seated. Everyone seated gets a fresh 12-player roster."
+        : "A week needs at least " + TABLE_MIN_PLAYERS + " players seated - you and one more.",
     },
   ];
   return (
     <div className="pp-card">
       <h3 className="pp-h3">Setting up your table</h3>
       <p className="pp-sub" style={{ marginBottom: 10 }}>
-        Three steps, in the order they appear below. This disappears once the first hand is
-        dealt; from then on players come and go between hands.
+        Three steps, in the order they appear below. This disappears once the first week is
+        dealt; from then on players come and go between weeks.
       </p>
       {steps.map((st, i) => (
         <div key={i} className="pp-checkstep">
@@ -1669,7 +1670,7 @@ export function CommissionerTab(props) {
       ? ["stats", "seats", "weeks", "roster-mgmt", "pool", "scoring", "invite", "delete"]
       : ["stats", "teams", "weeks", "roster-mgmt", "pool", "scoring", "playoffs", "invite", "delete"];
   const openSub = sub || (midWeek ? "stats" : (setupPhase ? null : (table ? "seats" : "teams")));
-  const labels = { stats: "Enter Stats", teams: "Teams", seats: "Lobby", weeks: table ? "Hands" : "Weeks", "roster-mgmt": "Manage Rosters", pool: "Player Pool", scoring: "Scoring", playoffs: "Playoffs", invite: "Invite", delete: table ? "Delete Table" : "Delete League" };
+  const labels = { stats: "Enter Stats", teams: "Teams", seats: "Lobby", weeks: "Weeks", "roster-mgmt": "Manage Rosters", pool: "Player Pool", scoring: "Scoring", playoffs: "Playoffs", invite: "Invite", delete: table ? "Delete Table" : "Delete League" };
   return (
     <div>
       {setupPhase ? (

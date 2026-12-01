@@ -61,7 +61,7 @@ export function RulesTab({ state, role }) {
    * uses when it scores. */
   const cfg = Object.assign({}, DEFAULT_SCORING, state.scoringConfig);
   const table = isTable(state);
-  const word = table ? "hand" : "week";
+  const word = "week";
   const boss = table ? "dealer" : "commissioner";
   const teamCount = state.teams.length || 0;
   const ladder = currentStandingsPointsArray(state, teamCount || 1);
@@ -104,7 +104,7 @@ export function RulesTab({ state, role }) {
       ? <>Set your 6 starters. Every lineup locks at <strong>the {word}&apos;s first kickoff</strong>.</>
       : <>Set your 6 starters. Each locks at <strong>his own kickoff</strong>.</>,
     table
-      ? <>Top score <strong>wins the hand</strong>. The table keeps a tally of hands won and lost.</>
+      ? <>Top score <strong>wins the week</strong>. The table keeps a tally of weeks won and lost.</>
       : <>Win the week for <strong>{ladder[0]} standings point{ladder[0] === 1 ? "" : "s"}</strong>; last place gets 1.</>,
     playoffLine,
   ].filter(Boolean);
@@ -160,11 +160,11 @@ export function RulesTab({ state, role }) {
     table
       ? {
           id: "standings",
-          title: "Winning a hand",
+          title: "Winning a week",
           summary: "Top score takes it",
           body: [
-            "The top score wins the hand.",
-            "The table keeps a tally of hands won and lost - no standings points, no playoffs.",
+            "The top score wins the week.",
+            "The table keeps a tally of weeks won and lost - no standings points, no playoffs.",
           ],
         }
       : {
@@ -204,7 +204,7 @@ export function RulesTab({ state, role }) {
           ? "Change your scheme as often as you like until " + schemeDeadlineWords(state) + "."
           : "Change your scheme as often as you like until your " + boss + " processes schemes.",
         table
-          ? <><strong>Hand</strong> is the live scoreboard. <strong>Table</strong> has the tally and the activity log - every block, steal and redraw.</>
+          ? <><strong>Week</strong> is the live scoreboard. <strong>Table</strong> has the tally and the activity log - every block, steal and redraw.</>
           : <><strong>Week</strong> is the live scoreboard - the standings column is a projection until the week is final. <strong>League</strong> has the standings, the bracket and the activity log - every block, steal and redraw.</>,
         <><strong>Rosters</strong> shows every team&apos;s players and the free agents.</>,
         <>Tap the <strong>gear</strong> beside your team name at the top to rename your team or pick your own colors - only you see the colors.</>,

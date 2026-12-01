@@ -65,6 +65,7 @@ import {
   isLastDigit,
   lastDigitLockAt,
   isTable,
+  periodTitle,
   autoSeatIds,
   lobbyLine,
   lobbyOf,
@@ -386,7 +387,7 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
   const lastDigit = mode === LAST_DIGIT;
   const seatCount = table ? Number(seats) : null;
   if (table && !(Number.isInteger(seatCount) && seatCount >= TABLE_SEATS_MIN && seatCount <= TABLE_SEATS_MAX)) {
-    return fail(400, "A table deals " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " players a hand.");
+    return fail(400, "A table deals " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " players a week.");
   }
   /* OQ-39. Who sits in from the lobby. Optional - a table made without saying gets the
    * line, first come first seated - and the dealer can change it any time (setTableFill). */
@@ -620,7 +621,7 @@ export async function setSeat(db, { leagueId, token, teamId, seat }) {
   if (seat === SEAT.SEATED) {
     if (!dealer) return fail(403, "Only the dealer can deal a player in. Join the line and you will be seated when it is your turn.");
     if (seatsFree(ctx.view) < 1) {
-      return fail(409, "Every seat in the next hand is taken - sit somebody out first.", { reason: "full" });
+      return fail(409, "Every seat for next week is taken - sit somebody out first.", { reason: "full" });
     }
     update = { seat, ...OFF_THE_LINE };
   } else if (seat === SEAT.WAITING) {
@@ -651,7 +652,7 @@ async function logSeat(db, ctx, team, verb) {
     period_id: ctx.period?.id ?? null,
     type: "seat",
     text: team.name + " " + verb + (byDealer ? " (the dealer)" : "") +
-      (ctx.view.currentPeriod.phase === "pre-deal" ? "." : " from the next hand."),
+      (ctx.view.currentPeriod.phase === "pre-deal" ? "." : " from next week."),
   });
 }
 
@@ -779,7 +780,7 @@ export async function removeFromTable(db, { leagueId, token, teamId }) {
     const { error: delError } = await db.from("league_members").delete().in("id", members.map((m) => m.id));
     if (delError) return fail(500, delError.message);
   }
-  await logSeat(db, ctx, team, inHand ? "was removed from the table, after this hand" : "was removed from the table");
+  await logSeat(db, ctx, team, inHand ? "was removed from the table, after this week" : "was removed from the table");
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
 
@@ -959,7 +960,7 @@ export async function myLeagues(db, { accountToken }) {
     .from("seasons").select("id, league_id, year, status, playoff_completed").in("league_id", leagueIds);
   const seasonIds = (seasons ?? []).map((s) => s.id);
   const { data: periods } = seasonIds.length
-    ? await db.from("periods").select("season_id, type, number, phase, kickoffs, dealt_at").in("season_id", seasonIds)
+    ? await db.from("periods").select("season_id, type, number, phase, kickoffs, dealt_at, nfl_week").in("season_id", seasonIds)
     : { data: [] };
   const tableIds = (leagues ?? []).filter((l) => l.mode === "table").map((l) => l.id);
   const { data: seatedTeams } = tableIds.length
@@ -1022,6 +1023,8 @@ export function leagueHomeFacts({ league, seasons = [], periods = [], seated = 0
     period: current
       ? {
           type: current.type, number: current.number, phase: current.phase,
+          /* A Weekly table's weeks are named by the NFL week they play (2026-12-01). */
+          nflWeek: current.nfl_week ?? null,
           kickoffs: current.kickoffs ?? {}, dealtAt: current.dealt_at ?? null,
         }
       : null,
@@ -1623,7 +1626,7 @@ export async function submitScheme(db, { leagueId, token, teamId, scheme, expect
   /* At a table, only the players dealt into this hand have a scheme to play. A season is
    * not asked - its scheme rules are exactly what they were. */
   if (isTable(ctx.view) && !periodTeamIds(ctx.view).includes(teamId)) {
-    return fail(409, "You are not in this hand.", { reason: "not-in-hand" });
+    return fail(409, "You are not playing this week.", { reason: "not-in-hand" });
   }
 
   /* OQ-B: a Block must protect one of your OWN players. The artifact's form allowed
@@ -2057,8 +2060,8 @@ function applyDeal({ poolRefresh, feed, by = "commissioner", now = null }) {
     blob.statsEntry = {};
     blob.lockedPlayerIds = {};
     blob.rosterLocked = false;
-    const label =
-      (blob.currentPeriod.type === "playoff" ? "Playoff Round " : "Week ") + blob.currentPeriod.number;
+    /* periodTitle: a Weekly table names the NFL week (2026-12-01); a season is unchanged. */
+    const label = periodTitle(blob);
     blob.activityLog.push({
       id: "act_deal_" + blob.currentPeriod.type + blob.currentPeriod.number,
       period: { ...blob.currentPeriod },
@@ -2150,8 +2153,7 @@ function applyProcessSchemes({ by = "commissioner" } = {}) {
     }
     blob.rosterLocked = true;
     if (by !== "commissioner") {
-      const label =
-        (blob.currentPeriod.type === "playoff" ? "Playoff Round " : "Week ") + blob.currentPeriod.number;
+      const label = periodTitle(blob);
       blob.activityLog.push({
         id: "act_autoschemes_" + blob.currentPeriod.type + blob.currentPeriod.number,
         period: { ...blob.currentPeriod },
@@ -2213,7 +2215,7 @@ function applyFinalize({ feed, by = "commissioner" } = {}) {
     if (result.error) return { error: result.error };
     if (by !== "commissioner") {
       const done = ctx.view.currentPeriod;
-      const label = (done.type === "playoff" ? "Playoff Round " : "Week ") + done.number;
+      const label = periodTitle(ctx.view, done);
       result.state.activityLog.push({
         id: "act_autofinal_" + done.type + done.number,
         period: { ...done },

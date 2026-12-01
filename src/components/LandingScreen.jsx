@@ -281,7 +281,7 @@ export function LandingScreen({
                     ? "The same teams every week, a standings table, and playoffs at the end."
                     : leagueMode === "lastdigit"
                       ? "Everyone holds one NFL team for the season and scores the last digit of its real score every week. Most points after Week 18 wins. Up to 32 players."
-                      : "One hand at a time. Players sit out a week or leave whenever they like, and the table keeps a tally of hands won and lost. No playoffs."}
+                      : "One week at a time. Players sit out a week or leave whenever they like, and the table keeps a tally of weeks won and lost. No playoffs."}
                 </p>
                 <div className="pp-field">
                   <label className="pp-label">{leagueMode === "table" ? "Table Name" : leagueMode === "lastdigit" ? "Game Name" : "League Name"}</label>
@@ -322,7 +322,7 @@ export function LandingScreen({
                 ) : leagueMode === "table" ? (
                   <>
                     <div className="pp-field">
-                      <label className="pp-label">Most Players In A Hand</label>
+                      <label className="pp-label">Most Players In A Week</label>
                       <select className="pp-input" value={seats} onChange={(e) => setSeats(Number(e.target.value))}>
                         {Array.from({ length: TABLE_SEATS_MAX - 1 }, (_, i) => i + 2).map((n) => (
                           <option key={n} value={n}>{n} players{n === TABLE_SEATS_MAX ? " (the most)" : ""}</option>

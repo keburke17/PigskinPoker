@@ -29,6 +29,7 @@ import {
   TABLE_MIN_PLAYERS,
   isTable,
   periodTeamIds,
+  tableWeekNumber,
   seatOf,
 } from "../engine/index.js";
 
@@ -114,7 +115,7 @@ function dealerStep(state) {
     if (seated < TABLE_MIN_PLAYERS) {
       return {
         headline: "Get a second player to the table.",
-        detail: "A hand needs at least " + TABLE_MIN_PLAYERS + " players. Dealer " + ARROWED + " Invite makes one code for the whole table - everyone who redeems it joins the lobby with a team of their own, and Dealer " + ARROWED + " Lobby is where you seat them.",
+        detail: "A week needs at least " + TABLE_MIN_PLAYERS + " players. Dealer " + ARROWED + " Invite makes one code for the whole table - everyone who redeems it joins the lobby with a team of their own, and Dealer " + ARROWED + " Lobby is where you seat them.",
         tab: "comm",
       };
     }
@@ -126,7 +127,7 @@ function dealerStep(state) {
         }
       : {
           headline: "Deal " + hand + ".",
-          detail: seated + " players are in it, and each gets a fresh, random 12-player hand. Anyone in the lobby is not dealt in, and anyone who joins after the deal waits for the next hand.",
+          detail: seated + " players are in it, and each gets a fresh, random 12-player roster. Anyone in the lobby is not dealt in, and anyone who joins after the deal waits for next week.",
           tab: "comm",
         };
   }
@@ -141,20 +142,20 @@ function dealerStep(state) {
     return autoProcessSchemes(state)
       ? {
           headline: "Schemes process themselves at " + schemeDeadlineWords(state) + ".",
-          detail: "Players are setting lineups and picking schemes; Dealer " + ARROWED + " Hands shows who is still out. Anyone who has not submitted by then gets No Action. You can still process early if everyone is in.",
+          detail: "Players are setting lineups and picking schemes; Dealer " + ARROWED + " Weeks shows who is still out. Anyone who has not submitted by then gets No Action. You can still process early if everyone is in.",
           tab: "comm",
         }
       : {
           headline: "Wait for schemes, then process them.",
-          detail: "Players are setting lineups and picking schemes. Dealer " + ARROWED + " Hands shows who is still out. Processing resolves every block, steal and redraw at once.",
+          detail: "Players are setting lineups and picking schemes. Dealer " + ARROWED + " Weeks shows who is still out. Processing resolves every block, steal and redraw at once.",
           tab: "comm",
         };
   }
   if (phase === "schemes-processed") {
     if (autoAdvanceWeek(state)) {
       return {
-        headline: "The hand finalizes itself on " + advanceDeadlineWords(state) + ".",
-        detail: "Once every game of the NFL week is final, the clock scores the hand, records who won and deals the next one to whoever is seated. Check the stats before then - after a finalize there is no undo.",
+        headline: "The week finalizes itself on " + advanceDeadlineWords(state) + ".",
+        detail: "Once every game of the NFL week is final, the clock scores the week, records who won and deals the next one to whoever is seated. Check the stats before then - after a finalize there is no undo.",
         tab: "comm",
       };
     }
@@ -167,8 +168,8 @@ function dealerStep(state) {
     };
   }
   return {
-    headline: "Finalize the hand.",
-    detail: "Finalizing scores the hand, records who won it, and opens the next one. Anyone who sat down or got up during the hand is dealt in or out from then.",
+    headline: "Finalize the week.",
+    detail: "Finalizing scores the week, records who won it, and opens the next one. Anyone who sat down or got up during the week is dealt in or out from then.",
     tab: "comm",
   };
 }
@@ -214,7 +215,7 @@ function playerStep(state, team) {
     return {
       headline: "You are not in " + hand + ".",
       detail: seat === SEAT.SEATED
-        ? "It was dealt before you were seated. You are in the next hand."
+        ? "It was dealt before you were seated. You are in next week."
         : seat === SEAT.WAITING
           ? "It was dealt before you got a seat. You're in the lobby - My Team shows your place in line."
           : "You were sitting out when it was dealt. Tap I'm Back on My Team to get in line for the next one.",
@@ -226,7 +227,7 @@ function playerStep(state, team) {
   const step = managerStep(state, team);
   return {
     ...step,
-    detail: step.detail.replace(/the commissioner/g, "the dealer").replace(/your commissioner/g, "the dealer").replace(/the week is finalized/g, "the hand is finalized"),
+    detail: step.detail.replace(/the commissioner/g, "the dealer").replace(/your commissioner/g, "the dealer"),
   };
 }
 
@@ -413,7 +414,7 @@ export function welcomeMove(state, team) {
 /* "Week 3" / "Round 2", without dragging periodLabel's import graph in here. */
 function periodName(state) {
   const p = state.currentPeriod;
-  if (isTable(state) && p.type === "week") return "Hand " + p.number;
+  if (isTable(state) && p.type === "week") return "Week " + tableWeekNumber(state, p);
   return (p.type === "playoff" ? "Round " : "Week ") + p.number;
 }
 

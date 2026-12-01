@@ -181,7 +181,7 @@ export function WeekActivityCard({ state, myTeam, onSeeAll }) {
       <div className="pp-card-head">
         <h3 className="pp-h3" style={{ marginBottom: 0 }}>Around the league</h3>
         {onSeeAll ? (
-          <button type="button" className="pp-linkbtn" onClick={onSeeAll}>{isTable(state) ? "All hands" : "All weeks"} {ICON.caretRight}</button>
+          <button type="button" className="pp-linkbtn" onClick={onSeeAll}>All weeks {ICON.caretRight}</button>
         ) : null}
       </div>
       {!any ? (

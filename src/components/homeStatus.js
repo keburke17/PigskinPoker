@@ -67,7 +67,9 @@ export function leagueStatus(league, now = Date.now()) {
 
   const table = league.game === "table";
   const when =
-    p.type === "playoff" ? "Playoffs round " + p.number : (table ? "Hand " : "Week ") + p.number;
+    p.type === "playoff"
+      ? "Playoffs round " + p.number
+      : "Week " + (table && Number.isInteger(p.nflWeek) ? p.nflWeek : p.number);
 
   let what;
   switch (p.phase) {
@@ -79,7 +81,7 @@ export function leagueStatus(league, now = Date.now()) {
         ? "Schemes due " +
           describeDeadline(schemeDeadlineFor({ kickoffs: p.kickoffs, tz: league.tz || "America/New_York", dealtAt: p.dealtAt })) +
           " " + zoneLabel(league.tz || "America/New_York", now)
-        : table ? "Cards are out - schemes open" : "Schemes open";
+        : "Schemes open";
       break;
     case "schemes-processed":
       what = "Schemes are in";

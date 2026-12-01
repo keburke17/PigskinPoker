@@ -8,7 +8,7 @@
  */
 
 import { useState } from "react";
-import { emptyCumulative, isTable, periodLabel, rankTeamsWithTiebreak, seasonStandingsRows } from "../engine/index.js";
+import { emptyCumulative, isTable, periodTitle, rankTeamsWithTiebreak, seasonStandingsRows } from "../engine/index.js";
 import { ActivityPanel, PlayoffsPanel, StandingsTable } from "./standings.jsx";
 import { TableRecordPanel } from "./table.jsx";
 
@@ -45,7 +45,7 @@ export function LeagueHomeTab({ state, myTeam, initialSub }) {
         <button className={"pp-subnav-btn" + (sub === "activity" ? " active" : "")} onClick={() => setSub("activity")}>Activity</button>
       </div>
       <div className="pp-card">
-        <div className="pp-eyebrow" style={{ marginBottom: 8 }}>{periodLabel(state.currentPeriod)} - {state.currentPeriod.phase.replace("-", " ")}</div>
+        <div className="pp-eyebrow" style={{ marginBottom: 8 }}>{periodTitle(state)} - {state.currentPeriod.phase.replace("-", " ")}</div>
         {sub === "regular" && (state.playoffConfig.started
           ? <><p className="pp-sub" style={{ marginBottom: 10 }}>Regular-season standings are frozen - playoffs are underway.</p><StandingsTable rows={ranked} teams={state.teams} /></>
           : <StandingsTable rows={ranked} teams={state.teams} />)}

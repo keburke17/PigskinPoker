@@ -49,7 +49,7 @@ export function LeagueTracker({ state }) {
   let right;
   if (table) {
     const played = period.phase === "finalized" ? period.number : period.number - 1;
-    right = played === 1 ? "1 hand played" : played + " hands played";
+    right = played === 1 ? "1 week played" : played + " weeks played";
   } else if (cfg.completed) {
     right = "Season over";
   } else if (cfg.started) {

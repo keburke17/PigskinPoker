@@ -25,6 +25,7 @@
  */
 
 import { STARTER_SLOTS } from "../src/engine/constants.js";
+import { periodTitle } from "../src/engine/table.js";
 import { gameFor, firstKickoff, lineupLockMode } from "../src/engine/lineupLock.js";
 import {
   autoProcessSchemes,
@@ -201,7 +202,9 @@ export function schemeEventsFor(view, teamId) {
 export function factsFor(kind, view, teamId, now = Date.now(), extra = {}) {
   const team = teamOf(view, teamId);
   if (!team) return null;
-  const label = periodLabel(view.currentPeriod);
+  /* periodTitle, not periodLabel: a Weekly table's email names the NFL week, as its
+   * screens do (2026-12-01). A season's reads exactly as periodLabel would. */
+  const label = periodTitle(view);
 
   if (kind === "week_dealt") {
     if (!team.roster) return null;

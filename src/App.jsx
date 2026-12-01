@@ -815,7 +815,7 @@ export default function App() {
     ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems }] : []),
   ];
   const NAV = [
-    { key: "results", label: table ? "Hand" : "Week" },
+    { key: "results", label: "Week" },
     ...(identity.role === "manager" || myTeam ? [{ key: "myteam", label: "My Team" }] : []),
     { key: "home", label: table ? "Table" : "League" },
     { key: "hub", label: "Rosters" },
