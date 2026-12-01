@@ -427,7 +427,7 @@ export default function App() {
   const onSetTimeZone = (tz) => ops.setTimeZone(tz);
   const onSetSeat = (teamId, seat) => ops.setSeat(teamId, seat);
   /* OQ-39: the table's lobby. One object so the Dealer tab can hand it down whole. */
-  const lobbyOps = { fill: ops.setTableFill, reorder: ops.reorderLobby, flag: ops.setLobbyFlag, remove: ops.removeFromTable };
+  const lobbyOps = { seats: ops.setTableSeats, fill: ops.setTableFill, reorder: ops.reorderLobby, flag: ops.setLobbyFlag, remove: ops.removeFromTable };
   const onProcessSchemes = () => ops.processSchemes();
   const onFinalize = () => ops.finalizePeriod();
   const onToggleRosterLock = () => ops.toggleRosterLock();

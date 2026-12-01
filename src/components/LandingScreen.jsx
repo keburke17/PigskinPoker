@@ -334,7 +334,7 @@ export function LandingScreen({
                           <option key={n} value={n}>{n} players{n === TABLE_SEATS_MAX ? " (the most)" : ""}</option>
                         ))}
                       </select>
-                      <span className="pp-sub">Anyone else you invite waits in the lobby.</span>
+                      <span className="pp-sub">Anyone else you invite waits in the lobby. You can raise or lower this later.</span>
                     </div>
                     <div className="pp-field">
                       <label className="pp-label">Who Sits In</label>

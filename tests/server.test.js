@@ -3769,6 +3769,37 @@ gate()("table mode", () => {
     await cleanup();
   });
 
+  /* Scott, 2026-12-01: "if I originally set 10 teams, but now want an 11th, I should be
+   * able to add max up to 12". The dealer moves the limit any time, never below the
+   * players already seated for next week. */
+  it("lets the dealer raise or lower the limit, never below who is seated, and only the dealer", async () => {
+    const t = await makeTable(2, 2);
+    const [a, b] = t.players;
+    const aTeam = await legacyOf(t.id, a.token);
+    const bTeam = await legacyOf(t.id, b.token);
+    expect((await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: bTeam, seat: "seated" })).status).toBe(200);
+    // Full at 2: the dealer and b.
+    expect((await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: aTeam, seat: "seated" })).body.reason).toBe("full");
+
+    expect((await ops.setTableSeats(db, { leagueId: t.id, token: a.token, seats: 3 })).status).toBe(403);
+    expect((await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 13 })).status).toBe(400);
+    expect((await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 1 })).status).toBe(400);
+
+    const raised = await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 3 });
+    expect(raised.status).toBe(200);
+    expect(raised.body.view._meta.tableSeats).toBe(3);
+    expect((await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: aTeam, seat: "seated" })).status).toBe(200);
+
+    const tooLow = await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 2 });
+    expect(tooLow.status).toBe(409);
+    expect(tooLow.body.reason).toBe("seated");
+    expect((await t.view())._meta.tableSeats).toBe(3);
+
+    await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: aTeam, seat: "sitting_out" });
+    expect((await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 2 })).status).toBe(200);
+    await cleanup();
+  });
+
   it("is created with the way it fills seats, which the dealer can change, and only the dealer", async () => {
     const dealer = await makeAccount("fill-" + Math.random().toString(36).slice(2) + "@example.test");
     const bad = await ops.createLeague(db, { accountToken: dealer.token, name: NAME, year: 2033, mode: "table", seats: 4, fill: "dice" });

@@ -13,6 +13,7 @@ import { useRef, useState } from "react";
 import {
   SEAT,
   TABLE_FILL,
+  TABLE_SEATS_MAX,
   autoSeatIds,
   handHistory,
   lobbyLine,
@@ -348,6 +349,23 @@ export function TableSeatsPanel({ state, onSetSeat, onRenameTeam, lobbyOps, myTe
   return (
     <div className="pp-card">
       <h3 className="pp-h3">The Table</h3>
+
+      {/* Scott, 2026-12-01: the limit can move after the table opens. Raising it opens
+        * seats that fill from the lobby at the next deal; it never changes the week being
+        * played. The server refuses going below the players already seated. */}
+      <div className="pp-field">
+        <label className="pp-label" htmlFor="table-most">Most players a week</label>
+        <select id="table-most" className="pp-select" value={most || ""} disabled={!!busy}
+          onChange={(e) => act("seats", () => lobbyOps.seats(Number(e.target.value)))}>
+          {Array.from({ length: TABLE_SEATS_MAX - 1 }, (_, i) => i + 2).map((n) => (
+            <option key={n} value={n} disabled={n < seated.length}>{n} players{n === TABLE_SEATS_MAX ? " (the most)" : ""}</option>
+          ))}
+        </select>
+        <span className="pp-sub" style={{ display: "block", marginTop: 4 }}>
+          Change it any time. It counts from {next}{dealt(state) ? " - this week keeps the players it was dealt" : ""}.
+          Anyone you invite past the limit waits in the lobby for a seat. You cannot go below the {seated.length} already seated.
+        </span>
+      </div>
 
       <div className="pp-lobby-fill">
         <div className="pp-eyebrow">Who sits in</div>

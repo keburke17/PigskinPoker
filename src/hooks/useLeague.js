@@ -564,6 +564,10 @@ export function useLeague(store) {
 
   /* OQ-39: the lobby. The server decides who may do what - the dealer, or a player for
    * their own I'm In. */
+  const setTableSeats = useCallback(
+    (seats) => immediate("setTableSeats", () => store.setTableSeats(seats)),
+    [store, immediate]
+  );
   const setTableFill = useCallback(
     (fill) => immediate("setTableFill", () => store.setTableFill(fill)),
     [store, immediate]
@@ -657,6 +661,7 @@ export function useLeague(store) {
       setTimeZone,
       setSeat,
       setTableFill,
+      setTableSeats,
       reorderLobby,
       setLobbyFlag,
       removeFromTable,

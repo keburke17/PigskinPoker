@@ -525,6 +525,7 @@ export function createSupabaseStore(config) {
     setSeat: (teamId, seat) => call("setSeat", { teamId, seat }),
     /* OQ-39, the lobby. All dealer-only except "ready", which is a player's own I'm In. */
     setTableFill: (fill) => call("setTableFill", { fill }),
+    setTableSeats: (seats) => call("setTableSeats", { seats }),
     reorderLobby: (order) => call("reorderLobby", { order }),
     setLobbyFlag: (teamId, flag, value) => call("setLobbyFlag", { teamId, flag, value }),
     removeFromTable: (teamId) => call("removeFromTable", { teamId }),
