@@ -25,6 +25,8 @@ export function LandingScreen({
   account,
   leagues,
   leaguesLoading,
+  leaguesFailed = false,
+  onRetryLeagues,
   initialCode = "",
   initialMode = null,
   onSignInWithEmail,
@@ -139,7 +141,17 @@ export function LandingScreen({
         {signedIn && !mode && (
           <section className="pp-home-section">
             <h2 className="pp-h2 pp-home-h">Your Leagues</h2>
-            {leaguesLoading && leagues.length === 0 ? (
+            {leaguesFailed && leagues.length === 0 ? (
+              <div className="pp-card pp-card-tight">
+                <p className="pp-sub" style={{ margin: 0 }}>
+                  <strong>Your leagues could not be loaded right now.</strong> They are not gone -
+                  this is a problem reaching the server. Try again in a minute.
+                </p>
+                <button className="pp-btn pp-btn-sm" style={{ marginTop: 8 }} disabled={leaguesLoading} onClick={onRetryLeagues}>
+                  {leaguesLoading ? "Trying..." : "Try Again"}
+                </button>
+              </div>
+            ) : leaguesLoading && leagues.length === 0 ? (
               <p className="pp-sub">Looking for your leagues...</p>
             ) : leagues.length === 0 ? (
               <p className="pp-sub">
