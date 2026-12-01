@@ -97,6 +97,7 @@ const ROUTES = {
   setAutoPullStats: (db, p) => ops.setAutoPullStats(db, p),
   setAutoCycle: (db, p) => ops.setAutoCycle(db, p),
   setNotifyMembers: (db, p) => ops.setNotifyMembers(db, p),
+  setTimeZone: (db, p) => ops.setTimeZone(db, p),
   /* Issue #75: sit out, come back, leave or rejoin a table. */
   setSeat: (db, p) => ops.setSeat(db, p),
   /* OQ-39: the table's lobby - who sits in, the line's order, I'm In and Hold Back, and

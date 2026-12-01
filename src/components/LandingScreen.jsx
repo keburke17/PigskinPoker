@@ -17,6 +17,7 @@
 import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { FILL_CHOICES } from "./table.jsx";
+import { TIME_ZONES, guessTimeZone } from "./timeZones.js";
 import { TABLE_SEATS_MAX } from "../engine/index.js";
 import { ChevronIcon, GAMES, GameIcon, TitleBall, accentForGame, badgeTone, iconForGame } from "./games.jsx";
 import { gameName, leagueStatus, leagueSubtitle } from "./homeStatus.js";
@@ -69,22 +70,27 @@ export function LandingScreen({
   const [startOptions, setStartOptions] = useState(null);
   const [seasonStartWeek, setSeasonStartWeek] = useState(null);
   const [maxTeams, setMaxTeams] = useState(12);
+  /* The league's time zone (Scott, 2026-12-01) - what "Tuesday 6am" means for it.
+   * Starts on the browser's own zone when it is one of the six. */
+  const [tz, setTz] = useState(() => guessTimeZone());
 
   useEffect(() => {
     if (initialCode) { setCode(initialCode); setMode("code"); }
   }, [initialCode]);
 
   useEffect(() => {
-    if (mode !== "create" || leagueMode !== "season" || !account || !loadStartWeeks || startOptions) return;
+    if (mode !== "create" || leagueMode !== "season" || !account || !loadStartWeeks || (startOptions && startOptions.tz === tz)) return;
     let cancelled = false;
-    Promise.resolve(loadStartWeeks()).then((r) => {
+    Promise.resolve(loadStartWeeks(tz)).then((r) => {
       if (cancelled) return;
       const weeks = r?.ok ? (r.weeks ?? []) : [];
-      setStartOptions({ weeks, failed: !r?.ok });
-      if (weeks.length) setSeasonStartWeek((w) => w ?? weeks[0]);
+      setStartOptions({ weeks, failed: !r?.ok, tz });
+      /* A different zone can move the soonest week by one near Tuesday morning, so a
+       * chosen week that is no longer on offer falls back to the soonest. */
+      if (weeks.length) setSeasonStartWeek((w) => (w != null && weeks.includes(w) ? w : weeks[0]));
     });
     return () => { cancelled = true; };
-  }, [mode, leagueMode, account, startOptions]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, leagueMode, account, startOptions, tz]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const signedIn = !!account;
 
@@ -104,10 +110,10 @@ export function LandingScreen({
     await onCreateLeague(
       leagueName,
       leagueMode === "table"
-        ? { mode: "table", seats, fill, teamName: myTeamName.trim() || null }
+        ? { mode: "table", seats, fill, tz, teamName: myTeamName.trim() || null }
         : leagueMode === "lastdigit"
           ? { mode: "lastdigit", startWeek, teamDraw, teamName: myTeamName.trim() || null }
-          : { teamName: myTeamName.trim() || null, startWeek: seasonStartWeek, maxTeams }
+          : { teamName: myTeamName.trim() || null, startWeek: seasonStartWeek, maxTeams, tz }
     );
     setBusy(false);
   };
@@ -388,6 +394,19 @@ export function LandingScreen({
                       <input className="pp-input" type="text" value={myTeamName} onChange={(e) => setMyTeamName(e.target.value)} placeholder="The Commish" />
                     </div>
                   </>
+                )}
+                {leagueMode === "lastdigit" ? null : (
+                  <div className="pp-field">
+                    <label className="pp-label" htmlFor="league-time-zone">Time Zone</label>
+                    <select id="league-time-zone" className="pp-select" value={tz} onChange={(e) => setTz(e.target.value)}>
+                      {TIME_ZONES.map(([zone, label]) => (
+                        <option key={zone} value={zone}>{label}</option>
+                      ))}
+                    </select>
+                    <span className="pp-sub" style={{ display: "block", marginTop: 4 }}>
+                      When &quot;Tuesday 6am&quot; and &quot;Thursday 3am&quot; happen for your league. You can change it later.
+                    </span>
+                  </div>
                 )}
                 <div className="pp-hint">
                   {leagueMode === "table"

@@ -370,9 +370,13 @@ export async function whoami(db, { leagueId, token }) {
  * a league whose owner is "whoever holds this string" is the thing this phase exists to
  * get away from.
  */
-export async function createLeague(db, { accountToken, name, year, visibility = "members", mode = "season", seats = null, fill = null, teamName = null, startWeek = null, teamDraw = null, maxTeams = null, feed, now = Date.now() }) {
+export async function createLeague(db, { accountToken, name, year, visibility = "members", mode = "season", seats = null, fill = null, teamName = null, startWeek = null, teamDraw = null, maxTeams = null, tz = null, feed, now = Date.now() }) {
   const user = await verifyAccount(db, accountToken);
   if (!user) return fail(401, "Sign in to create a league.");
+  /* The league's own time zone, chosen on the create screen (Scott, 2026-12-01). It is
+   * what "Tuesday 6am" and "Thursday 3am" mean for this league. Optional at the API: a
+   * caller that names none gets the column's default, Eastern, as before. */
+  if (tz != null && !isValidTimeZone(tz)) return fail(400, "That is not a timezone this app knows.");
 
   const trimmed = String(name ?? "").trim();
   if (!trimmed) return fail(400, "Give your league a name.");
@@ -435,7 +439,7 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
    * Week 1 and turns the clock on himself. The create screen always names both. */
   const seasonStart = mode === "season" && startWeek != null;
   if (seasonStart) {
-    const problem = startWeekProblem(startWeek, weekStarts, now, "America/New_York");
+    const problem = startWeekProblem(startWeek, weekStarts, now, tz ?? "America/New_York");
     if (problem) return fail(400, problem);
   }
   const cap = mode === "season" && maxTeams != null ? Number(maxTeams) : null;
@@ -482,8 +486,8 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
    * migration has reached this database yet. */
   const { error: visError } = await db
     .from("leagues")
-    .update(
-      table ? { visibility, mode, table_seats: seatCount, table_fill: fillMode }
+    .update({
+      ...(table ? { visibility, mode, table_seats: seatCount, table_fill: fillMode }
         : lastDigit ? { visibility, mode, start_week: firstWeek, team_draw: teamDraw }
         : seasonStart
           ? {
@@ -496,8 +500,9 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
             auto_advance_week: true,
             auto_pull_stats: true,
           }
-          : { visibility }
-    )
+          : { visibility }),
+      ...(tz != null ? { tz } : {}),
+    })
     .eq("id", leagueId);
   if (visError) {
     /* Nobody is a member yet, so a league left here could be reached by nobody. Same
@@ -3126,6 +3131,25 @@ export async function setAutoCycle(db, { leagueId, token, processSchemes, advanc
   const { error } = await db.from("leagues").update(patch).eq("id", leagueId);
   if (error) return fail(500, error.message);
 
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/**
+ * The league's time zone, on its own (Scott, 2026-12-01). It decides what "Tuesday 6am"
+ * and "Thursday 3am" mean for this league, and it is a league setting rather than part
+ * of a clock switch: the switches are going (OQ-41), the time zone is not.
+ * Commissioner-only, any time. Changing it mid-week moves this week's remaining
+ * deadlines to the new zone's clock.
+ */
+export async function setTimeZone(db, { leagueId, token, tz }) {
+  const ctx = await context(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  if (!isCommissioner(ctx.session)) {
+    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
+  }
+  if (!isValidTimeZone(tz)) return fail(400, "That is not a timezone this app knows.");
+  const { error } = await db.from("leagues").update({ tz }).eq("id", leagueId);
+  if (error) return fail(500, error.message);
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
 

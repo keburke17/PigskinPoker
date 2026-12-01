@@ -8,6 +8,7 @@
 
 import { useEffect, useState } from "react";
 import { TableSeatsPanel } from "./table.jsx";
+import { TIME_ZONES } from "./timeZones.js";
 import {
   isSeasonOpening,
   DEFAULT_SCORING,
@@ -327,18 +328,7 @@ function LockChoice({ checked, onChoose, title, body }) {
   );
 }
 
-/* The zones a US league is plausibly in. Six entries rather than the whole IANA list,
- * because a searchable list of six hundred names is a worse answer to "which morning is
- * my morning" than six. Anything else is still storable - setAutoCycle takes any zone
- * the runtime knows - it just is not offered here. */
-const TIME_ZONES = [
-  ["America/New_York", "Eastern"],
-  ["America/Chicago", "Central"],
-  ["America/Denver", "Mountain"],
-  ["America/Phoenix", "Arizona (no DST)"],
-  ["America/Los_Angeles", "Pacific"],
-  ["Pacific/Honolulu", "Hawaii"],
-];
+/* TIME_ZONES lives in ./timeZones.js since 2026-12-01 - the create screen offers it too. */
 
 /* Issue #52 / OQ-14: let the clock press the two buttons that move a week along.
  *
@@ -414,24 +404,10 @@ export function CommAutomationPanel({ state, onSetAutoCycle }) {
         </span>
       </label>
 
-      <label className="pp-field" style={{ display: "block", marginTop: 10 }}>
-        <span className="pp-label">Your league&apos;s timezone</span>
-        <select
-          className="pp-input"
-          value={TIME_ZONES.some(([z]) => z === tz) ? tz : ""}
-          disabled={busy}
-          onChange={(e) => e.target.value && send({ tz: e.target.value })}
-        >
-          {!TIME_ZONES.some(([z]) => z === tz) ? <option value="">{tz}</option> : null}
-          {TIME_ZONES.map(([zone, label]) => (
-            <option key={zone} value={zone}>{label}</option>
-          ))}
-        </select>
-        <span className="pp-sub" style={{ display: "block" }}>
-          Decides what &quot;3am Thursday&quot; means. It follows daylight saving on its
-          own, so the deadline does not move an hour in November.
-        </span>
-      </label>
+      <p className="pp-sub" style={{ marginTop: 10 }}>
+        Times are in your league&apos;s time zone ({(TIME_ZONES.find(([z]) => z === tz) || [tz, tz])[1]}) -
+        change it under Time Zone.
+      </p>
 
       {schemes || advance ? (
         <p className="pp-sub" style={{ marginTop: 10 }}>
@@ -465,6 +441,47 @@ export function CommAutomationPanel({ state, onSetAutoCycle }) {
  * from the footer of the message itself, without signing in, and this switch does not
  * reach into those choices or clear them.
  */
+/* The league's time zone, as a setting of its own (Scott, 2026-12-01). It used to sit
+ * inside the clock switches above, which are on their way out (OQ-41); the time zone is
+ * not - it is what "Tuesday 6am" and "Thursday 3am" mean for this league. */
+export function CommTimeZonePanel({ state, onSetTimeZone }) {
+  const [busy, setBusy] = useState(false);
+  const tz = leagueTimeZone(state);
+  const known = TIME_ZONES.some(([z]) => z === tz);
+  const send = async (zone) => {
+    setBusy(true);
+    try {
+      await onSetTimeZone(zone);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Time Zone</h3>
+      <label className="pp-field" style={{ display: "block" }}>
+        <span className="pp-label">Your league&apos;s time zone</span>
+        <select
+          className="pp-input"
+          value={known ? tz : ""}
+          disabled={busy}
+          onChange={(e) => e.target.value && send(e.target.value)}
+        >
+          {!known ? <option value="">{tz}</option> : null}
+          {TIME_ZONES.map(([zone, label]) => (
+            <option key={zone} value={zone}>{label}</option>
+          ))}
+        </select>
+        <span className="pp-sub" style={{ display: "block" }}>
+          Decides what &quot;Tuesday 6am&quot; and &quot;Thursday 3am&quot; mean for your
+          league - when rosters are dealt and when schemes close. It follows daylight
+          saving on its own, so nothing moves an hour in November.
+        </span>
+      </label>
+    </div>
+  );
+}
+
 export function CommNotifyPanel({ state, onSetNotifyMembers }) {
   const [busy, setBusy] = useState(false);
   const on = leagueEmailOn(state);
@@ -580,7 +597,7 @@ export function CommWeekActionsPanel({ state, onDeal, onProcessSchemes, dealErro
   );
 }
 
-export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, submittedTeamIds, onSetNflWeek, onSetLineupLock, onRefreshKickoffs, kickoffReport, onRefreshInjuries, injuryReport, onSetAutoCycle, onSetNotifyMembers }) {
+export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, submittedTeamIds, onSetNflWeek, onSetLineupLock, onRefreshKickoffs, kickoffReport, onRefreshInjuries, injuryReport, onSetAutoCycle, onSetNotifyMembers, onSetTimeZone }) {
   return (
     <>
       <CommWeekActionsPanel
@@ -599,6 +616,7 @@ export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, sub
       />
       <CommInjuryPanel state={state} onRefreshInjuries={onRefreshInjuries} injuryReport={injuryReport} />
       <CommAutomationPanel state={state} onSetAutoCycle={onSetAutoCycle} />
+      <CommTimeZonePanel state={state} onSetTimeZone={onSetTimeZone} />
       <CommNotifyPanel state={state} onSetNotifyMembers={onSetNotifyMembers} />
     </>
   );
@@ -1636,6 +1654,7 @@ export function CommSetupScreen(props) {
         kickoffReport={props.kickoffReport}
       />
       <CommAutomationPanel state={props.state} onSetAutoCycle={props.onSetAutoCycle} />
+      <CommTimeZonePanel state={props.state} onSetTimeZone={props.onSetTimeZone} />
       <CommNotifyPanel state={props.state} onSetNotifyMembers={props.onSetNotifyMembers} />
       <CommWeekActionsPanel
         state={props.state}
@@ -1692,6 +1711,7 @@ export function CommissionerTab(props) {
           kickoffReport={props.kickoffReport}
           onSetAutoCycle={props.onSetAutoCycle}
           onSetNotifyMembers={props.onSetNotifyMembers}
+          onSetTimeZone={props.onSetTimeZone}
           onSetSeat={props.onSetSeat}
           lobbyOps={props.lobbyOps}
           myTeamId={props.myTeamId}
@@ -1715,7 +1735,7 @@ export function CommissionerTab(props) {
       )}
       {openSub === "seats" && <TableSeatsPanel state={props.state} onSetSeat={props.onSetSeat} onRenameTeam={props.onRenameTeam} lobbyOps={props.lobbyOps} myTeamId={props.myTeamId} />}
       {openSub === "teams" && <CommTeamsPanel state={props.state} onAddTeam={props.onAddTeam} onRenameTeam={props.onRenameTeam} onRemoveTeam={props.onRemoveTeam} />}
-      {openSub === "weeks" && <CommWeeksPanel state={props.state} onDeal={props.onDeal} onProcessSchemes={props.onProcessSchemes} dealError={props.dealError} submittedTeamIds={props.submittedTeamIds} onSetNflWeek={props.onSetNflWeek} onSetLineupLock={props.onSetLineupLock} onRefreshKickoffs={props.onRefreshKickoffs} kickoffReport={props.kickoffReport} onRefreshInjuries={props.onRefreshInjuries} injuryReport={props.injuryReport} onSetAutoCycle={props.onSetAutoCycle} onSetNotifyMembers={props.onSetNotifyMembers} />}
+      {openSub === "weeks" && <CommWeeksPanel state={props.state} onDeal={props.onDeal} onProcessSchemes={props.onProcessSchemes} dealError={props.dealError} submittedTeamIds={props.submittedTeamIds} onSetNflWeek={props.onSetNflWeek} onSetLineupLock={props.onSetLineupLock} onRefreshKickoffs={props.onRefreshKickoffs} kickoffReport={props.kickoffReport} onRefreshInjuries={props.onRefreshInjuries} injuryReport={props.injuryReport} onSetAutoCycle={props.onSetAutoCycle} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
       {openSub === "roster-mgmt" && <CommManageRostersPanel state={props.state} onSwap={props.onSwap} onMoveStarter={props.onMoveStarter} onSubmitScheme={props.onSubmitScheme} />}
       {openSub === "pool" && <CommPlayerPoolPanel state={props.state} onAddPlayer={props.onAddPlayer} onSetStatus={props.onSetStatus} onDeletePlayer={props.onDeletePlayer} onRenamePlayer={props.onRenamePlayer} onRestorePlayer={props.onRestorePlayer} onRefreshPool={props.onRefreshPool} poolReport={props.poolReport} phase={props.state.currentPeriod.phase} />}
       {openSub === "scoring" && <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />}
