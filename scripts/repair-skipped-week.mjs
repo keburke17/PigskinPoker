@@ -180,10 +180,15 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     console.error("usage: node scripts/repair-skipped-week.mjs --league <uuid> --week <n> [--apply]");
     process.exit(1);
   }
+  /* NO TOP-LEVEL AWAIT. Since the admin console's repair button (#132) this file is
+   * imported by server/operations.js, so it is bundled into the Netlify `api` function,
+   * and a bundler producing CommonJS refuses top-level await outright - a CLI detail
+   * that could take down every route of the live site. A promise chain does the same. */
   const db = createSecretClient();
-  const out = await repairSkippedWeek(db, { leagueId, week, apply: args.includes("--apply") });
-  if (!out.ok) {
-    console.error("\nNOT REPAIRED: " + out.error + "\n");
-    process.exit(1);
-  }
+  repairSkippedWeek(db, { leagueId, week, apply: args.includes("--apply") }).then((out) => {
+    if (!out.ok) {
+      console.error("\nNOT REPAIRED: " + out.error + "\n");
+      process.exit(1);
+    }
+  });
 }
