@@ -432,7 +432,7 @@ export function createSupabaseStore(config) {
       callWithAccount("createLeague", { name, year, visibility, ...opts }),
     myLeagues: () => callWithAccount("myLeagues", {}),
     /* OQ-41: the NFL weeks a new season league may start in. */
-    seasonStartOptions: (year) => callWithAccount("seasonStartOptions", { year }),
+    seasonStartOptions: (year, tz) => callWithAccount("seasonStartOptions", { year, tz }),
     /* `teamName` names the team an open invite makes for you; ignored when the invite
      * hands over an existing team. */
     redeemInvite: (code, teamName = null) => callWithAccount("redeemInvite", { code, teamName }),
@@ -519,6 +519,7 @@ export function createSupabaseStore(config) {
      * rather than one that has to know the other two's current values. */
     setAutoCycle: (patch) => call("setAutoCycle", patch),
     setNotifyMembers: (enabled) => call("setNotifyMembers", { enabled }),
+    setTimeZone: (tz) => call("setTimeZone", { tz }),
     /* Issue #75 / OQ-39: "seated", "waiting", "sitting_out" or "left", for your own seat -
      * or anybody's, if you are the dealer. Only the dealer can seat somebody by hand. */
     setSeat: (teamId, seat) => call("setSeat", { teamId, seat }),

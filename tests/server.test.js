@@ -921,6 +921,30 @@ gate()("creating a league", () => {
     await cleanupLeagues("Founders League");
   });
 
+  /* Scott, 2026-12-01: the time zone is chosen on the create screen. */
+  it("keeps the time zone chosen at creation, defaults to Eastern, and refuses a made-up one", async () => {
+    const { token: jwt } = await makeAccount("zoned@example.test");
+    const r = await ops.createLeague(db, { accountToken: jwt, name: "Zoned League", year: 2031, tz: "America/Chicago" });
+    expect(r.status).toBe(200);
+    const { data: zoned } = await db.from("leagues").select("tz").eq("id", r.body.leagueId).single();
+    expect(zoned.tz).toBe("America/Chicago");
+
+    const t = await ops.createLeague(db, { accountToken: jwt, name: "Zoned Table", year: 2031, mode: "table", seats: 6, tz: "America/Los_Angeles" });
+    const { data: table } = await db.from("leagues").select("tz").eq("id", t.body.leagueId).single();
+    expect(table.tz).toBe("America/Los_Angeles");
+
+    const d = await ops.createLeague(db, { accountToken: jwt, name: "Unzoned League", year: 2031 });
+    const { data: plain } = await db.from("leagues").select("tz").eq("id", d.body.leagueId).single();
+    expect(plain.tz).toBe("America/New_York");
+
+    const bad = await ops.createLeague(db, { accountToken: jwt, name: "Mars League", year: 2031, tz: "Mars/Olympus_Mons" });
+    expect(bad.status).toBe(400);
+    const { data: none } = await db.from("leagues").select("id").eq("name", "Mars League");
+    expect(none).toEqual([]);
+
+    for (const n of ["Zoned League", "Zoned Table", "Unzoned League"]) await cleanupLeagues(n);
+  });
+
   it("names the commissioner's team after their email when they give no name", async () => {
     const { token: jwt } = await makeAccount("nameless.boss@example.test");
     const r = await ops.createLeague(db, { accountToken: jwt, name: "Nameless League", year: 2031 });
@@ -3520,6 +3544,23 @@ gate()("the scheduled weekly cycle", () => {
     expect(r.body.view._meta.tz).toBe("America/Denver");
     expect(r.body.view._meta.autoProcessSchemes).toBe(true);
     expect(r.body.view._meta.autoAdvanceWeek).toBe(true);
+  });
+
+  /* The time zone's own setting (2026-12-01), separate from the clock switches. */
+  it("setTimeZone is commissioner-only, changes only the zone, and refuses a made-up one", async () => {
+    const manager = await asManager(T1);
+    expect((await ops.setTimeZone(db, { leagueId, token: manager, tz: "America/Denver" })).status).toBe(403);
+
+    const token = await asCommissioner();
+    await ops.setAutoCycle(db, { leagueId, token, processSchemes: true, advanceWeek: false });
+    const r = await ops.setTimeZone(db, { leagueId, token, tz: "America/Denver" });
+    expect(r.status).toBe(200);
+    expect(r.body.view._meta.tz).toBe("America/Denver");
+    expect(r.body.view._meta.autoProcessSchemes).toBe(true);
+    expect(r.body.view._meta.autoAdvanceWeek).toBe(false);
+
+    expect((await ops.setTimeZone(db, { leagueId, token, tz: "Mars/Olympus_Mons" })).status).toBe(400);
+    expect((await ops.setTimeZone(db, { leagueId, token })).status).toBe(400);
   });
 
   /* Refused at the door rather than three hours later inside a cron, where the only

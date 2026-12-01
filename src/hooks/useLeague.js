@@ -549,6 +549,12 @@ export function useLeague(store) {
     [store, immediate]
   );
 
+  /* The league's time zone - a setting of its own since 2026-12-01, chosen at creation. */
+  const setTimeZone = useCallback(
+    (tz) => immediate("setTimeZone", () => store.setTimeZone(tz)),
+    [store, immediate]
+  );
+
   /* Issue #75: sit out, come back, leave or rejoin a table. Your own seat, or anybody's
    * if you are the dealer - the server decides which, and whether a seat is free. */
   const setSeat = useCallback(
@@ -648,6 +654,7 @@ export function useLeague(store) {
       setAutoPullStats,
       setAutoCycle,
       setNotifyMembers,
+      setTimeZone,
       setSeat,
       setTableFill,
       reorderLobby,

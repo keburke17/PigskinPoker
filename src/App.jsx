@@ -424,6 +424,7 @@ export default function App() {
   const onSetAutoPullStats = (enabled) => ops.setAutoPullStats(enabled);
   const onSetAutoCycle = (patch) => ops.setAutoCycle(patch);
   const onSetNotifyMembers = (enabled) => ops.setNotifyMembers(enabled);
+  const onSetTimeZone = (tz) => ops.setTimeZone(tz);
   const onSetSeat = (teamId, seat) => ops.setSeat(teamId, seat);
   /* OQ-39: the table's lobby. One object so the Dealer tab can hand it down whole. */
   const lobbyOps = { fill: ops.setTableFill, reorder: ops.reorderLobby, flag: ops.setLobbyFlag, remove: ops.removeFromTable };
@@ -601,7 +602,7 @@ export default function App() {
           siteAdmin={!!siteAdmin}
           adminProblems={adminProblems}
           onOpenAdmin={() => go({ name: "admin" })}
-          loadStartWeeks={store.seasonStartOptions ? () => store.seasonStartOptions() : null}
+          loadStartWeeks={store.seasonStartOptions ? (tz) => store.seasonStartOptions(undefined, tz) : null}
           error={loginError}
           setError={setLoginError}
         />
@@ -1007,6 +1008,7 @@ export default function App() {
               onSetAutoPullStats={onSetAutoPullStats}
               onSetAutoCycle={onSetAutoCycle}
               onSetNotifyMembers={onSetNotifyMembers}
+              onSetTimeZone={onSetTimeZone}
               onSetSeat={onSetSeat} lobbyOps={lobbyOps} myTeamId={myTeam ? myTeam.id : null}
               onAddTeam={onAddTeam} onRenameTeam={onRenameTeam} onRemoveTeam={onRemoveTeam}
               invites={invites} onCreateInvite={onCreateInvite} onRevokeInvite={onRevokeInvite}
