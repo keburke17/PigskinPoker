@@ -199,15 +199,25 @@ export default function App() {
    * just created or joined. */
   const [myLeagues, setMyLeagues] = useState([]);
   const [leaguesLoading, setLeaguesLoading] = useState(false);
+  /* 2026-12-01: when this read failed, the homepage said "You are not in a league yet"
+   * - and on the morning the server was down, Scott and Kyle both read that as every
+   * league deleted. A failed read now SAYS it failed, and the list it had is kept. */
+  const [leaguesFailed, setLeaguesFailed] = useState(false);
+  const [leaguesTry, setLeaguesTry] = useState(0);
   useEffect(() => {
-    if (!account) { setMyLeagues([]); return; }
+    if (!account) { setMyLeagues([]); setLeaguesFailed(false); return; }
     let cancelled = false;
     setLeaguesLoading(true);
-    store.myLeagues()
-      .then((r) => { if (!cancelled && r?.ok) setMyLeagues(r.leagues ?? []); })
+    Promise.resolve(store.myLeagues())
+      .then((r) => {
+        if (cancelled) return;
+        if (r?.ok) { setMyLeagues(r.leagues ?? []); setLeaguesFailed(false); }
+        else setLeaguesFailed(true);
+      })
+      .catch(() => { if (!cancelled) setLeaguesFailed(true); })
       .finally(() => { if (!cancelled) setLeaguesLoading(false); });
     return () => { cancelled = true; };
-  }, [route.name, account, store]);
+  }, [route.name, account, store, leaguesTry]);
 
   /* SITE ADMIN, issue #40. A role that is not a league role - see server/auth.js.
    *
@@ -576,6 +586,8 @@ export default function App() {
           account={account}
           leagues={myLeagues}
           leaguesLoading={leaguesLoading}
+          leaguesFailed={leaguesFailed}
+          onRetryLeagues={() => setLeaguesTry((n) => n + 1)}
           initialCode={route.name === "join" ? route.code : ""}
           /* Arriving from a link that did not work means the answer is "send me
              another", so open that door rather than showing the error above three
