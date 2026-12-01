@@ -167,8 +167,17 @@ describe("the table's record", () => {
     const s = tableState(2);
     s.weeklyResults = [result("team_0", 1, 2), result("team_1", 1, 1), result("team_0", 2, 1)];
     const h = handHistory(s);
-    expect(h.map((x) => x.label)).toEqual(["Hand 2", "Hand 1"]);
+    expect(h.map((x) => x.label)).toEqual(["Week 2", "Week 1"]);
     expect(h[1].results[0].teamId).toBe("team_1");
+  });
+
+  /* 2026-12-01: a table's weeks are named by the NFL week they played, so a table that
+   * started in NFL week 12 reads "Week 13" for its second week rather than "Week 2". */
+  it("names each finished week by the NFL week it played", () => {
+    const s = tableState(2);
+    s.weeklyResults = [result("team_0", 1, 1), result("team_0", 2, 1)];
+    s._meta = { ...s._meta, pastPeriods: [{ type: "week", number: 1, nflWeek: 12 }, { type: "week", number: 2, nflWeek: 13 }] };
+    expect(handHistory(s).map((x) => x.label)).toEqual(["Week 13", "Week 12"]);
   });
 });
 
@@ -193,10 +202,12 @@ describe("what a table says, and what a season still says", async () => {
   const { nextStep } = await import("../src/components/guidance.js");
   const { periodTitle, periodWord } = await import("../src/engine/index.js");
 
-  it("calls the period a hand at a table, and a week everywhere else", () => {
+  it("calls the period a week at a table too, named by its NFL week when known", () => {
     const t = tableState(3);
-    expect(periodTitle(t)).toBe("Hand 1");
-    expect(periodWord(t)).toBe("hand");
+    expect(periodTitle(t)).toBe("Week 1");
+    expect(periodWord(t)).toBe("week");
+    t._meta = { ...t._meta, nflWeek: 14 };
+    expect(periodTitle(t)).toBe("Week 14");
     const s = baseState(3);
     expect(periodTitle(s)).toBe("Week 1");
     expect(periodWord(s)).toBe("week");
@@ -204,16 +215,16 @@ describe("what a table says, and what a season still says", async () => {
     expect(periodTitle(s)).toBe("Playoff Round 2");
   });
 
-  it("tells the dealer to deal a hand, or to find a second player first", () => {
-    expect(nextStep(tableState(3), "commissioner", null).headline).toBe("Deal Hand 1.");
+  it("tells the dealer to deal the week, or to find a second player first", () => {
+    expect(nextStep(tableState(3), "commissioner", null).headline).toBe("Deal Week 1.");
     expect(nextStep(tableState(1), "commissioner", null).headline).toBe("Get a second player to the table.");
   });
 
   it("tells a player who is sitting out, or was not dealt in, where they stand", () => {
     const out = tableState(3, { seat: { team_2: SEAT.SITTING_OUT } });
-    expect(nextStep(out, "manager", out.teams[2]).headline).toBe("You are sitting out Hand 1.");
+    expect(nextStep(out, "manager", out.teams[2]).headline).toBe("You are sitting out Week 1.");
     const dealt = dealHand(tableState(3, { seat: { team_2: SEAT.SITTING_OUT } }));
-    expect(nextStep(dealt, "manager", dealt.teams[2]).headline).toBe("You are not in Hand 1.");
+    expect(nextStep(dealt, "manager", dealt.teams[2]).headline).toBe("You are not in Week 1.");
     expect(nextStep(dealt, "manager", dealt.teams[0]).detail).not.toMatch(/commissioner/);
   });
 

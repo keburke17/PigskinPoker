@@ -40,13 +40,13 @@ export const SEAT_LABEL = {
  * same three, so they are worded once, here. */
 export const FILL_CHOICES = [
   { value: TABLE_FILL.DEALER, title: "Dealer decides", body: "Nobody sits in until you press Deal In." },
-  { value: TABLE_FILL.LINE, title: "First come, first seated", body: "Open seats fill from the front of the line when the hand is dealt." },
+  { value: TABLE_FILL.LINE, title: "First come, first seated", body: "Open seats fill from the front of the line when the week is dealt." },
   { value: TABLE_FILL.PLAYER, title: "Player says I'm In", body: "Players in the lobby tap I'm In, and are dealt in by their place in line if there's room." },
 ];
 
 const FILL_HINT = {
   [TABLE_FILL.DEALER]: "You choose who sits in: press Deal In on anyone in the lobby. The line is still kept, in case you switch to First come later.",
-  [TABLE_FILL.LINE]: "When the next hand is dealt, open seats fill from the front of the line. Deal In or Hold Back anyone to change that before then.",
+  [TABLE_FILL.LINE]: "When the next week is dealt, open seats fill from the front of the line. Deal In or Hold Back anyone to change that before then.",
   [TABLE_FILL.PLAYER]: "Players who tap I'm In are dealt in by their place in line if there's room. Anyone who hasn't tapped stays in the lobby.",
 };
 
@@ -54,10 +54,12 @@ const mono = { textAlign: "right", fontFamily: "var(--font-mono)" };
 
 const dealt = (state) => state.currentPeriod.phase !== "pre-deal";
 
-/** "Hand 9" - the hand the lobby is filling: the next one once this one is dealt. */
+/** "Week 14" - the week the lobby is filling: the next one once this one is dealt. */
 function nextHandTitle(state) {
   const p = state.currentPeriod;
-  return periodTitle(state, { ...p, number: dealt(state) ? p.number + 1 : p.number });
+  if (!dealt(state)) return periodTitle(state);
+  const nfl = state._meta && state._meta.nflWeek;
+  return periodTitle(state, { ...p, number: p.number + 1, nflWeek: nfl != null ? nfl + 1 : null });
 }
 
 /** 1st, 2nd, 3rd. */
@@ -88,7 +90,7 @@ export function TableRecordPanel({ state, myTeam }) {
   return (
     <>
       <p className="pp-sub" style={{ marginBottom: 10 }}>
-        {seatsTaken(state)} seated for the next hand, up to {tableSeats(state)} a hand. A hand
+        {seatsTaken(state)} seated for next week, up to {tableSeats(state)} a week. A week
         is won by finishing first in it - a dead tie for first is a win for both.
       </p>
       {record.length === 0 ? (
@@ -111,7 +113,7 @@ export function TableRecordPanel({ state, myTeam }) {
                  * their hands happened, and everyone they beat was beaten. */
                 const gone = r.seat === SEAT.LEFT;
                 const seatWords = gone
-                  ? (r.removed ? "Removed" : "Left") + (r.lastHand ? " after Hand " + r.lastHand : "")
+                  ? (r.removed ? "Removed" : "Left") + (r.lastHand ? " after " + periodTitle(state, { type: "week", number: r.lastHand }) : "")
                   : SEAT_LABEL[r.seat];
                 return (
                   <tr key={r.teamId} className={(i === 0 && r.won > 0 ? "pp-standings-first " : "") + (gone ? "pp-table-gone" : "")}>
@@ -131,9 +133,9 @@ export function TableRecordPanel({ state, myTeam }) {
         </div>
       )}
 
-      <h3 className="pp-h3" style={{ marginTop: 18 }}>Hands Played</h3>
+      <h3 className="pp-h3" style={{ marginTop: 18 }}>Weeks Played</h3>
       {hands.length === 0 ? (
-        <p className="pp-sub">No hand has been finished yet.</p>
+        <p className="pp-sub">No week has been finished yet.</p>
       ) : (
         hands.map((h) => (
           <div key={h.label} className="pp-roster-slot" style={{ display: "block" }}>
@@ -204,7 +206,7 @@ export function MySeatCard({ state, team, onSetSeat, lobbyOps }) {
           {fill === TABLE_FILL.PLAYER && (me.ready
             ? <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => act("ready", () => lobbyOps.flag(team.id, "ready", false))}>I&apos;m Not In</button>
             : <button className="pp-btn pp-btn-sm pp-btn-gold" disabled={!!busy} onClick={() => act("ready", () => lobbyOps.flag(team.id, "ready", true))}>I&apos;m In</button>)}
-          <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => move(SEAT.SITTING_OUT)}>Skip Next Hand</button>
+          <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => move(SEAT.SITTING_OUT)}>Skip Next Week</button>
         </div>
         {error ? <div className="pp-hint pp-hint-bad">{error}</div> : null}
       </div>
@@ -216,13 +218,13 @@ export function MySeatCard({ state, team, onSetSeat, lobbyOps }) {
       <h3 className="pp-h3">Your Seat</h3>
       <p className="pp-sub">
         <strong>{SEAT_LABEL[seat]}</strong>{note ? " - " + note : ""}.{" "}
-        {seat === SEAT.SEATED && "You'll be dealt into the next hand."}
-        {seat === SEAT.SITTING_OUT && "You're in the lobby but not in line. Tap I'm Back to get in line for the next hand."}
+        {seat === SEAT.SEATED && "You'll be dealt into next week."}
+        {seat === SEAT.SITTING_OUT && "You're in the lobby but not in line. Tap I'm Back to get in line for next week."}
         {seat === SEAT.LEFT && "Your record is kept. Come back to the lobby any time."}
       </p>
       <div className="pp-lobby-btns" style={{ marginTop: 8 }}>
         {seat === SEAT.SEATED && (
-          <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => move(SEAT.SITTING_OUT)}>Sit Out Next Hand</button>
+          <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => move(SEAT.SITTING_OUT)}>Sit Out Next Week</button>
         )}
         {seat === SEAT.SITTING_OUT && (
           <button className="pp-btn pp-btn-sm pp-btn-gold" disabled={!!busy} onClick={() => move(SEAT.WAITING)}>I&apos;m Back</button>

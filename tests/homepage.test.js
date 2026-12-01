@@ -75,9 +75,15 @@ describe("the status line", () => {
     expect(leagueStatus({ ...base, autoProcessSchemes: false }, at)).toBe("Week 9 - Schemes open");
   });
 
-  it("says Hand for a table and names the playoff round", () => {
+  /* A Weekly table says Week, by the NFL week it plays (Scott, 2026-12-01) - it said
+   * "Hand 4" until then. Its own count is the fallback when the NFL week is unknown. */
+  it("says Week for a table, by its NFL week, and names the playoff round", () => {
+    expect(leagueStatus({ game: "table", period: { type: "week", number: 4, phase: "pre-deal", nflWeek: 13 } }))
+      .toBe("Week 13 - Waiting on the deal");
     expect(leagueStatus({ game: "table", period: { type: "week", number: 4, phase: "pre-deal" } }))
-      .toBe("Hand 4 - Waiting on the deal");
+      .toBe("Week 4 - Waiting on the deal");
+    expect(leagueStatus({ game: "table", period: { type: "week", number: 4, phase: "dealt" } }))
+      .toBe("Week 4 - Schemes open");
     expect(leagueStatus({ game: "season", period: { type: "playoff", number: 2, phase: "stats" } }))
       .toBe("Playoffs round 2 - Scores coming in");
   });

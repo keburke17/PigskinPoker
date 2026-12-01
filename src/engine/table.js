@@ -181,10 +181,10 @@ export function tableDealProblem(state) {
   const n = handTeamIds(state).length;
   const most = tableSeats(state) || TABLE_SEATS_MAX;
   if (n > most) {
-    return "A hand is at most " + most + " players and " + n + " are seated - sit somebody out first.";
+    return "A week is at most " + most + " players and " + n + " are seated - sit somebody out first.";
   }
   if (n < TABLE_MIN_PLAYERS) {
-    return "A hand needs at least " + TABLE_MIN_PLAYERS + " players seated - " +
+    return "A week needs at least " + TABLE_MIN_PLAYERS + " players seated - " +
       (n === 0 ? "nobody is" : "only 1 is") + ".";
   }
   return null;
@@ -228,7 +228,7 @@ export function handHistory(state) {
   const byHand = new Map();
   (state.weeklyResults || []).forEach((r) => {
     const key = r.period.type + "-" + r.period.number;
-    if (!byHand.has(key)) byHand.set(key, { period: r.period, label: handLabel(r.period), results: [] });
+    if (!byHand.has(key)) byHand.set(key, { period: r.period, label: handLabel(r.period, state), results: [] });
     byHand.get(key).results.push(r);
   });
   return Array.from(byHand.values())
@@ -236,9 +236,29 @@ export function handHistory(state) {
     .sort((a, b) => b.period.number - a.period.number);
 }
 
-/** "Hand 3" at a table, where a season would say "Week 3". */
-export function handLabel(period) {
-  return "Hand " + period.number;
+/**
+ * "Week 13" at a table: the NFL week that period played. Scott, 2026-12-01 - the Weekly
+ * game steps away from the poker words, and its weeks read like a season's, consistent
+ * with the NFL week being played. A table's period NUMBER counts from 1 at its first
+ * deal, so it is only the fallback for a period with no NFL week recorded. Words only:
+ * the period, and every label stored with a result, is unchanged.
+ */
+export function handLabel(period, state) {
+  return "Week " + tableWeekNumber(state, period);
+}
+
+/** The NFL week a table's period played, or its own count when that is not known. */
+export function tableWeekNumber(state, period) {
+  if (!period) return "";
+  if (period.nflWeek != null) return period.nflWeek;
+  const meta = (state && state._meta) || {};
+  const current = state && state.currentPeriod;
+  if (current && current.type === period.type && current.number === period.number && meta.nflWeek != null) {
+    return meta.nflWeek;
+  }
+  const past = (meta.pastPeriods || []).find((p) => p.type === period.type && p.number === period.number);
+  if (past && past.nflWeek != null) return past.nflWeek;
+  return period.number;
 }
 
 /** The word for the person running the league. Same role underneath. */
@@ -247,19 +267,19 @@ export function hostTitle(state) {
 }
 
 /**
- * A period's name on screen: "Hand 3" at a table, and whatever a season has always
- * called it ("Week 3", "Playoff Round 1") everywhere else. Words only - the period
- * itself, and every label stored with a result, is unchanged.
+ * A period's name on screen: "Week 13" at a table (by its NFL week, see handLabel), and
+ * whatever a season has always called it ("Week 3", "Playoff Round 1") everywhere else.
  */
 export function periodTitle(state, period) {
   const p = period || (state && state.currentPeriod);
-  if (isTable(state) && p && p.type === "week") return handLabel(p);
+  if (isTable(state) && p && p.type === "week") return handLabel(p, state);
   return periodLabel(p);
 }
 
-/** "hand" at a table, "week" (or "round") in a season - for running text. */
+/** "week" (or "round" in a season's playoffs) - for running text. A table said "hand"
+ * until 2026-12-01. */
 export function periodWord(state, period) {
   const p = period || (state && state.currentPeriod);
-  if (isTable(state)) return "hand";
+  if (isTable(state)) return "week";
   return p && p.type === "playoff" ? "round" : "week";
 }
