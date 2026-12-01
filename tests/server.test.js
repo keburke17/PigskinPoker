@@ -4548,6 +4548,42 @@ gate()("a season that starts itself", () => {
     expect(full.body.reason).toBe("full");
   });
 
+  /* A WEEKLY TABLE TOO (Scott, 2026-12-01: "start week for weekly should mimic the way
+   * season league is done"). Same clock and the same at-least-two rule, counting who would
+   * be dealt in; after the first deal the lobby keeps taking people. */
+  it("starts a Weekly table the same way, and keeps its lobby open after", async () => {
+    const { token, r, leagueId } = await make({ mode: "table", seats: 4, maxTeams: undefined });
+    expect(r.status).toBe(200);
+    expect(await leagueRow(leagueId)).toMatchObject({
+      mode: "table", season_start_week: 4, table_seats: 4,
+      auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true,
+    });
+    expect(await week1(leagueId)).toMatchObject({ number: 4, nfl_week: 4, phase: "pre-deal" });
+    expect(hydrate(await fetchLeagueRows(db, leagueId))._meta).toMatchObject({ mode: "table", seasonStartWeek: 4 });
+
+    // A table's limit moves with Most players a week, not here.
+    expect((await ops.setSeasonStart(db, { leagueId, token, maxTeams: 6 })).status).toBe(400);
+
+    // Only the dealer: the start moves to week 5.
+    await ops.scheduledWeeklyCycle(db, { now: TUE_WEEK4, feed });
+    expect((await leagueRow(leagueId)).season_start_week).toBe(5);
+    expect(await week1(leagueId)).toMatchObject({ phase: "pre-deal", number: 5 });
+
+    // One player joins the line; next Tuesday the line fills a seat and it deals.
+    const inv = await ops.createInvite(db, { leagueId, token });
+    const a = await makeAccount("table-a@example.test");
+    expect((await ops.redeemInvite(db, { code: inv.body.code, accountToken: a.token, feed })).status).toBe(200);
+    await ops.scheduledWeeklyCycle(db, { now: TUE_WEEK5, feed });
+    const w1 = await week1(leagueId);
+    expect(w1).toMatchObject({ number: 5, phase: "dealt" });
+    expect(w1.participant_team_ids).toHaveLength(2);
+
+    // After the deal people still join the lobby, for a later week.
+    const b = await makeAccount("table-b@example.test");
+    expect((await ops.redeemInvite(db, { code: inv.body.code, accountToken: b.token, feed })).status).toBe(200);
+    expect((await ops.setSeasonStart(db, { leagueId, token, startWeek: 7, feed, now: FRIDAY_WEEK3 })).status).toBe(409);
+  });
+
   it("leaves a league made without a start week exactly as before - its commissioner deals Week 1", async () => {
     const { token } = await makeAccount("starter@example.test");
     const r = await ops.createLeague(db, { accountToken: token, name: NAME, year: 2031, feed, now: FRIDAY_WEEK3 });

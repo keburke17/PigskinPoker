@@ -175,6 +175,9 @@ function tableMeta(league, teamRows, current, teamLegacy, season) {
     : null;
   return {
     mode: "table",
+    /* A table made since 2026-12-01 names its start week, as a season does, and the
+     * clock deals its first week. An older table has none. */
+    ...(league.season_start_week ? { seasonStartWeek: league.season_start_week } : {}),
     tableSeats: league.table_seats ?? null,
     tableFill: league.table_fill || "line",
     seats,

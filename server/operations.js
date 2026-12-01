@@ -438,8 +438,12 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
    * how many teams it takes, and then runs itself: the clock deals Week 1 at that week's
    * Tuesday 6am (server/seasonStart.js) and every step after it. Optional at the API, so
    * a caller that names neither gets the league it always got - the commissioner deals
-   * Week 1 and turns the clock on himself. The create screen always names both. */
-  const seasonStart = mode === "season" && startWeek != null;
+   * Week 1 and turns the clock on himself. The create screen always names both.
+   *
+   * A WEEKLY TABLE TOO since 2026-12-01 (Scott: "start week for weekly should mimic the
+   * way season league is done"). Same rule, same clock; its team limit is table_seats,
+   * and after the first deal its lobby keeps taking people as it always has. */
+  const seasonStart = (mode === "season" || table) && startWeek != null;
   if (seasonStart) {
     const problem = startWeekProblem(startWeek, weekStarts, now, tz ?? "America/New_York");
     if (problem) return fail(400, problem);
@@ -489,7 +493,17 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
   const { error: visError } = await db
     .from("leagues")
     .update({
-      ...(table ? { visibility, mode, table_seats: seatCount, table_fill: fillMode }
+      ...(table ? {
+        visibility, mode, table_seats: seatCount, table_fill: fillMode,
+        /* As a season with a start week: the clock deals the first week and every step
+         * after it. League email stays the dealer's choice. */
+        ...(seasonStart ? {
+          season_start_week: Number(startWeek),
+          auto_process_schemes: true,
+          auto_advance_week: true,
+          auto_pull_stats: true,
+        } : {}),
+      }
         : lastDigit ? { visibility, mode, start_week: firstWeek, team_draw: teamDraw }
         : seasonStart
           ? {
@@ -3586,9 +3600,10 @@ function periodTeamCount(view) {
  * Written once. The activity log's ids are deterministic elsewhere for the same reason:
  * an hourly job that appended this every hour would bury the week it belongs to.
  */
-/** A season league still waiting for its first deal, with nothing finished behind it. */
+/** A season league or Weekly table still waiting for its first deal, with nothing
+ * finished behind it. (Tables since 2026-12-01 - they have start weeks too.) */
 function seasonOpening(ctx) {
-  return (ctx.rows.leagues[0]?.mode ?? "season") === "season" &&
+  return ["season", "table"].includes(ctx.rows.leagues[0]?.mode ?? "season") &&
     isSeasonOpening(ctx.view) && !lastFinalizedAt(ctx.rows);
 }
 
@@ -3609,7 +3624,7 @@ async function moveSeasonStart(db, ctx, leagueId, from, to, why) {
     text: why
       ? "The league did not start in Week " + from + " - " + why + ". It now starts in Week " + to +
         ", dealt that Tuesday at 6am."
-      : "The commissioner moved the start to Week " + to + ", dealt that Tuesday at 6am.",
+      : "The " + (isTable(ctx.view) ? "dealer" : "commissioner") + " moved the start to Week " + to + ", dealt that Tuesday at 6am.",
   });
   const out = await runLifecycle(db, leagueId, ctx, async () => ({
     blob,
@@ -3650,7 +3665,9 @@ export async function setSeasonStart(db, { leagueId, token, startWeek, maxTeams,
     return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
   }
   const league = ctx.rows.leagues[0];
-  if ((league.mode ?? "season") !== "season") return fail(400, "Only a season league has a start week.");
+  if (!["season", "table"].includes(league.mode ?? "season")) return fail(400, "Only a season league or a Weekly table has a start week.");
+  /* A table's limit is its Most players a week (setTableSeats), which moves any time. */
+  if (league.mode === "table" && maxTeams != null) return fail(400, "Change a table's limit with Most players a week.");
   if (!league.season_start_week) return fail(409, "This league was made before start weeks - deal its first week yourself.");
   if (!seasonOpening(ctx)) return fail(409, "The season has started, so the start week is fixed.", { reason: "started" });
 

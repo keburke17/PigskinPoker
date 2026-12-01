@@ -42,13 +42,16 @@ export function LeagueTracker({ state }) {
   const title = periodTitle(state, period);
   let detail = "";
   if (hasNfl) {
-    const sameNumber = period.type === "week" && period.number === nfl && !table;
+    /* A table's week is named by its NFL week (2026-12-01), so its title always agrees. */
+    const sameNumber = period.type === "week" && (table || period.number === nfl);
     detail = sameNumber ? " of " + lastWeek : DOT + "NFL Week " + nfl + " of " + lastWeek;
   }
 
   let right;
   if (table) {
-    const played = period.phase === "finalized" ? period.number : period.number - 1;
+    /* Counted from the weeks actually finished, not from the week's number: a table that
+     * starts in NFL week 15 has played none, not fourteen. */
+    const played = new Set((state.weeklyResults || []).map((r) => r.period.type + "-" + r.period.number)).size;
     right = played === 1 ? "1 week played" : played + " weeks played";
   } else if (cfg.completed) {
     right = "Season over";
