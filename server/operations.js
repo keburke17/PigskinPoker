@@ -97,7 +97,7 @@ import {
 } from "./auth.js";
 import { planCoachUpdate, summarizeCoaches, NFL_TEAM_NAMES } from "./coaches.js";
 import { notifyLeague } from "./notify.js";
-import { repairSkippedWeek } from "../scripts/repair-skipped-week.mjs";
+import { repairSkippedWeek } from "./repairSkippedWeek.js";
 import {
   earliestStartWeek, firstWeekVerdict, SEASON_START_LAST, SEASON_TEAMS_MIN, startWeekProblem,
 } from "./seasonStart.js";

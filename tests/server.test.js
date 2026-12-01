@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import * as ops from "../server/operations.js";
 import { fetchLeagueRows, hydrate, persistBlob } from "../server/league.js";
-import { repairSkippedWeek } from "../scripts/repair-skipped-week.mjs";
+import { repairSkippedWeek } from "../server/repairSkippedWeek.js";
 import { scheduledLeagueCheck } from "../server/leagueCheck.js";
 import * as adminConsole from "../server/adminConsole.js";
 import { finalizeCurrentPeriod } from "../src/engine/standings.js";
