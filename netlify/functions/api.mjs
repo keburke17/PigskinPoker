@@ -103,6 +103,7 @@ const ROUTES = {
   /* OQ-39: the table's lobby - who sits in, the line's order, I'm In and Hold Back, and
    * the dealer removing a player. */
   setTableFill: (db, p) => ops.setTableFill(db, p),
+  setTableSeats: (db, p) => ops.setTableSeats(db, p),
   reorderLobby: (db, p) => ops.reorderLobby(db, p),
   setLobbyFlag: (db, p) => ops.setLobbyFlag(db, p),
   removeFromTable: (db, p) => ops.removeFromTable(db, p),

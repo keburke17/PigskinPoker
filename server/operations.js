@@ -71,6 +71,8 @@ import {
   lobbyOf,
   seatOf,
   seatsFree,
+  seatsTaken,
+  tableSeats,
   tableDealProblem,
   TABLE_FILLS,
   TABLE_FILL_DEFAULT,
@@ -690,6 +692,43 @@ export async function setTableFill(db, { leagueId, token, fill }) {
     period_id: ctx.period?.id ?? null,
     type: "seat",
     text: "Who sits in: " + words[fill] + ".",
+  });
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/**
+ * How many play in a week at this table, changed after it opened (Scott, 2026-12-01):
+ * "if I originally set 10 teams, but now want an 11th, I should be able to add max up to
+ * 12". Anyone invited already joins the lobby whatever the limit (OQ-39), so raising it
+ * simply opens seats that fill from the lobby at the next deal, the way the dealer
+ * chose. It never touches the week being played - that week's players are the deal's
+ * snapshot, not this number.
+ *
+ * It cannot go below the players already seated for next week: the deal refuses a week
+ * with more seated than the limit, and on the clock that would leave the table stuck.
+ * The dealer sits someone out first. Weekly only - a season's team count is OQ-35's and
+ * closes at its first deal.
+ */
+export async function setTableSeats(db, { leagueId, token, seats }) {
+  const { ctx, error: refused } = await dealerContext(db, leagueId, token);
+  if (refused) return refused;
+  const n = Number(seats);
+  if (!(Number.isInteger(n) && n >= TABLE_SEATS_MIN && n <= TABLE_SEATS_MAX)) {
+    return fail(400, "A table deals " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " players a week.");
+  }
+  const seatedNow = seatsTaken(ctx.view);
+  if (n < seatedNow) {
+    return fail(409, seatedNow + " players are seated for next week - sit somebody out before going down to " + n + ".", { reason: "seated" });
+  }
+  const before = tableSeats(ctx.view);
+  if (n === before) return good({ view: ctx.view });
+  const { error } = await db.from("leagues").update({ table_seats: n }).eq("id", leagueId);
+  if (error) return fail(500, error.message);
+  await db.from("events").insert({
+    season_id: ctx.rows.seasons[0].id,
+    period_id: ctx.period?.id ?? null,
+    type: "seat",
+    text: "Most players a week: " + before + " -> " + n + ", from next week.",
   });
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
