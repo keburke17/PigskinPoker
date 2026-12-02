@@ -4419,7 +4419,9 @@ gate()("site admin: the step buttons", () => {
     expect(back.status).toBe(200);
     const after = await row();
     expect(after.source).toBe("feed");
-    if (kept.feed_pass_yards != null) expect(after.pass_yards).toBe(kept.feed_pass_yards);
+    // The feed's numbers, or an empty line where it has reported nothing for him.
+    expect(after.pass_yards).toBe(kept.feed_pass_yards ?? null);
+    expect(after.pass_tds).toBe(kept.feed_pass_tds ?? null);
     expect((await ops.adminStatLine(db, { accountToken: token, leagueId, teamId: team.id, slot: "QB", revert: true })).status).toBe(409);
 
     // Not once the week is finalized.

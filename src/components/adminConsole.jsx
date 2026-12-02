@@ -484,14 +484,17 @@ function StatCorrection({ data, store, leagueId, onDone }) {
   const proposed = position === "Coach" ? { result: result || null } : draft;
   const newPts = player ? computeStarterPoints(state, proposed, position) : 0;
 
-  const pick = (t, s) => {
-    setTeamId(t); setSlot(s); setMsg(null);
+  const fill = (t, s) => {
     const line = t && s ? (state.statsEntry?.[t]?.[s] ?? null) : null;
     const d = blankLine();
     if (line) STAT_CATEGORIES.forEach((c) => { if (line[c.field] != null) d[c.field] = String(line[c.field]); });
     setDraft(d);
     setResultLine(line?.result || "");
   };
+  const pick = (t, s) => { setTeamId(t); setSlot(s); setMsg(null); fill(t, s); };
+
+  /* After a save or a give-back the league reloads; refill the boxes from what was saved. */
+  useEffect(() => { if (teamId && slot) fill(teamId, slot); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
     if (!globalThis.confirm?.("Correct " + player.name + " for " + team.name + "?\n\n" + show(nowPts) + " -> " + show(newPts) + " points.\n\nThe three-hourly stats pull will leave this line alone, and the league's activity log will show the change.")) return;
@@ -502,7 +505,7 @@ function StatCorrection({ data, store, leagueId, onDone }) {
     onDone();
   };
   const giveBack = async () => {
-    if (!globalThis.confirm?.("Hand " + player.name + "'s line back to the stats feed?\n\n" + (source?.feed ? "The feed's last numbers (" + lineWords(source.feed, position) + ") go in now, and its pulls keep it up to date." : "The feed has no numbers for him yet; its next pull fills them in."))) return;
+    if (!globalThis.confirm?.("Hand " + player.name + "'s line back to the stats feed?\n\n" + (source?.feed ? "The feed's last numbers (" + lineWords(source.feed, position) + ") go in now, and its pulls keep it up to date." : "The feed has no numbers for him yet, so his line is cleared and scores 0 until a pull fills it in."))) return;
     setBusy(true); setMsg(null);
     const r = await store.adminStatLine(leagueId, team.id, slot, { revert: true });
     setBusy(false);

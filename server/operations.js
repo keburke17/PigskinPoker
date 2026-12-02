@@ -3995,14 +3995,12 @@ export async function adminStatLine(db, { accountToken, leagueId, teamId, slot, 
   let fields;
   if (revert) {
     if (!existing || existing.source !== "manual") return fail(409, "That line is already the stats feed's.", { reason: "not-manual" });
-    fields = { source: "feed" };
-    const hasFeed = existing.feed_coach_result != null || SPLIT_STAT_FIELDS.some((f) => existing[FEED_COLUMN[f]] != null);
-    if (hasFeed) {
-      for (const f of SPLIT_STAT_FIELDS) fields[SPLIT_COLUMN[f]] = existing[FEED_COLUMN[f]] ?? null;
-      fields.coach_result = existing.feed_coach_result ?? null;
-      fields.yards = null;
-      fields.tds = null;
-    }
+    /* The feed's view of the line goes in: its last numbers, or - when it has reported
+     * nothing for him - an empty line, which scores 0 until a pull fills it. Keeping the
+     * admin's numbers under a "feed" label would leave them standing for good if the feed
+     * never reports him (a player who did not play). */
+    fields = { source: "feed", yards: null, tds: null, coach_result: existing.feed_coach_result ?? null };
+    for (const f of SPLIT_STAT_FIELDS) fields[SPLIT_COLUMN[f]] = existing[FEED_COLUMN[f]] ?? null;
   } else {
     if (!line || typeof line !== "object") return fail(400, "Send the corrected line.");
     if (position === "Coach") {
