@@ -451,6 +451,8 @@ export function createSupabaseStore(config) {
     setSeasonStart: (startWeek, maxTeams) => call("setSeasonStart", { startWeek, maxTeams }),
     adminAlerts: () => callWithAccount("adminAlerts", {}),
     adminLeague: (leagueId) => callWithAccount("adminLeague", { leagueId }),
+    adminStatLine: (leagueId, teamId, slot, opts = {}) =>
+      callWithAccount("adminStatLine", { leagueId, teamId, slot, line: opts.line ?? null, revert: !!opts.revert }),
     adminStep: (leagueId, step, opts = {}) =>
       callWithAccount("adminStep", { leagueId, step, expect: opts.expect ?? null, week: opts.week ?? null, apply: !!opts.apply }),
 
