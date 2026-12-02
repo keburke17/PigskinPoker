@@ -28,6 +28,7 @@ import {
   hostTitle,
   isLastDigit,
   isTable,
+  leagueTimeZone,
   uid,
   POSITIONS,
 } from "./engine/index.js";
@@ -417,7 +418,8 @@ export default function App() {
   const onPullStats = () => ops.pullStats();
   const onSetNflWeek = (week) => ops.setNflWeek(week);
   const onSetSeasonStart = (week, maxTeams) => ops.setSeasonStart(week, maxTeams);
-  const loadStartWeeks = () => store.seasonStartOptions?.();
+  /* In the league's own time zone, so the soonest week matches what the server allows. */
+  const loadStartWeeks = () => store.seasonStartOptions?.(undefined, leagueTimeZone(state));
   const onSetLineupLock = (mode) => ops.setLineupLock(mode);
   const onRefreshKickoffs = () => ops.refreshKickoffs();
   const onRefreshInjuries = () => ops.refreshInjuries();

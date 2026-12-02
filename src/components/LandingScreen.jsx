@@ -79,7 +79,7 @@ export function LandingScreen({
   }, [initialCode]);
 
   useEffect(() => {
-    if (mode !== "create" || leagueMode !== "season" || !account || !loadStartWeeks || (startOptions && startOptions.tz === tz)) return;
+    if (mode !== "create" || (leagueMode !== "season" && leagueMode !== "table") || !account || !loadStartWeeks || (startOptions && startOptions.tz === tz)) return;
     let cancelled = false;
     Promise.resolve(loadStartWeeks(tz)).then((r) => {
       if (cancelled) return;
@@ -110,7 +110,7 @@ export function LandingScreen({
     await onCreateLeague(
       leagueName,
       leagueMode === "table"
-        ? { mode: "table", seats, fill, tz, teamName: myTeamName.trim() || null }
+        ? { mode: "table", seats, fill, tz, startWeek: seasonStartWeek, teamName: myTeamName.trim() || null }
         : leagueMode === "lastdigit"
           ? { mode: "lastdigit", startWeek, teamDraw, teamName: myTeamName.trim() || null }
           : { teamName: myTeamName.trim() || null, startWeek: seasonStartWeek, maxTeams, tz }
@@ -343,6 +343,22 @@ export function LandingScreen({
                       </select>
                       <span className="pp-sub">{(FILL_CHOICES.find((c) => c.value === fill) || FILL_CHOICES[0]).body} You can change this any time.</span>
                     </div>
+                    {/* Scott, 2026-12-01: a Weekly table picks its start week like a season. */}
+                    <div className="pp-field">
+                      <label className="pp-label" htmlFor="table-start-week">Starts In</label>
+                      {startOptions?.weeks?.length ? (
+                        <select id="table-start-week" className="pp-select" value={seasonStartWeek ?? ""} onChange={(e) => setSeasonStartWeek(Number(e.target.value))}>
+                          {startOptions.weeks.map((w, i) => (
+                            <option key={w} value={w}>Week {w}{i === 0 ? " (the soonest)" : ""}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <p className="pp-sub">{startOptions?.failed ? "The NFL schedule could not be read - try again in a minute." : startOptions ? "There is no week left this season to start a table in." : "Reading the NFL schedule..."}</p>
+                      )}
+                      <span className="pp-sub" style={{ display: "block", marginTop: 4 }}>
+                        The first week is dealt by itself at 6am that Tuesday to whoever is in - at least 2, or it moves a week later on its own. People can keep joining the lobby after that and come in between weeks. You can move the start later until it is dealt.
+                      </span>
+                    </div>
                     <div className="pp-field">
                       <label className="pp-label">Your Team Name</label>
                       <input className="pp-input" type="text" value={myTeamName} onChange={(e) => setMyTeamName(e.target.value)} placeholder="The House" />
@@ -415,7 +431,7 @@ export function LandingScreen({
                       ? "You will be its commissioner, and you hold a team too. Then send one join link to everyone else - up to 32 players. Joining closes at kickoff. Games are private - only players can see them."
                       : "You will be its commissioner, and you play in it with a team of your own. Then send your invite link to everyone else - up to " + maxTeams + " teams. New leagues are private - only members can see them."}
                 </div>
-                <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy || (leagueMode === "season" && !seasonStartWeek)} onClick={create}>
+                <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy || ((leagueMode === "season" || leagueMode === "table") && !seasonStartWeek)} onClick={create}>
                   {busy ? "Creating..." : leagueMode === "table" ? "Open The Table" : leagueMode === "lastdigit" ? "Create Game" : "Create League"}
                 </button>
               </>

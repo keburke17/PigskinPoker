@@ -17,6 +17,7 @@ import {
   isTable,
   SEAT,
   seatOf,
+  seatsTaken,
   tableSeats,
   LINEUP_LOCK,
   POSITIONS,
@@ -1447,23 +1448,50 @@ export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
     return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const choices = [...new Set([start, ...(weeks || [])])].filter((w) => w >= start).sort((a, b) => a - b);
-  const joined = state.teams.length;
-  const changed = week !== start || cap !== maxTeamsOf(state);
+  /* A Weekly table (2026-12-01) starts the same way. Its limit is Most players a week on
+   * the Lobby screen, and what counts is who would be dealt in - the seated plus whoever
+   * the line fills in - not everybody in the lobby. */
+  const table = isTable(state);
+  const joined = table ? periodTeamIds(state).length : state.teams.length;
+  const most = table ? tableSeats(state) : maxTeamsOf(state);
+  const waiting = table ? state.teams.filter((t) => seatOf(state, t.id) === SEAT.WAITING).length - (joined - seatsTaken(state)) : 0;
+  const changed = week !== start || (!table && cap !== maxTeamsOf(state));
   const save = async () => {
     setBusy(true);
-    await onSave?.(week !== start ? week : null, cap !== maxTeamsOf(state) ? cap : null);
+    await onSave?.(week !== start ? week : null, !table && cap !== maxTeamsOf(state) ? cap : null);
     setBusy(false);
   };
   return (
     <div className="pp-card">
       <h3 className="pp-h3">Start Week</h3>
-      <p className="pp-sub">
-        Your league starts in <strong>Week {start}</strong>, the same week the NFL is playing:
-        rosters are dealt automatically at <strong>6am Tuesday</strong> to every team that has
-        joined by then - {joined} of {maxTeamsOf(state)} so far. It needs at least 2; with fewer
-        it moves to the next week by itself. To wait for more teams, move the start later. Once
-        Week {start} is dealt the start is fixed and nobody else can join.
-      </p>
+      {table ? (
+        <p className="pp-sub">
+          Your table starts in <strong>Week {start}</strong>, the same week the NFL is playing:
+          the first week is dealt automatically at <strong>6am Tuesday</strong> to everyone seated
+          by then, plus whoever the line fills in - {joined} of {most} so far. It needs at least 2;
+          with fewer it moves to the next week by itself. After that, people keep joining the
+          lobby and come in between weeks, as always.
+        </p>
+      ) : (
+        <p className="pp-sub">
+          Your league starts in <strong>Week {start}</strong>, the same week the NFL is playing:
+          rosters are dealt automatically at <strong>6am Tuesday</strong> to every team that has
+          joined by then - {joined} of {most} so far. It needs at least 2; with fewer
+          it moves to the next week by itself. To wait for more teams, move the start later. Once
+          Week {start} is dealt the start is fixed and nobody else can join.
+        </p>
+      )}
+      {/* Scott, 2026-12-01: tell the commissioner they have not filled what they chose, and
+        * that they can push the start back. */}
+      {joined < most ? (
+        <div className="pp-hint" style={{ marginBottom: 10 }}>
+          <strong>Only {joined} of the {most} {table ? "players" : "teams"} you chose {joined === 1 ? "is" : "are"} in so far.</strong>{" "}
+          {table
+            ? "The table starts anyway with whoever is in, and the rest can join any later week - or move the start later to wait for them."
+            : "The league starts anyway with whoever has joined - or move the start later to wait for the rest."}
+          {waiting > 0 ? " " + waiting + " more " + (waiting === 1 ? "is" : "are") + " waiting in the lobby and will not be dealt in unless you seat them on the Lobby screen." : ""}
+        </div>
+      ) : null}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
         <div className="pp-field" style={{ marginBottom: 0 }}>
           <label className="pp-label" htmlFor="comm-start-week">Starts In</label>
@@ -1471,14 +1499,14 @@ export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
             {choices.map((w) => <option key={w} value={w}>Week {w}</option>)}
           </select>
         </div>
-        <div className="pp-field" style={{ marginBottom: 0 }}>
+        {table ? null : <div className="pp-field" style={{ marginBottom: 0 }}>
           <label className="pp-label" htmlFor="comm-max-teams">Number Of Teams</label>
           <select id="comm-max-teams" className="pp-select" value={cap} disabled={busy} onChange={(e) => setCap(Number(e.target.value))}>
             {Array.from({ length: SEASON_TEAMS_MAX - 1 }, (_, i) => i + 2).filter((n) => n >= joined).map((n) => (
               <option key={n} value={n}>{n} teams</option>
             ))}
           </select>
-        </div>
+        </div>}
         <button className="pp-btn pp-btn-gold" disabled={!changed || busy} onClick={save}>{busy ? "Saving..." : "Save"}</button>
       </div>
     </div>
@@ -1575,7 +1603,20 @@ export function CommSetupChecklist({ state }) {
  */
 function TableSetupChecklist({ state }) {
   const seated = periodTeamIds(state).length;
-  const steps = [
+  const start = seasonStartOf(state);
+  /* A table with a start week (2026-12-01) deals itself, as a season does. */
+  const steps = start ? [
+    {
+      done: state.teams.filter((t) => seatOf(state, t.id) !== SEAT.LEFT).length > 1,
+      label: "Invite players to your table",
+      note: "One invite for everybody. Each person who redeems it joins the lobby with a team of their own, and up to " + tableSeats(state) + " are dealt in each week.",
+    },
+    {
+      done: false,
+      label: "Week " + start + " deals itself",
+      note: "6am Tuesday of NFL Week " + start + ", to everyone seated then plus whoever the line fills in - " + seated + " so far. It needs at least " + TABLE_MIN_PLAYERS + "; move the start below if you want to wait for more.",
+    },
+  ] : [
     {
       done: state.teams.filter((t) => seatOf(state, t.id) !== SEAT.LEFT).length > 1,
       label: "Invite players to your table",
@@ -1594,7 +1635,7 @@ function TableSetupChecklist({ state }) {
     <div className="pp-card">
       <h3 className="pp-h3">Setting up your table</h3>
       <p className="pp-sub" style={{ marginBottom: 10 }}>
-        Three steps, in the order they appear below. This disappears once the first week is
+        {steps.length === 2 ? "Two" : "Three"} steps, in the order they appear below. This disappears once the first week is
         dealt; from then on players come and go between weeks.
       </p>
       {steps.map((st, i) => (

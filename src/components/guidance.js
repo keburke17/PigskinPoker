@@ -73,7 +73,10 @@ const isWeekly = (state) => lineupLockMode(state) === LINEUP_LOCK.WEEKLY;
  * own screen would leave him waiting for a Tuesday that never comes.
  */
 function clockWillDeal(state) {
-  return autoAdvanceWeek(state) && (state.weeklyResults || []).length > 0;
+  /* The clock deals every week after the first - and the first too, in a league or table
+   * that picked a start week (OQ-41). */
+  return autoAdvanceWeek(state) &&
+    ((state.weeklyResults || []).length > 0 || !!(state._meta && state._meta.seasonStartWeek));
 }
 
 /**
