@@ -50,6 +50,7 @@ const CHIP = {
   advance: { label: "Advance", cls: "pp-chip-result" },
   champion: { label: "Champion", cls: "pp-chip-result" },
   auto: { label: "Clock", cls: "pp-chip-quiet" },
+  correction: { label: "Stat fix", cls: "pp-chip-quiet" },
 };
 
 export function chipFor(type) {
@@ -71,6 +72,7 @@ export function iconFor(type) {
       advance: ICON.forward,
       champion: ICON.trophy,
       auto: ICON.clock,
+      correction: ICON.warn,
     }[type] || "*"
   );
 }

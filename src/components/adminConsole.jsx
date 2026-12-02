@@ -18,6 +18,7 @@ import { ScoreboardTab } from "./ScoreboardTab.jsx";
 import { RosterHubTab } from "./RosterHubTab.jsx";
 import { LeagueHomeTab } from "./LeagueHomeTab.jsx";
 import { ActivityPanel } from "./standings.jsx";
+import { STARTER_SLOTS, STAT_CATEGORIES, computeStarterPoints, periodTeams, roundPoints } from "../engine/index.js";
 
 /* Times in the viewer's own clock, short: "Tue Nov 24, 6:02 AM". */
 const when = (iso) => {
@@ -405,6 +406,8 @@ function FixIt({ data, store, leagueId, onDone }) {
         {result ? <p className={"pp-hint " + (result.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: 8 }}>{result.text}</p> : null}
       </div>
 
+      <StatCorrection data={data} store={store} leagueId={leagueId} onDone={onDone} />
+
       <div className="pp-card">
         <h3 className="pp-h3">Put Back A Skipped Week</h3>
         <p className="pp-sub">
@@ -437,6 +440,154 @@ function FixIt({ data, store, leagueId, onDone }) {
         )) : <p className="pp-sub">Nothing yet.</p>}
       </div>
     </>
+  );
+}
+
+/* ---------------------------------------------------------- stat correction -- */
+
+/* Scott, 2026-12-01: once commissioners stop typing stats, a wrong number is put right
+ * here. The week being played only - rosters locked, not yet finalized - which is the
+ * window the server allows (adminStatLine). A correction stays put through the
+ * three-hourly pull; Give Back To Feed undoes that. The league's activity log shows
+ * every correction, with the points before and after. */
+const CORRECTABLE = ["schemes-processed", "stats"];
+const blankLine = () => Object.fromEntries(STAT_CATEGORIES.map((c) => [c.field, ""]));
+const show = (n) => roundPoints(n).toFixed(1);
+
+function lineWords(line, position) {
+  if (!line) return "nothing yet";
+  if (position === "Coach") return line.result || "nothing yet";
+  const bits = STAT_CATEGORIES.filter((c) => line[c.field] !== "" && line[c.field] != null)
+    .map((c) => line[c.field] + " " + c.label);
+  return bits.length ? bits.join(", ") : "nothing yet";
+}
+
+function StatCorrection({ data, store, leagueId, onDone }) {
+  const state = data.view;
+  const cur = state?.currentPeriod ?? null;
+  const open = !!cur && CORRECTABLE.includes(cur.phase) && !!state.rosterLocked;
+  const teams = state ? periodTeams(state) : [];
+  const [teamId, setTeamId] = useState("");
+  const [slot, setSlot] = useState("");
+  const [draft, setDraft] = useState(blankLine());
+  const [result, setResultLine] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+
+  const team = teams.find((t) => t.id === teamId) || null;
+  const playerId = team?.roster?.starters?.[slot] ?? null;
+  const player = playerId ? state.playerPool.find((p) => p.id === playerId) : null;
+  const position = player?.position ?? null;
+  const current = team && slot ? (state.statsEntry?.[team.id]?.[slot] ?? null) : null;
+  const source = team && slot ? (data.statSources?.[team.id]?.[slot] ?? null) : null;
+  const nowPts = player ? computeStarterPoints(state, current, position) : 0;
+  const proposed = position === "Coach" ? { result: result || null } : draft;
+  const newPts = player ? computeStarterPoints(state, proposed, position) : 0;
+
+  const fill = (t, s) => {
+    const line = t && s ? (state.statsEntry?.[t]?.[s] ?? null) : null;
+    const d = blankLine();
+    if (line) STAT_CATEGORIES.forEach((c) => { if (line[c.field] != null) d[c.field] = String(line[c.field]); });
+    setDraft(d);
+    setResultLine(line?.result || "");
+  };
+  const pick = (t, s) => { setTeamId(t); setSlot(s); setMsg(null); fill(t, s); };
+
+  /* After a save or a give-back the league reloads; refill the boxes from what was saved. */
+  useEffect(() => { if (teamId && slot) fill(teamId, slot); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = async () => {
+    if (!globalThis.confirm?.("Correct " + player.name + " for " + team.name + "?\n\n" + show(nowPts) + " -> " + show(newPts) + " points.\n\nThe three-hourly stats pull will leave this line alone, and the league's activity log will show the change.")) return;
+    setBusy(true); setMsg(null);
+    const r = await store.adminStatLine(leagueId, team.id, slot, { line: proposed });
+    setBusy(false);
+    setMsg(r?.ok ? { good: true, text: r.text || "Corrected." } : { good: false, text: "Not saved: " + (r?.message || "unknown error") });
+    onDone();
+  };
+  const giveBack = async () => {
+    if (!globalThis.confirm?.("Hand " + player.name + "'s line back to the stats feed?\n\n" + (source?.feed ? "The feed's last numbers (" + lineWords(source.feed, position) + ") go in now, and its pulls keep it up to date." : "The feed has no numbers for him yet, so his line is cleared and scores 0 until a pull fills it in."))) return;
+    setBusy(true); setMsg(null);
+    const r = await store.adminStatLine(leagueId, team.id, slot, { revert: true });
+    setBusy(false);
+    setMsg(r?.ok ? { good: true, text: r.text || "Handed back." } : { good: false, text: "Not changed: " + (r?.message || "unknown error") });
+    onDone();
+  };
+
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Stat Correction</h3>
+      <p className="pp-sub">
+        Put a wrong number right for one starter in the week being played. It works once
+        schemes have run and rosters are locked, and until the week is finalized. Your number
+        stays put through the stats pull until you give it back to the feed. The league's
+        activity log shows the change, with the points before and after.
+      </p>
+      {!open ? (
+        <p className="pp-hint">Not now - {cur ? (cur.phase === "finalized" ? "this week is finalized" : cur.phase === "pre-deal" || cur.phase === "dealt" ? "rosters are not locked yet" : "rosters are not locked") : "there is no week"}.</p>
+      ) : (
+        <>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <div className="pp-field" style={{ marginBottom: 0 }}>
+              <label className="pp-label" htmlFor="fix-team">Team</label>
+              <select id="fix-team" className="pp-select" value={teamId} onChange={(e) => pick(e.target.value, "")}>
+                <option value="">Pick a team...</option>
+                {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+            {team ? (
+              <div className="pp-field" style={{ marginBottom: 0 }}>
+                <label className="pp-label" htmlFor="fix-slot">Starter</label>
+                <select id="fix-slot" className="pp-select" value={slot} onChange={(e) => pick(teamId, e.target.value)}>
+                  <option value="">Pick a starter...</option>
+                  {STARTER_SLOTS.map((s) => {
+                    const p = state.playerPool.find((x) => x.id === team.roster?.starters?.[s]);
+                    return <option key={s} value={s} disabled={!p}>{s}: {p ? p.name : "empty"}</option>;
+                  })}
+                </select>
+              </div>
+            ) : null}
+          </div>
+          {player ? (
+            <div style={{ marginTop: 10 }}>
+              <p className="pp-sub" style={{ margin: 0 }}>
+                <strong>{player.name}</strong> ({position}, {player.team}) - now {lineWords(current, position)}, <strong>{show(nowPts)} pts</strong>.
+                {" "}{source?.source === "manual" ? "Set by hand." : source?.source === "feed" ? "From the stats feed." : "No line saved yet."}
+                {source?.source === "manual" && source.feed ? " The feed says " + lineWords(source.feed, position) + "." : ""}
+              </p>
+              {position === "Coach" ? (
+                <div className="pp-field" style={{ marginTop: 8 }}>
+                  <label className="pp-label" htmlFor="fix-result">Result</label>
+                  <select id="fix-result" className="pp-select" value={result} onChange={(e) => setResultLine(e.target.value)}>
+                    <option value="">None</option>
+                    <option value="Win">Win</option>
+                    <option value="Tie">Tie</option>
+                    <option value="Loss">Loss</option>
+                  </select>
+                </div>
+              ) : (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+                  {STAT_CATEGORIES.map((c) => (
+                    <div key={c.field} className="pp-field" style={{ marginBottom: 0, width: 92 }}>
+                      <label className="pp-label" htmlFor={"fix-" + c.field}>{c.label}</label>
+                      <input id={"fix-" + c.field} className="pp-input" inputMode="numeric" value={draft[c.field]}
+                        onChange={(e) => setDraft({ ...draft, [c.field]: e.target.value.replace(/[^0-9-]/g, "") })} />
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="pp-sub" style={{ marginTop: 8 }}>New total: <strong>{show(nowPts)} -&gt; {show(newPts)} pts</strong></p>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <button className="pp-btn pp-btn-gold" disabled={busy} onClick={save}>{busy ? "Saving..." : "Save Correction"}</button>
+                {source?.source === "manual" ? (
+                  <button className="pp-btn" disabled={busy} onClick={giveBack}>Give Back To Feed</button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: 8 }}>{msg.text}</p> : null}
+        </>
+      )}
+    </div>
   );
 }
 

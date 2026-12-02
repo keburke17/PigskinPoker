@@ -4377,6 +4377,63 @@ gate()("site admin: the step buttons", () => {
     ]);
   });
 
+  /* Fix It's stat correction (Scott, 2026-12-01): the week being played only, kept through
+   * the stats pull, handed back to the feed on request, and shown in the league's log. */
+  it("corrects one starter's line, keeps it through a pull, and hands it back to the feed", async () => {
+    const fixture = await import("../server/feed/fixture.js");
+    const view0 = hydrate(await fetchLeagueRows(db, leagueId));
+    const team = view0.teams.find((t) => t.roster && t.roster.starters.QB);
+    const line = { passYards: 300, passTds: 2 };
+
+    const comm = await asCommissioner();
+    expect((await ops.adminStatLine(db, { accountToken: comm, leagueId, teamId: team.id, slot: "QB", line })).status).toBe(403);
+
+    const token = await asAdmin();
+    expect((await ops.adminStatLine(db, { accountToken: token, leagueId, teamId: team.id, slot: "QB", line: { passYards: 1.5 } })).status).toBe(400);
+    const r = await ops.adminStatLine(db, { accountToken: token, leagueId, teamId: team.id, slot: "QB", line });
+    expect(r.status).toBe(200);
+    expect(r.body.after).toBe(20); // 300 / 25 + 2 x 4 at the default rates
+    expect(r.body.view.statsEntry[team.id].QB).toMatchObject({ passYards: "300", passTds: "2" });
+
+    const row = async () => {
+      const rows = await fetchLeagueRows(db, leagueId);
+      const uuid = rows.teams.find((t) => t.legacy_id === team.id).id;
+      return rows.stat_lines.find((x) => x.team_id === uuid && x.slot === "QB" && x.period_id === hydrate(rows)._meta.periodId);
+    };
+    expect(await row()).toMatchObject({ source: "manual", pass_yards: 300, pass_tds: 2 });
+
+    // Shown in the league's own log, saying an admin - never which one.
+    const log = hydrate(await fetchLeagueRows(db, leagueId)).activityLog;
+    const note = log.find((e) => e.type === "correction");
+    expect(note.text).toMatch(/^Stat correction by a Pigskin Poker admin: .* -> 20.0 points.$/);
+    expect(JSON.stringify(log)).not.toContain(ADMIN);
+    expect((await actions()).map((x) => [x.action, x.ok, x.admin_email])).toEqual([["statCorrection", true, ADMIN]]);
+
+    // The pull keeps it, and records what the feed says beside it.
+    expect((await ops.adminStep(db, { accountToken: token, leagueId, step: "pullStats", feed: fixture })).status).toBe(200);
+    const kept = await row();
+    expect(kept).toMatchObject({ source: "manual", pass_yards: 300, pass_tds: 2 });
+
+    // Handed back: the feed's numbers go in.
+    const back = await ops.adminStatLine(db, { accountToken: token, leagueId, teamId: team.id, slot: "QB", revert: true });
+    expect(back.status).toBe(200);
+    const after = await row();
+    expect(after.source).toBe("feed");
+    // The feed's numbers, or an empty line where it has reported nothing for him.
+    expect(after.pass_yards).toBe(kept.feed_pass_yards ?? null);
+    expect(after.pass_tds).toBe(kept.feed_pass_tds ?? null);
+    expect((await ops.adminStatLine(db, { accountToken: token, leagueId, teamId: team.id, slot: "QB", revert: true })).status).toBe(409);
+
+    // Not once the week is finalized.
+    await ops.adminStep(db, { accountToken: token, leagueId, step: "finalize", feed: fixture });
+    const late = await ops.adminStatLine(db, { accountToken: token, leagueId, teamId: team.id, slot: "QB", line });
+    expect(late.status).toBe(409);
+    expect(late.body.reason).toBe("phase");
+    // The notes outlive the finalize, which rewrites the league.
+    const kept2 = hydrate(await fetchLeagueRows(db, leagueId)).activityLog.filter((e) => e.type === "correction");
+    expect(kept2).toHaveLength(2);
+  });
+
   it("still refuses a step the week is not ready for, and records the refusal", async () => {
     const token = await asAdmin();
     const before = await fetchLeagueRows(db, leagueId);

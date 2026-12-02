@@ -21,6 +21,7 @@
  */
 
 import { selectAll } from "../src/storage/selectAll.js";
+import { FEED_COLUMN, SPLIT_STAT_FIELDS } from "../src/storage/statLine.js";
 import { AUTH_ERRORS, verifySiteAdmin } from "./auth.js";
 import { fetchLeagueRows, hydrate } from "./league.js";
 import { readLeaguesForCheck } from "./leagueCheck.js";
@@ -205,6 +206,21 @@ export async function adminLeague(db, { accountToken, leagueId }) {
         .map((kind) => [kind, mail.get(p.id + "|" + kind) ?? null])),
     }));
 
+  /* Fix It's stat correction (2026-12-01) needs two things the members' view does not
+   * carry: whether each line of the week being played was set by hand or by the feed,
+   * and what the feed last said - so a correction can show both, and be handed back. */
+  const view = hydrate(rows);
+  const legacy = new Map(rows.teams.map((t) => [t.id, t.legacy_id]));
+  const statSources = {};
+  for (const s of rows.stat_lines.filter((x) => x.period_id === view._meta?.periodId)) {
+    const team = legacy.get(s.team_id);
+    if (!team) continue;
+    const feed = { result: s.feed_coach_result ?? null };
+    for (const f of SPLIT_STAT_FIELDS) feed[f] = s[FEED_COLUMN[f]] ?? null;
+    const hasFeed = feed.result != null || SPLIT_STAT_FIELDS.some((f) => feed[f] != null);
+    (statSources[team] || (statSources[team] = {}))[s.slot] = { source: s.source ?? null, feed: hasFeed ? feed : null };
+  }
+
   const league = rows.leagues[0];
   return good({
     league: {
@@ -238,6 +254,7 @@ export async function adminLeague(db, { accountToken, leagueId }) {
     actions: (actions?.error ? [] : (actions?.data ?? [])).map((a) => ({
       admin: a.admin_email, action: a.action, ok: a.ok, message: a.message, at: a.created_at,
     })),
-    view: hydrate(rows),
+    statSources,
+    view,
   });
 }

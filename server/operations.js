@@ -19,10 +19,10 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { createDefaultState, isSeasonOpening } from "../src/engine/index.js";
+import { STARTER_SLOTS, computeStarterPoints, createDefaultState, isSeasonOpening, roundPoints } from "../src/engine/index.js";
 import { recapsApply, schemeMoves, writeWeekRecaps } from "../src/recap/index.js";
 import { decomposeLeague } from "../src/storage/decompose.js";
-import { splitColumnsFor } from "../src/storage/statLine.js";
+import { FEED_COLUMN, SPLIT_COLUMN, SPLIT_STAT_FIELDS, splitColumnsFor } from "../src/storage/statLine.js";
 import { planPoolRefresh, poolWriteRows } from "./pool.js";
 import { planSeasonLines, planStatsPull, statWriteRows } from "./stats.js";
 import { planInjuryRows } from "./injuries.js";
@@ -1465,6 +1465,28 @@ export async function setStatLine(db, { leagueId, token, teamId, slot, line, exp
   if (!team) return fail(404, "Unknown team.");
 
   const num = (x) => (x === "" || x == null ? null : Number(x));
+  const written = await writeStatLine(db, ctx, leagueId, team, teamId, slot, {
+    /* The six per-category columns, from the 2026-08-28 split (OQ-4c). The combined
+     * pair below is written as whatever the caller sent, which for anything entered
+     * through the stats screen is null - the entry UI drops the combined keys the
+     * moment a category is typed. Old rows keep the values they were entered with;
+     * nothing here converts them, because a total does not say how much was passing. */
+    ...splitColumnsFor(line),
+    yards: num(line.yards),
+    tds: num(line.tds),
+    coach_result: line.result ?? null,
+    source: "manual",
+  });
+  if (written) return written;
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/**
+ * Write one stat line of the week being played, compare-and-swap on its version.
+ * Shared by the commissioner's typing and the admin's correction, so both save the same
+ * way. Returns null on success, or the failure to return.
+ */
+async function writeStatLine(db, ctx, leagueId, team, teamId, slot, fields) {
   const slotRow = ctx.rows.roster_slots.find(
     (r) => r.period_id === ctx.period.id && r.team_id === team.id && r.slot === slot
   );
@@ -1477,16 +1499,7 @@ export async function setStatLine(db, { leagueId, token, teamId, slot, line, exp
     team_id: team.id,
     slot,
     player_id: slotRow?.player_id ?? null,
-    /* The six per-category columns, from the 2026-08-28 split (OQ-4c). The combined
-     * pair below is written as whatever the caller sent, which for anything entered
-     * through the stats screen is null - the entry UI drops the combined keys the
-     * moment a category is typed. Old rows keep the values they were entered with;
-     * nothing here converts them, because a total does not say how much was passing. */
-    ...splitColumnsFor(line),
-    yards: num(line.yards),
-    tds: num(line.tds),
-    coach_result: line.result ?? null,
-    source: "manual",
+    ...fields,
     updated_at: new Date().toISOString(),
   };
 
@@ -1511,7 +1524,7 @@ export async function setStatLine(db, { leagueId, token, teamId, slot, line, exp
     const { error } = await db.from("stat_lines").insert({ ...payload, version: 1 });
     if (error) return fail(500, error.message);
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return null;
 }
 
 export async function swapLineupSlot(db, { leagueId, token, teamId, slot, benchIndex, expect }) {
@@ -3931,6 +3944,106 @@ export async function syncCoaches(db, { accountToken }) {
  */
 
 export const ADMIN_STEPS = ["deal", "processSchemes", "pullStats", "refreshPool", "finalize", "repairWeek"];
+
+const COACH_RESULTS = ["Win", "Tie", "Loss"];
+const pts = (n) => (Math.round(Number(n || 0) * 10) / 10).toFixed(1);
+
+/**
+ * Correct one starter's stat line, as a site admin (Scott, 2026-12-01). Once commissioners
+ * stop typing stats (OQ-41) this is how a wrong number is put right: a figure the feed has
+ * wrong and never fixes, a player it is missing, or a pull that never ran.
+ *
+ * THE WEEK BEING PLAYED ONLY - rosters locked, not yet finalized - because stats are keyed
+ * by slot and a finished week's numbers have already become standings. Correcting a
+ * finished week is the "until Thursday 3am" job in docs/PLAN-AUTOMATIC-LEAGUES.md.
+ *
+ * A correction is a hand-set line ('manual'), so the three-hourly pull keeps it and only
+ * records the feed's opinion beside it. `revert` hands the line back to the feed: its
+ * last numbers go in at once if it has any, and the next pull takes over either way.
+ *
+ * SHOWN, NOT HIDDEN: one line in the league's own activity log with the player and the
+ * points before and after, saying "a Pigskin Poker admin"; which admin is in admin_actions.
+ */
+export async function adminStatLine(db, { accountToken, leagueId, teamId, slot, line = null, revert = false }) {
+  const admin = await verifySiteAdmin(db, accountToken);
+  if (!admin) return fail(AUTH_ERRORS.notSiteAdmin.status, AUTH_ERRORS.notSiteAdmin.error);
+  if (!leagueId || typeof leagueId !== "string") return fail(400, "Which league?");
+  let ctx;
+  try {
+    ctx = await systemContext(db, leagueId);
+  } catch (e) {
+    if (/uuid/i.test(e.message)) return fail(404, "League not found.");
+    throw e;
+  }
+  if (ctx.error) return ctx.error;
+  if ((ctx.rows.leagues[0].mode ?? "season") === "lastdigit") return fail(400, "Last Digit has no stat lines.");
+  if (!ctx.period || !["schemes-processed", "stats"].includes(ctx.period.phase) || !ctx.period.roster_locked) {
+    return fail(409, "Stats can be corrected once schemes have run and rosters are locked, and until the week is finalized.", { reason: "phase" });
+  }
+  if (!STARTER_SLOTS.includes(slot)) return fail(400, "Pick one of the six starting slots.");
+  const team = teamRow(ctx.rows, teamId);
+  const viewTeam = ctx.view.teams.find((t) => t.id === teamId);
+  if (!team || !viewTeam) return fail(404, "Unknown team.");
+  const playerId = viewTeam.roster?.starters?.[slot] ?? null;
+  const player = playerId ? ctx.view.playerPool.find((p) => p.id === playerId) : null;
+  if (!player) return fail(409, "Nobody is in that slot this week.");
+  const position = player.position;
+
+  const existing = ctx.rows.stat_lines.find(
+    (s) => s.period_id === ctx.period.id && s.team_id === team.id && s.slot === slot
+  );
+  let fields;
+  if (revert) {
+    if (!existing || existing.source !== "manual") return fail(409, "That line is already the stats feed's.", { reason: "not-manual" });
+    /* The feed's view of the line goes in: its last numbers, or - when it has reported
+     * nothing for him - an empty line, which scores 0 until a pull fills it. Keeping the
+     * admin's numbers under a "feed" label would leave them standing for good if the feed
+     * never reports him (a player who did not play). */
+    fields = { source: "feed", yards: null, tds: null, coach_result: existing.feed_coach_result ?? null };
+    for (const f of SPLIT_STAT_FIELDS) fields[SPLIT_COLUMN[f]] = existing[FEED_COLUMN[f]] ?? null;
+  } else {
+    if (!line || typeof line !== "object") return fail(400, "Send the corrected line.");
+    if (position === "Coach") {
+      if (line.result != null && !COACH_RESULTS.includes(line.result)) return fail(400, "A coach's result is Win, Tie or Loss.");
+    } else {
+      for (const f of SPLIT_STAT_FIELDS) {
+        const v = line[f];
+        if (v === "" || v == null) continue;
+        if (!Number.isInteger(Number(v))) return fail(400, "Each box takes a whole number.");
+      }
+    }
+    fields = position === "Coach"
+      ? { ...splitColumnsFor(null), yards: null, tds: null, coach_result: line.result ?? null, source: "manual" }
+      : { ...splitColumnsFor(line), yards: null, tds: null, coach_result: null, source: "manual" };
+  }
+
+  const before = roundPoints(computeStarterPoints(ctx.view, ctx.view.statsEntry?.[teamId]?.[slot] ?? null, position));
+  const written = await writeStatLine(db, ctx, leagueId, team, teamId, slot, fields);
+  if (written) return written;
+  const view = hydrate(await fetchLeagueRows(db, leagueId));
+  const after = roundPoints(computeStarterPoints(view, view.statsEntry?.[teamId]?.[slot] ?? null, position));
+
+  const label = periodTitle(view);
+  const text = revert
+    ? "Stat correction: " + player.name + " (" + viewTeam.name + "), " + label + ", handed back to the stats feed" +
+      (after !== before ? " - " + pts(before) + " -> " + pts(after) + " points." : ".")
+    : "Stat correction by a Pigskin Poker admin: " + player.name + " (" + viewTeam.name + "), " + label + ", " +
+      pts(before) + " -> " + pts(after) + " points.";
+  await db.from("events").insert({
+    season_id: ctx.rows.seasons[0].id,
+    period_id: ctx.period.id,
+    type: "correction",
+    text,
+  });
+  await recordAdminAction(db, {
+    league_id: leagueId,
+    admin_email: admin.email.trim().toLowerCase(),
+    action: revert ? "statRevert" : "statCorrection",
+    ok: true,
+    message: text,
+  });
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)), before, after, text });
+}
 
 const ADMIN_STEP_WORDS = {
   deal: "Deal",
