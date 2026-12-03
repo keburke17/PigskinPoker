@@ -146,6 +146,24 @@ gate()("RLS: what it can NOT read", () => {
     });
   }
 
+  /* OQ-42. The live snapshot is server-only: the browser gets one league's slice of it
+   * through the `liveStats` route, never the table. A row is written first so "no rows"
+   * cannot pass vacuously. */
+  it("cannot read or write live_stat_snapshots", async () => {
+    const row = { season: 1999, nfl_week: 1, lines: { probe: { note: "must-never-leak" } } };
+    const put = await secret.from("live_stat_snapshots").upsert(row, { onConflict: "season,nfl_week" });
+    if (put.error) throw new Error("could not seed the probe row: " + put.error.message);
+    try {
+      const { data, error } = await anon.from("live_stat_snapshots").select("*");
+      expect(error ? true : data.length === 0).toBe(true);
+      expect(JSON.stringify(data ?? [])).not.toMatch(/must-never-leak/);
+      const ins = await anon.from("live_stat_snapshots").insert({ season: 1999, nfl_week: 2 });
+      expect(ins.error).toBeTruthy();
+    } finally {
+      await secret.from("live_stat_snapshots").delete().eq("season", 1999);
+    }
+  });
+
   const SCHEME_COLS = "id,period_id,team_id,type,position,player_id,resolved_at,outcome";
 
   it("CAN read a RESOLVED scheme, selecting the granted columns (OQ-9)", async () => {

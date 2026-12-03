@@ -104,6 +104,17 @@
 [functions."pull-injuries-scheduled"]
   schedule = "30 */3 * * *"
 
+# OQ-42: live, unofficial in-game numbers from balldontlie (docs/LIVE-STATS-PILOT.md).
+#
+# EVERY MINUTE, which is Netlify's finest schedule and the point: a score that is ten
+# minutes old is not live. It is cheap because every guard runs before any request - with
+# no BALLDONTLIE_API_KEY, no league opted in (leagues.live_stats, default false), or no
+# game on, a run is two small queries and nothing outbound. While games ARE on it is about
+# one request for the week's games plus one per page of stat rows (~10 on a full Sunday
+# slate), whatever the number of leagues. Writes only live_stat_snapshots; never scored.
+[functions."live-stats-scheduled"]
+  schedule = "* * * * *"
+
 # The old address, sent to the new one.
 #
 # This is FIRST on purpose. Rules are evaluated top to bottom, and the SPA fallback

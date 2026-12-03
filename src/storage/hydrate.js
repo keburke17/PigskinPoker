@@ -528,6 +528,11 @@ export function hydrateLeague(db, opts = {}) {
        * in the state proper: the artifact's shape has no field for it and decompose
        * must not carry it. See server/autoPull.js. */
       autoPullStats: league.auto_pull_stats === true,
+      /* OQ-42: whether this league shows live, unofficial in-game numbers. Same family -
+       * operational, server-owned, never carried by decompose. Display only: the numbers
+       * themselves are fetched separately and laid over a COPY of the state
+       * (src/engine/live.js), never into it. */
+      liveStats: league.live_stats === true,
       /* Issue #52: whether the weekly cycle runs on a clock for this league, and which
        * clock. Same family as autoPullStats - operational, server-owned, deliberately
        * not in the state proper, because the artifact's shape has no field for it and

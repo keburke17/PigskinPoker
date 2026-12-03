@@ -20,7 +20,7 @@
  * commissioner-driven flow is unchanged.
  */
 
-import { ICON, hostTitle, periodTitle, periodWord, projectCurrentPeriod } from "../engine/index.js";
+import { ICON, hostTitle, periodTitle, periodWord, projectCurrentPeriod, roundPoints, showingLive } from "../engine/index.js";
 import { WeekActivityCard } from "./activity.jsx";
 import { EmptyState, PeriodBanner } from "./atoms.jsx";
 
@@ -59,13 +59,21 @@ function MyWeekCard({ state, team, rows, onGoTo }) {
   const row = rows.find((r) => r.teamId === team.id);
   if (!row) return null;
   const leader = rows[0];
-  const behind = leader ? leader.rawScore - row.rawScore : 0;
+  /* Rounded like every other total, or two decimal scores leave floating-point dust:
+   * 50.1 behind 54.9 printed as "4.799999999999997 behind". Live numbers made it common. */
+  const behind = leader ? roundPoints(leader.rawScore - row.rawScore) : 0;
   const best = row.bestThisPeriod;
   return (
     <div className="pp-card pp-my-card">
       <div className="pp-score-hero">
         <div style={{ minWidth: 0 }}>
-          <div className="pp-eyebrow">Your {periodWord(state)}</div>
+          <div className="pp-eyebrow">
+            Your {periodWord(state)}
+            {/* OQ-42: some of these points are live and unofficial - see src/engine/live.js. */}
+            {showingLive(state) ? (
+              <span className="pp-live-pill" style={{ marginLeft: 6 }} title="Includes live, unofficial numbers from games in progress. The official numbers replace them when the stats are final.">LIVE</span>
+            ) : null}
+          </div>
           <h2 className="pp-h2" style={{ marginBottom: 2 }}>{team.name}</h2>
           <div className="pp-sub" style={{ marginBottom: 0 }}>
             {ordinal(row.rank)} of {rows.length}

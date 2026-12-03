@@ -99,6 +99,9 @@ const ROUTES = {
   refreshKickoffs: (db, p) => ops.refreshKickoffs(db, p),
   refreshInjuries: (db, p) => ops.refreshInjuries(db, p),
   setAutoPullStats: (db, p) => ops.setAutoPullStats(db, p),
+  /* OQ-42: live, unofficial in-game numbers. Display only - see server/livePull.js. */
+  setLiveStats: (db, p) => ops.setLiveStats(db, p),
+  liveStats: (db, p) => ops.liveStats(db, p),
   setAutoCycle: (db, p) => ops.setAutoCycle(db, p),
   setNotifyMembers: (db, p) => ops.setNotifyMembers(db, p),
   setTimeZone: (db, p) => ops.setTimeZone(db, p),

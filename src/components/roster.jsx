@@ -187,9 +187,21 @@ export function RosterSlotRow({ slot, player, state, statLine, locked, showStats
         {withStats && player ? <div className="pp-roster-slot-stats">{statLineText(state, player, line)}</div> : null}
         {injury.report}
       </div>
-      <PointsColumn pts={pts} average={average} notCounting={bench} locked={locked} />
+      <PointsColumn pts={pts} average={average} notCounting={bench} locked={locked} live={!bench && liveGameText(state, player, line)} />
     </div>
   );
+}
+
+/* OQ-42: a starter's number that came from the live feed rather than a saved line says
+ * so, with the game's state in the tooltip. Null for every other row. Display only - see
+ * src/engine/live.js. */
+function liveGameText(state, player, line) {
+  if (!line || !line.live) return null;
+  const game = player && state._meta && state._meta.liveTeams ? state._meta.liveTeams[player.team] : null;
+  const where = game
+    ? (game.status || game.state || "") + (game.score != null && game.oppScore != null ? ", " + game.score + "-" + game.oppScore : "")
+    : "";
+  return "Live and unofficial" + (where ? " - " + where : "") + ". The official numbers replace it when the stats are final.";
 }
 
 /* THE POINTS COLUMN - option A of four, Scott's pick on 2026-10-16 (OQ-28). This week's
@@ -204,7 +216,7 @@ export function RosterSlotRow({ slot, player, state, statLine, locked, showStats
  * loud number on the right now, one decimal like the average, with no "pts" after them;
  * before a ball is thrown a dash holds their place so the average does not jump up the
  * row. LOCKED left the name line, where it was competing with the name for room. */
-export function PointsColumn({ pts, average, notCounting, locked }) {
+export function PointsColumn({ pts, average, notCounting, locked, live }) {
   if (pts == null && !average && !locked) return null;
   return (
     <div className="pp-roster-slot-right">
@@ -220,6 +232,7 @@ export function PointsColumn({ pts, average, notCounting, locked }) {
           avg {average.avg.toFixed(1)}
         </span>
       ) : null}
+      {live ? <span className="pp-live-pill" title={live}>LIVE</span> : null}
       {locked ? <span className="pp-locked-pill">LOCKED</span> : null}
     </div>
   );

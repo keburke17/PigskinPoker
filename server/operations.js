@@ -27,6 +27,7 @@ import { planPoolRefresh, poolWriteRows } from "./pool.js";
 import { planSeasonLines, planStatsPull, statWriteRows } from "./stats.js";
 import { planInjuryRows } from "./injuries.js";
 import { pullEligibility, summarize } from "./autoPull.js";
+import { readLiveForLeague } from "./livePull.js";
 import {
   advanceEligibility,
   dealEligibility,
@@ -2894,6 +2895,45 @@ export async function setAutoPullStats(db, { leagueId, token, enabled }) {
   if (error) return fail(500, error.message);
 
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/**
+ * OQ-42: live, unofficial in-game numbers on the Scoreboard and My Team - on or off.
+ *
+ * THE SAME SHAPE AS `setAutoPullStats`: commissioner-only, server-owned, never in the
+ * blob. Default off (the migration's default), so no league shows a provider's numbers
+ * because we deployed something. Turning it on grants nothing: live numbers are display
+ * only, never written to a stat line and never read by finalize. See server/livePull.js.
+ */
+export async function setLiveStats(db, { leagueId, token, enabled }) {
+  const ctx = await context(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  if (!isCommissioner(ctx.session)) {
+    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
+  }
+  if (typeof enabled !== "boolean") return fail(400, "enabled must be true or false.");
+
+  const { error } = await db.from("leagues").update({ live_stats: enabled }).eq("id", leagueId);
+  if (error) return fail(500, error.message);
+
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/**
+ * OQ-42: the live numbers for this league's current week. READ ONLY - any member.
+ *
+ * Answers from the shared snapshot the minute job wrote; it never calls the provider, so
+ * a hundred people refreshing a Sunday scoreboard cost the provider nothing. `on: false`
+ * when the league has not opted in, which the browser takes as "show nothing".
+ */
+export async function liveStats(db, { leagueId, token }) {
+  const ctx = await context(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  try {
+    return good(await readLiveForLeague(db, ctx));
+  } catch (e) {
+    return fail(502, "Live numbers could not be read just now. (" + (e?.message || "no reason given") + ")");
+  }
 }
 
 /**

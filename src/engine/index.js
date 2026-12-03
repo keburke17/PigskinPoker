@@ -25,6 +25,7 @@ export * from "./scoring.js";
 export * from "./playerPoints.js";
 export * from "./injuries.js";
 export * from "./standings.js";
+export * from "./live.js";
 export * from "./table.js";
 export * from "./lastDigit.js";
 export * from "./playoffs.js";
