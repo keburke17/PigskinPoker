@@ -23,7 +23,7 @@ screen.
 Two changes from the plan below, both found while building: the job reads stats by
 **game** (every game in progress, plus each game once when it goes final) rather than by
 `player_ids[]`, because matching needs the provider's names anyway and a full slate is
-~10 requests - well inside ALL-STAR's 60 a minute. And the compare run confirmed live
+~10 requests - well inside ALL-STAR's 60 a minute, the lowest plan it needs. And the compare run confirmed live
 numbers really do move: on 2026-11-29 `/stats` changed every 12 minutes through the
 afternoon.
 
@@ -39,9 +39,17 @@ afternoon.
   same one: a single `db:push`, server-only, added to `SECRETS` in
   `scripts/verify-grants.mjs`.
 - **The plan continues after the trial.** The trial is 7 days; Kyle intends to keep a
-  paid plan afterwards (GOAT, 600/min), so the trial's 5/min is a limit for the first
-  week only. Until then the compare tool on the Mac mini (through 2026-12-05) shares
-  the same key and the same 5/min - pace by the headers, and expect skipped minutes.
+  paid plan afterwards, so the trial's 5/min is a limit for the first week only. Until
+  then the compare tool on the Mac mini (through 2026-12-05) shares the same key and
+  the same 5/min - pace by the headers, and expect skipped minutes.
+- **Which plan (Kyle, 2026-12-02).** The key is on **GOAT** today. The pilot is built to
+  need only **ALL-STAR**: it calls `/games` (free) and `/stats` (ALL-STAR) and nothing
+  else, and paces itself by the rate-limit headers rather than assuming a tier - a full
+  Sunday slate is ~10 requests a minute against ALL-STAR's 60. GOAT's extras (injury
+  designations with practice days, depth charts) are what the compare report through
+  Friday 2026-12-05 is judging. **If the key drops to ALL-STAR, live stats carry on
+  unchanged** - no code or setting moves. Only a plan below ALL-STAR would stop them
+  (the job then logs "balldontlie refused the key" each minute a game is on).
 - **The key is in Netlify, production only.** Deploy previews have no key and show no
   live numbers, which is the intended behaviour, not a fault.
 
@@ -176,10 +184,10 @@ what a Coach card says mid-game, and how often the screen refreshes.
 **Kyle** - done except two steps:
 - ~~Add `BALLDONTLIE_API_KEY` in Netlify~~ - done 2026-11-28, production only.
 - ~~Trial end, storage, opt-in~~ - decided, above.
-- ~~Which plan~~ - ALL-STAR (60/min), decided 2026-12-02. `/stats` is an ALL-STAR
-  endpoint; the key must be on it before the trial lapses (~2026-12-05), or the job logs
-  "balldontlie refused the key" every minute a game is on and shows nothing.
-- `npm run db:push` once the pilot's migration is merged. Then tick the box on a league.
+- ~~Which plan~~ - GOAT now; ALL-STAR is enough for live stats (above). The compare
+  report decides whether GOAT is worth keeping.
+- ~~`npm run db:push`~~ - applied 2026-12-02, grants verified. Then tick the box on a
+  league.
 
 ## Rough size
 
