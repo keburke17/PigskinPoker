@@ -1772,6 +1772,7 @@ export function CommissionerTab(props) {
           onFinalize={props.onFinalize} finalizeError={props.finalizeError}
           onPullStats={props.onPullStats} statsReport={props.statsReport}
           onSetAutoPullStats={props.onSetAutoPullStats}
+          onSetLiveStats={props.onSetLiveStats}
         />
       )}
       {openSub === "seats" && <TableSeatsPanel state={props.state} onSetSeat={props.onSetSeat} onRenameTeam={props.onRenameTeam} lobbyOps={props.lobbyOps} myTeamId={props.myTeamId} />}

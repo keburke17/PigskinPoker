@@ -244,6 +244,38 @@ function AutoPullToggle({ state, onSetAutoPullStats }) {
   );
 }
 
+/* OQ-42: live, unofficial numbers on everyone's Scoreboard and My Team while games are
+ * on. Worded as what it does NOT do, because that is what a commissioner needs before
+ * ticking it: it fills no stat line and finalizes nothing - the official numbers still
+ * come from the pull above, and they replace the live ones as they land. */
+function LiveNumbersToggle({ state, onSetLiveStats }) {
+  const [busy, setBusy] = useState(false);
+  const on = !!(state._meta && state._meta.liveStats);
+  return (
+    <label
+      className="pp-sub"
+      style={{ display: "flex", alignItems: "center", gap: 6, cursor: busy ? "wait" : "pointer", maxWidth: 260, textAlign: "right" }}
+      title="Shows live, unofficial numbers from games in progress on the Scoreboard and My Team, marked LIVE. It never fills in a stat line or counts toward a finalized week - the official numbers replace them."
+    >
+      <input
+        type="checkbox"
+        checked={on}
+        disabled={busy}
+        onChange={async (e) => {
+          const next = e.target.checked;
+          setBusy(true);
+          try {
+            await onSetLiveStats(next);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+      <span>Show live numbers during games (unofficial)</span>
+    </label>
+  );
+}
+
 /* What the pull did, and - the part that matters - what it deliberately did not do.
  *
  * A button that silently filled in six boxes per team would be worth less than typing
@@ -302,7 +334,7 @@ export function StatsPullReport({ report }) {
   );
 }
 
-export function LiveStatsTab({ state, isCommissioner, onStatChange, onToggleRosterLock, onFinalize, finalizeError, onPullStats, statsReport, onSetAutoPullStats }) {
+export function LiveStatsTab({ state, isCommissioner, onStatChange, onToggleRosterLock, onFinalize, finalizeError, onPullStats, statsReport, onSetAutoPullStats, onSetLiveStats }) {
   const teamsForPeriod = periodTeams(state);
 
   if (teamsForPeriod.length === 0) return <EmptyState>No teams to show stats for.</EmptyState>;
@@ -322,6 +354,7 @@ export function LiveStatsTab({ state, isCommissioner, onStatChange, onToggleRost
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
                   <PullStatsButton state={state} onPullStats={onPullStats} />
                   {onSetAutoPullStats ? <AutoPullToggle state={state} onSetAutoPullStats={onSetAutoPullStats} /> : null}
+                  {onSetLiveStats ? <LiveNumbersToggle state={state} onSetLiveStats={onSetLiveStats} /> : null}
                 </div>
               ) : null}
               <button className={"pp-btn " + (state.rosterLocked ? "pp-btn-danger" : "")} onClick={onToggleRosterLock}>

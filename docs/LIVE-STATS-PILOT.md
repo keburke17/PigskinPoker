@@ -1,8 +1,31 @@
 # Live in-game stats - a pilot on balldontlie
 
-**Status: planned, not built.** Prepared by Kyle on 2026-11-28, while a balldontlie trial
-key is in hand. **Kyle's decisions, 2026-11-28, are in the next section.** What the numbers look like on screen is Scott's to decide - OQ-42 in
-`docs/OPEN-QUESTIONS.md`. This file is the plumbing and the reasoning behind it.
+**Status: built 2026-12-02, off by default.** Prepared by Kyle on 2026-11-28; the
+screen questions (OQ-42 in `docs/OPEN-QUESTIONS.md`) were answered by Kyle on 2026-12-02,
+standing in for Scott, who may change any of them. **It needs the migration
+`20261202000000_live_stats.sql` pushed (`npm run db:push`) before it does anything live**,
+and then a commissioner ticks "Show live numbers during games (unofficial)" on the stats
+screen.
+
+### What was built
+
+| Piece | Where |
+|---|---|
+| The switch and the snapshot table | `supabase/migrations/20261202000000_live_stats.sql`, `SECRETS` in `scripts/verify-grants.mjs` |
+| balldontlie client - stops rather than waits on a 429, an empty limit or the run's 20s budget | `server/feed/balldontlie.js` |
+| When to read, matching, the snapshot, one league's slice - pure | `server/liveStats.js` |
+| The minute job and the read | `server/livePull.js`, `netlify/functions/live-stats-scheduled.mjs`, `netlify.toml` |
+| Routes `liveStats` (any member) and `setLiveStats` (commissioner) | `server/operations.js`, `netlify/functions/api.mjs` |
+| The overlay onto a COPY of the state | `src/engine/live.js`, `src/hooks/useLiveStats.js`, `src/App.jsx` |
+| LIVE tags, the commissioner's checkbox | `roster.jsx`, `scoreboard.jsx`, `weekByWeek.jsx`, `stats.jsx`, `global.css` |
+| Tests | `tests/liveStats.test.js`; the job and routes in `tests/server.test.js`; the table in `tests/rls.test.js` |
+
+Two changes from the plan below, both found while building: the job reads stats by
+**game** (every game in progress, plus each game once when it goes final) rather than by
+`player_ids[]`, because matching needs the provider's names anyway and a full slate is
+~10 requests - well inside ALL-STAR's 60 a minute. And the compare run confirmed live
+numbers really do move: on 2026-11-29 `/stats` changed every 12 minutes through the
+afternoon.
 
 ## Decided (Kyle, 2026-11-28)
 
@@ -153,9 +176,10 @@ what a Coach card says mid-game, and how often the screen refreshes.
 **Kyle** - done except two steps:
 - ~~Add `BALLDONTLIE_API_KEY` in Netlify~~ - done 2026-11-28, production only.
 - ~~Trial end, storage, opt-in~~ - decided, above.
-- Still to confirm: whether in-progress stats are an ALL-STAR or a GOAT feature
-  (`tools/compare/README.md` lists `/stats` as ALL-STAR) - this decides which plan to buy.
-- `npm run db:push` once the pilot's migration is merged.
+- ~~Which plan~~ - ALL-STAR (60/min), decided 2026-12-02. `/stats` is an ALL-STAR
+  endpoint; the key must be on it before the trial lapses (~2026-12-05), or the job logs
+  "balldontlie refused the key" every minute a game is on and shows nothing.
+- `npm run db:push` once the pilot's migration is merged. Then tick the box on a league.
 
 ## Rough size
 

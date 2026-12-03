@@ -2851,7 +2851,7 @@ is being played"): a league starting in NFL week 13 opens on Week 13, not Week 1
 
 ---
 
-### OQ-42. Live numbers during the games. **[OPEN - raised 2026-11-28 by Kyle, for Scott]**
+### OQ-42. Live numbers during the games. **[ANSWERED 2026-12-02 by Kyle, standing in for Scott - Scott to confirm or change]**
 
 **The problem.** Nothing moves on a Sunday afternoon. nflverse posts stats after each
 group of games, so the Scoreboard sits still until a pull lands hours later. Kyle has a
@@ -2879,3 +2879,29 @@ per-league switch, off by default, so you can turn it on for your own league fir
 6. **Refresh.** Updates itself about once a minute, or a refresh button?
 7. **Commissioner stat entry.** Should live numbers ever be offered as a one-tap fill?
    (Recommendation: not in the pilot - that is the line between a view and finalize.)
+
+**Answered 2026-12-02 by Kyle**, because Scott had no time before the trial ran out and
+the pilot is off by default - every answer below is Scott's to change, and each is a
+screen change rather than a rule change:
+
+1. **Scoreboard and My Team.** The week's table, your team card, and each of your
+   starters' points on My Team. Not Rosters.
+2. **Yes, the projected standings column moves**, because it is already a projection.
+   Only Finalize writes the standings, and it never sees a live number.
+3. **A green LIVE tag** on a live player's points, beside your team card's heading, and
+   "In progress - live, unofficial" on the scoreboard. Hovering the tag says the game's
+   state and that the official numbers replace it. Nothing is shown when the official
+   number later differs - it simply replaces the live one.
+4. **The current lead counts**: a coach whose team leads shows a provisional Win, a
+   trailing one a Loss, level a Tie, all marked LIVE. Nothing before kickoff.
+5. **The game's state is in the LIVE tag's tooltip** ("3rd Quarter, 21-14"), not on the
+   row. Not started shows no live number at all.
+6. **It updates itself about once a minute** while a game of the week is on, and when the
+   page comes back into view.
+7. **No.** Live numbers never fill a stat line, in the pilot or otherwise without another
+   decision.
+
+Built in `src/engine/live.js` (the overlay), `server/liveStats.js` and
+`server/livePull.js` (the snapshot), `netlify/functions/live-stats-scheduled.mjs` (the
+minute job). The commissioner's switch is "Show live numbers during games (unofficial)",
+beside "Pull automatically" on the stats screen.

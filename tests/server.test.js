@@ -29,6 +29,7 @@ import * as ops from "../server/operations.js";
 import { fetchLeagueRows, hydrate, persistBlob } from "../server/league.js";
 import { repairSkippedWeek } from "../server/repairSkippedWeek.js";
 import { scheduledLeagueCheck } from "../server/leagueCheck.js";
+import { scheduledLivePull } from "../server/livePull.js";
 import * as adminConsole from "../server/adminConsole.js";
 import { finalizeCurrentPeriod } from "../src/engine/standings.js";
 import { autoSeatIds, lobbyLine, nextHandTeamIds, periodTeamIds, slotAcceptsPosition, tableRecord } from "../src/engine/index.js";
@@ -4646,5 +4647,154 @@ gate()("a season that starts itself", () => {
     const r = await ops.createLeague(db, { accountToken: token, name: NAME, year: 2031, feed, now: FRIDAY_WEEK3 });
     const l = await leagueRow(r.body.leagueId);
     expect(l).toMatchObject({ season_start_week: null, max_teams: null, auto_advance_week: false });
+  });
+});
+
+/* OQ-42: live, unofficial in-game numbers, against real Postgres.
+ *
+ * The rules are covered without a database in tests/liveStats.test.js. What only a real
+ * PostgREST can show is the promise the whole pilot rests on: the minute job writes its
+ * snapshot and NOTHING ELSE - not one stat line moves - and the opt-in genuinely gates
+ * both the job and the read.
+ */
+gate()("live stats (OQ-42)", () => {
+  beforeEach(() => resetDemo());
+
+  const NOW = Date.now();
+  const at = (t) => new Date(t).toISOString();
+
+  /* The league's current week, opened up for live numbers: a skill starter who carries a
+   * gsis, the coach starter, and a kickoff an hour ago for both their teams. */
+  const scene = async () => {
+    const rows = await fetchLeagueRows(db, leagueId);
+    const view = hydrate(rows);
+    const period = rows.periods.find((p) => p.id === view._meta.periodId);
+    const { data: slots } = await db
+      .from("roster_slots").select("*, players(*)").eq("period_id", period.id).eq("area", "starter");
+    const skill = slots.find((s) => s.players && s.players.position !== "Coach" && s.players.external_ids?.gsis);
+    const coach = slots.find((s) => s.players && s.players.position === "Coach");
+    if (!skill || !coach) throw new Error("the demo week has no gsis starter and coach to test with");
+    const kickoffs = {
+      [skill.players.nfl_team]: { at: at(NOW - 60 * 60 * 1000) },
+      [coach.players.nfl_team]: { at: at(NOW - 60 * 60 * 1000) },
+    };
+    await db.from("periods").update({ phase: "stats", nfl_week: 2, kickoffs }).eq("id", period.id);
+    const year = rows.seasons.find((s) => s.id === period.season_id).year;
+    return { period, year, skill: skill.players, coach: coach.players };
+  };
+
+  const fakeClient = ({ skill, coach }) => {
+    const calls = { games: 0, stats: 0 };
+    const [first, ...rest] = skill.name.split(" ");
+    return {
+      calls,
+      requests: () => calls.games + calls.stats,
+      games: async () => {
+        calls.games++;
+        return [{
+          id: 77, status_state: "in_progress", status: "2nd Quarter",
+          home_team: { full_name: coach.nfl_team }, visitor_team: { full_name: "Nowhere Ghosts" },
+          home_team_score: 10, visitor_team_score: 3,
+        }];
+      },
+      stats: async () => {
+        calls.stats++;
+        return [{
+          player: { first_name: first, last_name: rest.join(" "), position_abbreviation: skill.position },
+          team: { full_name: skill.nfl_team },
+          game: { id: 77 },
+          passing_yards: 123, passing_touchdowns: 1, rushing_yards: 4, rushing_touchdowns: 0,
+          receiving_yards: 61, receiving_touchdowns: 0,
+        }];
+      },
+    };
+  };
+
+  const setLive = (enabled) => db.from("leagues").update({ live_stats: enabled }).eq("id", leagueId);
+  const statLines = async (periodId) =>
+    (await db.from("stat_lines").select("*").eq("period_id", periodId).order("id")).data;
+  const clearSnapshots = (year) => db.from("live_stat_snapshots").delete().eq("season", year);
+
+  it("does nothing - no request, no write - for a league that has not opted in", async () => {
+    const sc = await scene();
+    await setLive(false);
+    await clearSnapshots(sc.year);
+    const client = fakeClient(sc);
+
+    const r = await scheduledLivePull(db, { client, now: NOW });
+    expect(r.ok).toBe(true);
+    expect(client.calls).toEqual({ games: 0, stats: 0 });
+    const { data } = await db.from("live_stat_snapshots").select("*").eq("season", sc.year);
+    expect(data).toEqual([]);
+
+    const token = await asManager(T1);
+    const read = await ops.liveStats(db, { leagueId, token });
+    expect(read.status).toBe(200);
+    expect(read.body.on).toBe(false);
+  });
+
+  it("is off entirely with no key, whatever the leagues say", async () => {
+    const sc = await scene();
+    await setLive(true);
+    const r = await scheduledLivePull(db, { key: null, now: NOW });
+    expect(r).toMatchObject({ ok: true, requests: 0 });
+    expect(r.why).toContain("BALLDONTLIE_API_KEY");
+    await setLive(false);
+    await clearSnapshots(sc.year);
+  });
+
+  it("writes the snapshot, moves NOT ONE stat line, and hands members their own players", async () => {
+    const sc = await scene();
+    await setLive(true);
+    await clearSnapshots(sc.year);
+    const before = await statLines(sc.period.id);
+
+    const r = await scheduledLivePull(db, { client: fakeClient(sc), now: NOW });
+    expect(r.ok).toBe(true);
+    expect(r.weeks).toEqual([expect.objectContaining({ season: sc.year, week: 2, status: "read", lines: 1 })]);
+
+    /* The pilot's one promise: display only. */
+    expect(await statLines(sc.period.id)).toEqual(before);
+
+    const token = await asManager(T1);
+    const read = await ops.liveStats(db, { leagueId, token });
+    expect(read.status).toBe(200);
+    expect(read.body.on).toBe(true);
+    const skillLegacy = (await db.from("players").select("legacy_id").eq("league_id", leagueId).eq("name", sc.skill.name).eq("nfl_team", sc.skill.nfl_team).single()).data.legacy_id;
+    expect(read.body.lines[skillLegacy]).toEqual({ passYards: 123, passTds: 1, rushYards: 4, rushTds: 0, recYards: 61, recTds: 0 });
+    expect(read.body.teams[sc.coach.nfl_team]).toMatchObject({ result: "Win", score: 10, oppScore: 3, status: "2nd Quarter" });
+    expect(JSON.stringify(read.body)).not.toContain(String(sc.skill.external_ids.gsis));
+
+    await setLive(false);
+    await clearSnapshots(sc.year);
+  });
+
+  it("reads nothing when no game of the week is on", async () => {
+    const sc = await scene();
+    await setLive(true);
+    await db.from("periods").update({ kickoffs: { [sc.skill.nfl_team]: { at: at(NOW + 24 * 60 * 60 * 1000) } } }).eq("id", sc.period.id);
+    const client = fakeClient(sc);
+    const r = await scheduledLivePull(db, { client, now: NOW });
+    expect(r).toMatchObject({ ok: true, why: "no game on" });
+    expect(client.calls.games).toBe(0);
+    await setLive(false);
+  });
+
+  it("setLiveStats is commissioner-only, and survives an ordinary blob write", async () => {
+    const manager = await asManager(T1);
+    expect((await ops.setLiveStats(db, { leagueId, token: manager, enabled: true })).status).toBe(403);
+
+    const token = await asCommissioner();
+    const r = await ops.setLiveStats(db, { leagueId, token, enabled: true });
+    expect(r.status).toBe(200);
+    expect(r.body.view._meta.liveStats).toBe(true);
+
+    await ops.toggleRosterLock(db, { leagueId, token });
+    await ops.toggleRosterLock(db, { leagueId, token });
+    const { data } = await db.from("leagues").select("live_stats").eq("id", leagueId).single();
+    expect(data.live_stats).toBe(true);
+
+    const off = await ops.setLiveStats(db, { leagueId, token, enabled: false });
+    expect(off.body.view._meta.liveStats).toBe(false);
   });
 });

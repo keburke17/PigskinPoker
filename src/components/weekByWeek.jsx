@@ -19,7 +19,7 @@
  */
 
 import { useState } from "react";
-import { isTable, periodLabel, periodTitle, projectCurrentPeriod, standingsThrough } from "../engine/index.js";
+import { isTable, periodLabel, periodTitle, projectCurrentPeriod, showingLive, standingsThrough } from "../engine/index.js";
 import { EmptyState } from "./atoms.jsx";
 import { StandingsTable } from "./standings.jsx";
 
@@ -137,7 +137,7 @@ export function WeekByWeekScoreboard({ state, myTeam }) {
         <button type="button" className="pp-wk-btn" onClick={() => setPicked(at - 1)} disabled={at === 0} aria-label="Previous week">{"<"}</button>
         <div className="pp-wk-title">
           <b>{periodTitle(state, page)}</b>
-          <small>{seasonView ? "Standings after " + periodLabel(seasonTo) : page.live ? "In progress" : "Final"}</small>
+          <small>{seasonView ? "Standings after " + periodLabel(seasonTo) : page.live ? (showingLive(state) ? "In progress - live, unofficial" : "In progress") : "Final"}</small>
         </div>
         <button type="button" className="pp-wk-btn" onClick={() => setPicked(at + 1)} disabled={at === pages.length - 1} aria-label="Next week">{">"}</button>
       </div>
