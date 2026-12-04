@@ -14,11 +14,11 @@
  * Every line put in carries `live: true`, which is how a row knows to say LIVE. Scoring
  * ignores the extra field.
  *
- * THE BENCH TOO (2026-12-04). A bench player's grey number is the feed's line for him
- * (`_meta.playerWeeks`, src/engine/playerPoints.js), not his team's stat entry, so his
- * live line goes into a COPY of that map, under this NFL week, when the week has no line
- * for him yet. Nothing scores from playerWeeks, and the season average leaves an
- * unfinished week out, so this moves no number that counts. Free agents get none.
+ * THE BENCH AND THE FREE AGENTS TOO (2026-12-04). Their grey numbers are the feed's
+ * line for each player (`_meta.playerWeeks`, src/engine/playerPoints.js), not a team's
+ * stat entry, so a live line goes into a COPY of that map, under this NFL week, when the
+ * week has no line for him yet. Nothing scores from playerWeeks, and the season average
+ * leaves an unfinished week out, so this moves no number that counts.
  */
 
 import { STARTER_SLOTS } from "./constants.js";
@@ -100,29 +100,28 @@ export function withLiveStats(state, live) {
     if (changed) statsEntry[team.id] = mine;
   });
 
-  /* The bench, into a copy of the feed's per-player lines for this NFL week. */
+  /* Everyone else - the bench and the free agents - into a copy of the feed's
+   * per-player lines for this NFL week. A starter's row never reads this map (his points
+   * are his team's stat entry, filled above), so filling the whole pool keeps the Free
+   * Agents tab's OUT / IR / BYE lists in step with the rest without touching a starter. */
   const nflWeek = state._meta.nflWeek;
   let playerWeeks = state._meta.playerWeeks || {};
   if (nflWeek != null && nflWeek !== "") {
     const copied = { ...playerWeeks };
-    periodTeams(state).forEach((team) => {
-      if (!team.roster) return;
-      (team.roster.bench || []).forEach((pid) => {
-        const player = getPlayer(state, pid);
-        if (!player) return;
-        const weeks = copied[player.id] || {};
-        if (hasSavedLine(weeks[nflWeek])) return;
-        let line = null;
-        if (player.position === "Coach") {
-          const game = teams[player.team];
-          if (game && game.result) line = { result: game.result, live: true };
-        } else if (lines[player.id]) {
-          line = { ...lines[player.id], live: true };
-        }
-        if (!line) return;
-        copied[player.id] = { ...weeks, [nflWeek]: line };
-        added++;
-      });
+    (state.playerPool || []).forEach((player) => {
+      if (!player || player.retired) return;
+      const weeks = copied[player.id] || {};
+      if (hasSavedLine(weeks[nflWeek])) return;
+      let line = null;
+      if (player.position === "Coach") {
+        const game = teams[player.team];
+        if (game && game.result) line = { result: game.result, live: true };
+      } else if (lines[player.id]) {
+        line = { ...lines[player.id], live: true };
+      }
+      if (!line) return;
+      copied[player.id] = { ...weeks, [nflWeek]: line };
+      added++;
     });
     playerWeeks = copied;
   }

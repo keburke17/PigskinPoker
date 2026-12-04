@@ -32,7 +32,7 @@ import {
 } from "../src/engine/index.js";
 import { dealtState, setStats, team } from "./helpers/fixtures.js";
 import { RosterHubTab } from "../src/components/RosterHubTab.jsx";
-import { AllRostersTab, RosterGridTab } from "../src/components/rosterTabs.jsx";
+import { AllRostersTab, FreeAgentsTab, RosterGridTab } from "../src/components/rosterTabs.jsx";
 
 const NOW = Date.parse("2026-12-06T19:00:00Z"); // a Sunday, 2pm Eastern
 const HOUR = 60 * 60 * 1000;
@@ -395,12 +395,15 @@ describe("live numbers on the bench", () => {
     expect(shown._meta.playerWeeks[skill.id][13].live).toBeUndefined();
   });
 
-  it("gives a free agent nothing", () => {
+  it("fills a free agent too, and shows him LIVE on the Free Agents tab", () => {
     const { s, live } = benchScene();
     const rostered = new Set(s.teams.flatMap((t) => (t.roster ? Object.values(t.roster.starters).concat(t.roster.bench) : [])));
-    const fa = s.playerPool.find((p) => !rostered.has(p.id) && p.position !== "Coach");
-    live.lines[fa.id] = { passYards: 0, passTds: 0, rushYards: 80, rushTds: 0, recYards: 0, recTds: 0 };
-    expect(withLiveStats(s, live)._meta.playerWeeks[fa.id]).toBeUndefined();
+    const fa = s.playerPool.find((p) => !rostered.has(p.id) && p.position === "QB" && !p.retired && p.status === "Active");
+    live.lines[fa.id] = { passYards: 150, passTds: 1, rushYards: 80, rushTds: 0, recYards: 0, recTds: 0 };
+    const shown = withLiveStats(s, live);
+    expect(shown._meta.playerWeeks[fa.id][13]).toMatchObject({ rushYards: 80, live: true });
+    const markup = renderToStaticMarkup(React.createElement(FreeAgentsTab, { state: shown }));
+    expect(markup).toContain("pp-live-pill");
   });
 
   it("tags the bench boxes on the grid and the bench rows on Full Rosters", () => {

@@ -356,7 +356,7 @@ function FreeAgentRow({ state, p }) {
       {/* OQ-28: what he is scoring for nobody this week, and his season average -
           the same column a rostered player carries, greyed because it counts for
           no team. */}
-      <PointsColumn pts={playerWeekPoints(state, p)} average={playerSeasonAverage(state, p)} notCounting />
+      <PointsColumn pts={playerWeekPoints(state, p)} average={playerSeasonAverage(state, p)} notCounting live={liveGameText(state, p, line)} />
     </div>
   );
 }

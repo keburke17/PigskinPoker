@@ -193,7 +193,8 @@ export function RosterSlotRow({ slot, player, state, statLine, locked, showStats
 }
 
 /* OQ-42: a number that came from the live feed rather than a saved line says so, with the
- * game's state in the tooltip - a starter's, and since 2026-12-04 a bench player's.
+ * game's state in the tooltip - a starter's, and since 2026-12-04 a bench player's and a
+ * free agent's.
  * Null for every other row. Display only - see
  * src/engine/live.js. The Roster Grid's boxes use it too. */
 export function liveGameText(state, player, line) {

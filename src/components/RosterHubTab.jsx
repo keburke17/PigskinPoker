@@ -36,7 +36,8 @@ import { pastRosterPeriods, pastWeekState } from "./pastWeek.js";
 /* LIVE NUMBERS (OQ-42, extended to this tab 2026-12-04). `liveState` is App's display
  * copy with the live, unofficial numbers in this week's blank starter slots - the same one
  * the Scoreboard and My Team draw. It is used for THIS week only: a finished week is
- * always drawn from what the league kept, and Free Agents has no starters to fill. */
+ * always drawn from what the league kept. Free Agents is this week only, so it always
+ * takes the live copy when there is one. */
 export function RosterHubTab({ state, liveState, myTeam }) {
   const [sub, setSub] = useState("grid");
   /* null is "now", so a fresh deal moves the screen on by itself. */
@@ -75,7 +76,7 @@ export function RosterHubTab({ state, liveState, myTeam }) {
       </div>
       {sub === "grid" && <RosterGridTab state={view} myTeam={myTeam} />}
       {sub === "rosters" && <AllRostersTab state={view} myTeam={myTeam} />}
-      {sub === "fa" && <FreeAgentsTab state={state} />}
+      {sub === "fa" && <FreeAgentsTab state={liveState || state} />}
     </div>
   );
 }
