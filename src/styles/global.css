@@ -638,6 +638,7 @@
 .pp-grid-cell .pp-id-line{ margin-top:1px; }
 .pp-grid-cell .pp-id-team, .pp-grid-cell .pp-id-pos, .pp-grid-cell .pp-id-record{ font-size:11px; }
 .pp-grid-pts{ font-family: var(--font-mono); font-size:12.5px; font-weight:700; color:var(--gold-bright); margin-top:2px; font-variant-numeric:tabular-nums; }
+.pp-grid-live{ margin-left:4px; vertical-align:1px; font-family: var(--font-body); }
 .pp-grid-empty{ color:var(--text-faint); }
 .pp-grid-dim{ opacity:0.2; }
 .pp-grid-hit{ background: rgba(232,194,90,0.12); box-shadow: inset 0 0 0 1px var(--gold-dim); }

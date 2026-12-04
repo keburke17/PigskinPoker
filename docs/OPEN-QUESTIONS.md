@@ -2885,7 +2885,13 @@ the pilot is off by default - every answer below is Scott's to change, and each 
 screen change rather than a rule change:
 
 1. **Scoreboard and My Team.** The week's table, your team card, and each of your
-   starters' points on My Team. Not Rosters.
+   starters' points on My Team. Not Rosters. **Changed 2026-12-04: Rosters too** - the
+   Roster Grid and Full Rosters show every team's starters' live points, marked LIVE,
+   for the week being played. A finished week picked from the week strip is drawn from
+   what the league kept, never live numbers. **The bench too**, the same day: a bench
+   player's grey not-counting number goes live as well, on Rosters and My Team, filled
+   only where the stats pull has no line for him yet. **Free agents too**, the same
+   day, on the Free Agents tab - greyed, counting for nobody.
 2. **Yes, the projected standings column moves**, because it is already a projection.
    Only Finalize writes the standings, and it never sees a live number.
 3. **A green LIVE tag** on a live player's points, beside your team card's heading, and

@@ -108,8 +108,9 @@ export default function App() {
    * signed in to it. Up here with the other hooks because the render below returns early. */
   const lastDigitData = useLastDigitGames(store, !!state && isLastDigit(state) && !!identity.role);
   /* OQ-42: live, unofficial in-game numbers, for a league that opted in. `liveState` is
-   * a COPY with them in the blank slots, for the Scoreboard and My Team to DRAW - every
-   * other screen, and every write, keeps using `state`. See src/engine/live.js. */
+   * a COPY with them in the blank slots, for the Scoreboard, My Team and this week's
+   * Rosters (grid and full) to DRAW - every other screen, and every write, keeps using
+   * `state`. See src/engine/live.js. */
   const live = useLiveStats(store, state && !isLastDigit(state) && identity.role ? state : null);
   const liveState = useMemo(() => (state && live ? withLiveStats(state, live) : state), [state, live]);
   /* Which week the Schedule tab opens on - set by the board's "Full schedule" link so it
@@ -1006,7 +1007,7 @@ export default function App() {
             <MyTeamTab state={liveState} team={myTeam} onSwap={(slot, benchIdx) => onSwap(myTeam.id, slot, benchIdx)} onMoveStarter={(from, to, fill) => onMoveStarter(myTeam.id, from, to, fill)} onSubmitScheme={onSubmitScheme} onGoTo={setTab} />
           )}
           {tab === "myteam" && !myTeam && <EmptyState>Your team couldn't be found - ask your commissioner to check the team list.</EmptyState>}
-          {tab === "hub" && <RosterHubTab state={state} myTeam={myTeam} />}
+          {tab === "hub" && <RosterHubTab state={state} liveState={liveState} myTeam={myTeam} />}
           {tab === "results" && <ScoreboardTab state={liveState} myTeam={myTeam} onSeeAllActivity={goToActivity} onGoTo={goToTab} />}
           {tab === "rules" && <RulesTab state={state} role={identity.role} />}
           {tab === "comm" && isCommissioner && (
