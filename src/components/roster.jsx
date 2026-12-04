@@ -194,8 +194,8 @@ export function RosterSlotRow({ slot, player, state, statLine, locked, showStats
 
 /* OQ-42: a starter's number that came from the live feed rather than a saved line says
  * so, with the game's state in the tooltip. Null for every other row. Display only - see
- * src/engine/live.js. */
-function liveGameText(state, player, line) {
+ * src/engine/live.js. The Roster Grid's boxes use it too. */
+export function liveGameText(state, player, line) {
   if (!line || !line.live) return null;
   const game = player && state._meta && state._meta.liveTeams ? state._meta.liveTeams[player.team] : null;
   const where = game

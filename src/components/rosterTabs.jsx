@@ -25,7 +25,7 @@ import {
   teamPeriodScore,
 } from "../engine/index.js";
 import { EmptyState, PositionCard, statLineText } from "./atoms.jsx";
-import { PlayerIdLine, PlayerName, PointsColumn, TeamRosterBlock, slotMetaLine } from "./roster.jsx";
+import { PlayerIdLine, PlayerName, PointsColumn, TeamRosterBlock, liveGameText, slotMetaLine } from "./roster.jsx";
 import { useInjuryNotes } from "./injury.jsx";
 import { TxLines } from "./activity.jsx";
 import { isPastWeek } from "./pastWeek.js";
@@ -159,6 +159,8 @@ function GridCell({ state, team, slot, pid, bench, showStats, filter, isMine, mo
   const injury = playerInjury(state, player);
   const pts = gridPoints(state, team, slot, player, bench, showStats);
   const tag = gridMoveTag(move, player);
+  /* OQ-42: a starter's live, unofficial number says LIVE, like the Full Rosters row. */
+  const live = !bench && pts != null ? liveGameText(state, player, (state.statsEntry && state.statsEntry[team.id] || {})[slot]) : null;
   return (
     <td className={cls}>
       <div className="pp-grid-name" title={player.name}>
@@ -170,7 +172,10 @@ function GridCell({ state, team, slot, pid, bench, showStats, filter, isMine, mo
       <PlayerIdLine player={player} state={state} />
       {tag ? <span className={"pp-tx-tag pp-grid-tag " + tag.cls}>{tag.label}</span> : null}
       {pts != null ? (
-        <div className={"pp-grid-pts" + (bench ? " pp-pts-not-counting" : "")}>{Number(pts).toFixed(1)}</div>
+        <div className={"pp-grid-pts" + (bench ? " pp-pts-not-counting" : "")}>
+          {Number(pts).toFixed(1)}
+          {live ? <span className="pp-live-pill pp-grid-live" title={live}>LIVE</span> : null}
+        </div>
       ) : null}
     </td>
   );

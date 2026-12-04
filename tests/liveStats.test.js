@@ -8,6 +8,8 @@
  */
 
 import { describe, it, expect } from "vitest";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   buildSnapshot,
   gameIdsToRead,
@@ -29,6 +31,8 @@ import {
   withLiveStats,
 } from "../src/engine/index.js";
 import { dealtState, setStats, team } from "./helpers/fixtures.js";
+import { RosterHubTab } from "../src/components/RosterHubTab.jsx";
+import { AllRostersTab, RosterGridTab } from "../src/components/rosterTabs.jsx";
 
 const NOW = Date.parse("2026-12-06T19:00:00Z"); // a Sunday, 2pm Eastern
 const HOUR = 60 * 60 * 1000;
@@ -332,5 +336,28 @@ describe("the overlay - display only", () => {
     const k = { _meta: { kickoffs: { X: { at: iso(NOW - HOUR) } } } };
     expect(liveGameOn(k, NOW)).toBe(true);
     expect(liveGameOn(k, NOW + 6 * HOUR)).toBe(false);
+  });
+});
+
+/* Rosters too (2026-12-04): the Roster Grid and Full Rosters draw the same live copy the
+ * Scoreboard does, for the week being played - and never for a finished week. */
+describe("live numbers on the Rosters tab", () => {
+  const html = (el) => renderToStaticMarkup(el);
+  const pills = (markup) => (markup.match(/pp-live-pill/g) || []).length;
+
+  it("tags each live starter on the Roster Grid and on Full Rosters", () => {
+    const { s, live } = scene();
+    const shown = withLiveStats(s, live);
+    const mine = team(shown, "team_0");
+    expect(pills(html(React.createElement(RosterGridTab, { state: shown, myTeam: mine })))).toBe(2); // QB and Coach
+    expect(pills(html(React.createElement(AllRostersTab, { state: shown, myTeam: mine })))).toBe(2); // own card opens itself
+    expect(pills(html(React.createElement(RosterGridTab, { state: s, myTeam: mine })))).toBe(0);
+  });
+
+  it("the hub draws the live copy when it is handed one, and the plain state otherwise", () => {
+    const { s, live } = scene();
+    const shown = withLiveStats(s, live);
+    expect(pills(html(React.createElement(RosterHubTab, { state: s, liveState: shown, myTeam: team(s, "team_0") })))).toBe(2);
+    expect(pills(html(React.createElement(RosterHubTab, { state: s, myTeam: team(s, "team_0") })))).toBe(0);
   });
 });

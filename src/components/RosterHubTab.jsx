@@ -33,14 +33,18 @@ import { pastRosterPeriods, pastWeekState } from "./pastWeek.js";
  * who was free in Week 3 is not something anyone can act on. Its button stays put on a
  * past week and brings you back to now, because a tab that vanished read as a tab that
  * had been removed (Scott, 2026-10-27). */
-export function RosterHubTab({ state, myTeam }) {
+/* LIVE NUMBERS (OQ-42, extended to this tab 2026-12-04). `liveState` is App's display
+ * copy with the live, unofficial numbers in this week's blank starter slots - the same one
+ * the Scoreboard and My Team draw. It is used for THIS week only: a finished week is
+ * always drawn from what the league kept, and Free Agents has no starters to fill. */
+export function RosterHubTab({ state, liveState, myTeam }) {
   const [sub, setSub] = useState("grid");
   /* null is "now", so a fresh deal moves the screen on by itself. */
   const [picked, setPicked] = useState(null);
   const pages = pastRosterPeriods(state);
   const at = picked !== null && picked < pages.length ? picked : pages.length;
   const past = at < pages.length ? pastWeekState(state, pages[at]) : null;
-  const view = past || state;
+  const view = past || liveState || state;
   return (
     <div>
       <PeriodBanner state={state} />
