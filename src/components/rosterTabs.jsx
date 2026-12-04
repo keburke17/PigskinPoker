@@ -140,14 +140,16 @@ const GRID_FILTERS = ["ALL", "QB", "WR", "RB", "TE", "Coach"];
 
 /* The same numbers the Full Rosters rows show: a starter scores the commissioner's stat
  * entry for his slot, a bench man scores the feed's line and does not count. */
+function gridLine(state, team, slot, player, bench) {
+  if (bench) return playerWeekLine(state, player);
+  return ((state.statsEntry && state.statsEntry[team.id]) || {})[slot];
+}
+
 function gridPoints(state, team, slot, player, bench, showStats) {
   if (!showStats || !player) return null;
-  if (bench) {
-    const line = playerWeekLine(state, player);
-    return line ? computeStarterPoints(state, line, player.position) : null;
-  }
-  const stats = (state.statsEntry && state.statsEntry[team.id]) || {};
-  return computeStarterPoints(state, stats[slot], player.position);
+  const line = gridLine(state, team, slot, player, bench);
+  if (bench && !line) return null;
+  return computeStarterPoints(state, line, player.position);
 }
 
 function GridCell({ state, team, slot, pid, bench, showStats, filter, isMine, move }) {
@@ -159,8 +161,8 @@ function GridCell({ state, team, slot, pid, bench, showStats, filter, isMine, mo
   const injury = playerInjury(state, player);
   const pts = gridPoints(state, team, slot, player, bench, showStats);
   const tag = gridMoveTag(move, player);
-  /* OQ-42: a starter's live, unofficial number says LIVE, like the Full Rosters row. */
-  const live = !bench && pts != null ? liveGameText(state, player, (state.statsEntry && state.statsEntry[team.id] || {})[slot]) : null;
+  /* OQ-42: a live, unofficial number - starter or bench - says LIVE, like the Full Rosters row. */
+  const live = pts != null ? liveGameText(state, player, gridLine(state, team, slot, player, bench)) : null;
   return (
     <td className={cls}>
       <div className="pp-grid-name" title={player.name}>

@@ -187,13 +187,14 @@ export function RosterSlotRow({ slot, player, state, statLine, locked, showStats
         {withStats && player ? <div className="pp-roster-slot-stats">{statLineText(state, player, line)}</div> : null}
         {injury.report}
       </div>
-      <PointsColumn pts={pts} average={average} notCounting={bench} locked={locked} live={!bench && liveGameText(state, player, line)} />
+      <PointsColumn pts={pts} average={average} notCounting={bench} locked={locked} live={liveGameText(state, player, line)} />
     </div>
   );
 }
 
-/* OQ-42: a starter's number that came from the live feed rather than a saved line says
- * so, with the game's state in the tooltip. Null for every other row. Display only - see
+/* OQ-42: a number that came from the live feed rather than a saved line says so, with the
+ * game's state in the tooltip - a starter's, and since 2026-12-04 a bench player's.
+ * Null for every other row. Display only - see
  * src/engine/live.js. The Roster Grid's boxes use it too. */
 export function liveGameText(state, player, line) {
   if (!line || !line.live) return null;

@@ -361,3 +361,54 @@ describe("live numbers on the Rosters tab", () => {
     expect(pills(html(React.createElement(RosterHubTab, { state: s, myTeam: team(s, "team_0") })))).toBe(0);
   });
 });
+
+/* The bench too (2026-12-04): a bench player's live line goes into a COPY of the feed's
+ * per-player lines for this NFL week, never over a line the pull already wrote. */
+describe("live numbers on the bench", () => {
+  function benchScene() {
+    const { s, live } = scene();
+    s._meta = { ...s._meta, nflWeek: 13, playerWeeks: {} };
+    const t0 = team(s, "team_0");
+    const benchers = t0.roster.bench.map((id) => getPlayer(s, id));
+    const skill = benchers.find((p) => p.position !== "Coach");
+    const coach = benchers.find((p) => p.position === "Coach");
+    live.lines[skill.id] = { passYards: 0, passTds: 0, rushYards: 40, rushTds: 1, recYards: 0, recTds: 0 };
+    live.teams[coach.team] = { state: "in_progress", status: "2nd Quarter", score: 3, oppScore: 10, result: "Loss" };
+    return { s, live, skill, coach };
+  }
+
+  it("fills a bench player's line for this NFL week, marked live, in a copy", () => {
+    const { s, live, skill, coach } = benchScene();
+    const before = JSON.stringify(s);
+    const shown = withLiveStats(s, live);
+    expect(JSON.stringify(s)).toBe(before);
+    expect(shown._meta.playerWeeks[skill.id][13]).toMatchObject({ rushYards: 40, rushTds: 1, live: true });
+    expect(shown._meta.playerWeeks[coach.id][13]).toEqual({ result: "Loss", live: true });
+    expect(s._meta.playerWeeks).toEqual({});
+  });
+
+  it("never covers a line the stats pull already wrote", () => {
+    const { s, live, skill } = benchScene();
+    s._meta.playerWeeks = { [skill.id]: { 13: { rushYards: 5, rushTds: 0, passYards: 0, passTds: 0, recYards: 0, recTds: 0 } } };
+    const shown = withLiveStats(s, live);
+    expect(shown._meta.playerWeeks[skill.id][13].rushYards).toBe(5);
+    expect(shown._meta.playerWeeks[skill.id][13].live).toBeUndefined();
+  });
+
+  it("gives a free agent nothing", () => {
+    const { s, live } = benchScene();
+    const rostered = new Set(s.teams.flatMap((t) => (t.roster ? Object.values(t.roster.starters).concat(t.roster.bench) : [])));
+    const fa = s.playerPool.find((p) => !rostered.has(p.id) && p.position !== "Coach");
+    live.lines[fa.id] = { passYards: 0, passTds: 0, rushYards: 80, rushTds: 0, recYards: 0, recTds: 0 };
+    expect(withLiveStats(s, live)._meta.playerWeeks[fa.id]).toBeUndefined();
+  });
+
+  it("tags the bench boxes on the grid and the bench rows on Full Rosters", () => {
+    const { s, live } = benchScene();
+    const shown = withLiveStats(s, live);
+    const mine = team(shown, "team_0");
+    const pills = (el) => (renderToStaticMarkup(el).match(/pp-live-pill/g) || []).length;
+    expect(pills(React.createElement(RosterGridTab, { state: shown, myTeam: mine }))).toBe(4); // QB, Coach, two bench
+    expect(pills(React.createElement(AllRostersTab, { state: shown, myTeam: mine }))).toBe(4);
+  });
+});
