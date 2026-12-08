@@ -246,6 +246,10 @@ export function createSupabaseStore(config) {
           sb.from("player_injuries").select("*").in("season_id", seasonIds).order("nfl_week").order("player_id")
         )
       : { data: [] };
+    /* The unofficial injury news (balldontlie ALL-STAR). Forgiving for the same reason. */
+    const news = await selectAll(() =>
+      sb.from("player_news").select("*").eq("league_id", leagueId).order("player_id")
+    );
     /* OQ-31: the latest finalized week's recaps. Forgiving for the same reason - a
      * database without the table yet costs the pop-up and nothing else. */
     const recapPeriod = recapPeriodId(seasons.data, periods.data);
@@ -266,6 +270,7 @@ export function createSupabaseStore(config) {
       events: events.data ?? [],
       player_week_lines: weekLines.error ? [] : (weekLines.data ?? []),
       player_injuries: injuries.error ? [] : (injuries.data ?? []),
+      player_news: news.error ? [] : (news.data ?? []),
       weekly_recaps: recaps.error ? [] : (recaps.data ?? []),
     };
   }

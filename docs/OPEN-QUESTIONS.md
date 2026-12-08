@@ -2142,6 +2142,24 @@ switched on stays a dash.
 reads as nobody hurt, never as an error), and the scheduled job logs a failure every three
 hours until the table exists.
 
+**Added 2026-12-07 (Kyle, for Scott): an unofficial news line.** The comparison run
+(`kyle/balldontlie-compare`, 2026-11-28 to 2026-12-05) found balldontlie's ALL-STAR injury
+list showing a pool player's likely status well before the official designation reached
+nflverse - Malik Nabers "Questionable" on the Wednesday, officially Friday evening, in
+nflverse Saturday morning - with a one-line note on why. It was also wrong at least once
+(Matthew Stafford "Questionable" with no other source agreeing), and it carries no practice
+days - those are GOAT-only (`player_designations`), not ALL-STAR.
+
+So it is a SEPARATE line inside the notepad, labelled "News - unofficial", with the
+provider's status, its note and when it was dated. It never sets the pill, the practice days
+or the recap's "Questionable", and a player who is only on the news gets the notepad and its
+gold dot but no pill. Its own table, `player_news` (one row per player, cleared when he drops
+off the list), filled by the same three-hourly injury job and the commissioner's refresh
+button, and only when `BALLDONTLIE_API_KEY` is set. Display only, like the rest. **Scott may
+want the pill to follow the news instead, or the news on the row itself** - both are look
+calls left open. Needs `20261207000000_player_news.sql` pushed (`npm run db:push`); until
+then the news line is simply absent.
+
 ---
 
 ### OQ-23. The setup checklist's Open buttons. **[ANSWERED 2026-09-08: they are gone - one page, top to bottom]**

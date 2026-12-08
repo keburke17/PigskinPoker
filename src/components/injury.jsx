@@ -12,12 +12,18 @@
  *     what DNP, LP and FP mean. He asked for that by name.
  *   - A GOLD DOT on the notepad when the report changed since you last opened it.
  *
+ * THE NEWS LINE (Kyle, 2026-12-07, for Scott). Inside the notepad, under the official
+ * report, a section marked UNOFFICIAL with the injury news from balldontlie's ALL-STAR
+ * list - the provider's status, its note and when it was dated. It is often days ahead
+ * of the NFL's designation and sometimes wrong, so it never drives the pill: a player who
+ * is only on the news gets the notepad (and its gold dot) and no pill.
+ *
  * DISPLAY ONLY. Nothing here reaches the deal, schemes or scoring - see
  * src/engine/injuries.js.
  */
 
 import { useState } from "react";
-import { PRACTICE_KEY, playerInjury } from "../engine/index.js";
+import { PRACTICE_KEY, playerInjury, playerNews } from "../engine/index.js";
 
 /* Per-viewer memory of which reports you have opened - a convenience, not state anybody
  * else needs, so it lives in this browser and nowhere else. Every access is guarded: a
@@ -73,20 +79,28 @@ function NotepadIcon() {
 export function useInjuryNotes(state, player) {
   const [open, setOpen] = useState(false);
   const info = playerInjury(state, player);
-  if (!info) return { tag: null, report: null };
+  const news = playerNews(state, player);
+  if (!info && !news) return { tag: null, report: null };
 
   const leagueId = (state._meta && state._meta.leagueId) || "";
-  const seenKey = leagueId + ":" + player.id + ":" + info.nflWeek;
-  const fresh = !open && isFresh(seenKey, info.updatedAt);
+  /* Two "seen" marks, because the two halves change on their own clocks: the report by
+   * NFL week, the news whenever the provider posts. */
+  const seenKey = info ? leagueId + ":" + player.id + ":" + info.nflWeek : null;
+  const newsKey = news ? leagueId + ":" + player.id + ":news" : null;
+  const fresh =
+    !open && ((info && isFresh(seenKey, info.updatedAt)) || (news && isFresh(newsKey, news.updatedAt)));
 
   const toggle = () => {
-    if (!open && info.updatedAt) markSeen(seenKey, info.updatedAt);
+    if (!open) {
+      if (info && info.updatedAt) markSeen(seenKey, info.updatedAt);
+      if (news && news.updatedAt) markSeen(newsKey, news.updatedAt);
+    }
     setOpen(!open);
   };
 
   const tag = (
     <>
-      {info.pill ? (
+      {info && info.pill ? (
         <span className={"pp-inj-pill pp-inj-" + info.pill.toLowerCase()} title={info.status + (info.lastWeek ? " (last week)" : "")}>
           {info.pill}
         </span>
@@ -105,7 +119,7 @@ export function useInjuryNotes(state, player) {
     </>
   );
 
-  const report = open ? <InjuryReport info={info} /> : null;
+  const report = open ? <InjuryReport info={info} news={news} /> : null;
   return { tag, report };
 }
 
@@ -116,7 +130,43 @@ function reportWhen(info) {
   return latest ? latest.label + "'s report - game status comes with the final one" : "On this week's report";
 }
 
-function InjuryReport({ info }) {
+/* "Wed 10:42 AM" within the last week, "Nov 28" before that, in the viewer's own time. */
+function newsWhen(iso, now = Date.now()) {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  const d = new Date(ms);
+  if (now - ms < 6 * 24 * 60 * 60 * 1000) {
+    return d.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+  }
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function NewsNote({ news }) {
+  return (
+    <div className="pp-inj-news">
+      <div className="pp-inj-label">
+        News <span className="pp-inj-unofficial">unofficial</span>
+      </div>
+      <div className="pp-inj-head">
+        <span className="pp-inj-what">{news.status || "No status given"}</span>
+        {news.reportedAt ? <span className="pp-inj-when">{newsWhen(news.reportedAt)}</span> : null}
+      </div>
+      {news.comment ? <p className="pp-inj-comment">{news.comment}</p> : null}
+    </div>
+  );
+}
+
+function InjuryReport({ info, news }) {
+  if (!info) {
+    return (
+      <div className="pp-inj-report">
+        <div className="pp-inj-head">
+          <span className="pp-inj-when">Not on the NFL's injury report</span>
+        </div>
+        <NewsNote news={news} />
+      </div>
+    );
+  }
   return (
     <div className="pp-inj-report">
       <div className="pp-inj-head">
@@ -144,6 +194,7 @@ function InjuryReport({ info }) {
           </div>
         </>
       ) : null}
+      {news ? <NewsNote news={news} /> : null}
     </div>
   );
 }

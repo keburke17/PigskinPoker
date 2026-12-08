@@ -256,3 +256,30 @@ function gameKickoff(state, player) {
   if (!entry) return null;
   return typeof entry === "string" ? entry : entry.at || null;
 }
+
+/* ------------------------------------------------------- injury news -- */
+
+/**
+ * The unofficial injury NEWS about this player - balldontlie's ALL-STAR list (Kyle,
+ * 2026-12-07, for Scott) - or null when there is none.
+ *
+ * KEPT APART FROM `playerInjury` ON PURPOSE. That one is the NFL's official report: the
+ * pill, the practice days and the recap's "Questionable" all read it. This is a news
+ * service's early read, days ahead of the designation in the comparison run and sometimes
+ * wrong, so it is shown as a separate, labelled line in the notepad and nothing else reads
+ * it. Display only: nothing deals, schemes, scores, locks or finalizes from it.
+ *
+ * @returns {null | { status: string|null, comment: string|null, reportedAt: string|null, updatedAt: string|null }}
+ */
+export function playerNews(state, player) {
+  if (!player || player.position === "Coach") return null;
+  const all = state && state._meta && state._meta.injuryNews;
+  const row = (all && player.id != null && all[player.id]) || null;
+  if (!row || (!row.status && !row.comment)) return null;
+  return {
+    status: row.status || null,
+    comment: row.comment || null,
+    reportedAt: row.reportedAt || null,
+    updatedAt: row.updatedAt || null,
+  };
+}

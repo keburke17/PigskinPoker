@@ -117,6 +117,8 @@ gate()("RLS: what a browser holding the publishable key can READ", () => {
     "player_week_lines",
     // OQ-29: the NFL injury report on every pool player. Display only.
     "player_injuries",
+    // Unofficial injury news (balldontlie ALL-STAR), 2026-12-07. Display only.
+    "player_news",
     // OQ-31: each team's weekly recap, written at finalize. Display only.
     "weekly_recaps",
   ];
@@ -224,6 +226,11 @@ gate()("RLS: what it can NOT write - the whole write-security model", () => {
      * Out on every manager's screen. */
     ["player_injuries", () => ({
       season_id: ids.season, player_id: ids.player, league_id: ids.league, nfl_week: 1, game_status: "Out",
+    })],
+    /* Writable from a browser, it would let anyone post "ruled out" news on another
+     * league's quarterback. */
+    ["player_news", () => ({
+      player_id: ids.player, league_id: ids.league, status: "Out", comment: "hacked",
     })],
     /* OQ-31. Writable from a browser, it would let anyone put words in the recap every
      * manager in a league reads. */
@@ -395,6 +402,10 @@ gate()("RLS: a PRIVATE league is invisible from outside", () => {
       season_id: season.id, player_id: privPlayer.id, league_id: league.id, nfl_week: 1, game_status: "Questionable",
     });
     if (privInjury.error) throw new Error("player_injuries fixture failed: " + privInjury.error.message);
+    const privNews = await secret.from("player_news").insert({
+      player_id: privPlayer.id, league_id: league.id, status: "Out", comment: "Confidential",
+    });
+    if (privNews.error) throw new Error("player_news fixture failed: " + privNews.error.message);
     const privRecap = await secret.from("weekly_recaps").insert({
       period_id: period.id, team_id: team.id, league_id: league.id, recap: { headline: "Confidential" },
     });
@@ -476,6 +487,7 @@ gate()("RLS: a PRIVATE league is invisible from outside", () => {
     ["period_results", () => ({ col: "period_id", val: priv.period })],
     ["player_week_lines", () => ({ col: "league_id", val: priv.league })],
     ["player_injuries", () => ({ col: "league_id", val: priv.league })],
+    ["player_news", () => ({ col: "league_id", val: priv.league })],
     ["weekly_recaps", () => ({ col: "league_id", val: priv.league })],
   ];
 
