@@ -348,6 +348,14 @@
   color:var(--text-faint); display:flex; flex-wrap:wrap; gap:2px 12px;
 }
 .pp-inj-key b{ font-family: var(--font-mono); }
+/* The unofficial news line (2026-12-07). Set off by a dashed rule like the key, and its
+   label says UNOFFICIAL in plain words so nobody reads it as the NFL's designation. */
+.pp-inj-news{ display:flex; flex-direction:column; gap:4px; border-top:1px dashed var(--border); padding-top:6px; }
+.pp-inj-unofficial{
+  margin-left:4px; padding:0 5px; border:1px solid var(--border); border-radius:4px;
+  font-size:9.5px; letter-spacing:0.8px; color:var(--text-faint); font-weight:600;
+}
+.pp-inj-comment{ margin:0; font-size:12px; line-height:1.4; color:var(--text-dim); }
 
 /* THE SLOT AS A CARD. An ivory face that reads as a card on the felt, with the slot
    written large in the position's own ink.

@@ -26,6 +26,8 @@ import { FEED_COLUMN, SPLIT_COLUMN, SPLIT_STAT_FIELDS, splitColumnsFor } from ".
 import { planPoolRefresh, poolWriteRows } from "./pool.js";
 import { planSeasonLines, planStatsPull, statWriteRows } from "./stats.js";
 import { planInjuryRows } from "./injuries.js";
+import { planNewsRows } from "./injuryNews.js";
+import { balldontlie, balldontlieKey } from "./feed/balldontlie.js";
 import { pullEligibility, summarize } from "./autoPull.js";
 import { readLiveForLeague } from "./livePull.js";
 import {
@@ -3033,7 +3035,7 @@ export async function scheduledStatsPull(db, { feed: given } = {}) {
  * runs in all of them anyway. Shares `runInjuryPull` with that job, for the reason
  * `runStatsPull` is shared - one implementation of what gets written.
  */
-export async function refreshInjuries(db, { leagueId, token, feed }) {
+export async function refreshInjuries(db, { leagueId, token, feed, newsClient }) {
   const ctx = await context(db, leagueId, token);
   if (ctx.error) return ctx.error;
   if (!isCommissioner(ctx.session)) {
@@ -3047,7 +3049,8 @@ export async function refreshInjuries(db, { leagueId, token, feed }) {
     });
   }
 
-  const outcome = await runInjuryPull(db, { leagueId, rows: ctx.rows, period: ctx.period, feed });
+  const news = await readInjuryNews({ client: newsClient });
+  const outcome = await runInjuryPull(db, { leagueId, rows: ctx.rows, period: ctx.period, feed, news });
   if (outcome.error) {
     return fail(outcome.error.status, outcome.error.message, { reason: outcome.error.reason, view: ctx.view });
   }
@@ -3065,7 +3068,7 @@ export async function refreshInjuries(db, { leagueId, token, feed }) {
  * `report` is the already-fetched file, so the scheduled job downloads it once for every
  * league rather than once per league.
  */
-async function runInjuryPull(db, { leagueId, rows, period, feed, report = null }) {
+async function runInjuryPull(db, { leagueId, rows, period, feed, report = null, news = null }) {
   const season = rows.seasons[0]?.year ?? new Date().getUTCFullYear();
   const seasonId = rows.seasons[0]?.id;
   if (!seasonId) return { error: { status: 404, reason: "season", message: "This league has no season." } };
@@ -3112,7 +3115,57 @@ async function runInjuryPull(db, { leagueId, rows, period, feed, report = null }
       return { error: { status: 500, reason: "write", message: "Writing the injury report failed: " + error.message } };
     }
   }
-  return { report: { ...summary, season, publishedAt: file.publishedAt, at } };
+
+  /* The unofficial news rides along, and can never fail the official report: whatever
+   * goes wrong with it is said in the report and the pull still succeeds. */
+  const newsReport = news
+    ? await writeInjuryNews(db, { leagueId, players: rows.players.filter((p) => p.league_id === leagueId), news, at })
+    : { ok: false, why: "off - no BALLDONTLIE_API_KEY" };
+  return { report: { ...summary, season, publishedAt: file.publishedAt, at, news: newsReport } };
+}
+
+/* ---------------------------------------------------- injury news (ALL-STAR) -- */
+
+/** How long one read of the news list may take, so the scheduled run (about 30 seconds
+ * of Netlify's time) still has room for every league's writes. */
+const NEWS_BUDGET_MS = 12 * 1000;
+
+/**
+ * Read balldontlie's injury news list once - see server/injuryNews.js.
+ *
+ * @returns {null | { rows: Array } | { error: string }} null when there is no key, which
+ *   is the off switch: no request is made.
+ */
+async function readInjuryNews({ client = null, key = balldontlieKey() } = {}) {
+  if (!client && !key) return null;
+  try {
+    const bdl = client || balldontlie({ key, deadline: Date.now() + NEWS_BUDGET_MS });
+    return { rows: await bdl.injuries() };
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
+/**
+ * Write one league's player_news from a read of the list. Never throws and never fails the
+ * caller: a read that did not complete writes NOTHING - not even the deletes, which would
+ * otherwise take everybody's news away on a bad minute - and says why.
+ */
+async function writeInjuryNews(db, { leagueId, players, news, at }) {
+  if (news.error) return { ok: false, why: "could not read the news list: " + news.error };
+  const existing = await db.from("player_news").select("*").eq("league_id", leagueId);
+  if (existing.error) return { ok: false, why: "could not read player_news: " + existing.error.message };
+
+  const plan = planNewsRows({ players, feedRows: news.rows, existing: existing.data || [], at, leagueId });
+  for (let i = 0; i < plan.upserts.length; i += 500) {
+    const { error } = await db.from("player_news").upsert(plan.upserts.slice(i, i + 500), { onConflict: "player_id" });
+    if (error) return { ok: false, why: "writing the news failed: " + error.message };
+  }
+  if (plan.deletes.length) {
+    const { error } = await db.from("player_news").delete().eq("league_id", leagueId).in("player_id", plan.deletes);
+    if (error) return { ok: false, why: "clearing old news failed: " + error.message };
+  }
+  return { ok: true, ...plan.report };
 }
 
 /**
@@ -3127,9 +3180,11 @@ async function runInjuryPull(db, { leagueId, rows, period, feed, report = null }
  * or one not mapped to an NFL week, is skipped rather than failed - the same "not yet"
  * the stats job uses (server/autoPull.js).
  */
-export async function scheduledInjuryPull(db, { feed: given } = {}) {
+export async function scheduledInjuryPull(db, { feed: given, newsClient } = {}) {
   /* One download of each NFL file for the whole run - see server/feed/shared.js. */
   const feed = sharedFeed(given || (await selectFeed()));
+  /* And one read of the news list, shared by every league for the same reason. */
+  const news = await readInjuryNews({ client: newsClient });
   const { data: leagues, error } = await db.from("leagues").select("id, name");
   if (error) return fail(500, "Could not list leagues: " + error.message);
 
@@ -3174,7 +3229,7 @@ export async function scheduledInjuryPull(db, { feed: given } = {}) {
       continue;
     }
 
-    const outcome = await runInjuryPull(db, { leagueId: league.id, rows, period, feed, report: file });
+    const outcome = await runInjuryPull(db, { leagueId: league.id, rows, period, feed, report: file, news });
     if (outcome.error) {
       outcomes.push({ ...where, status: "failed", why: outcome.error.message });
       continue;
@@ -3186,6 +3241,7 @@ export async function scheduledInjuryPull(db, { feed: given } = {}) {
       matched: outcome.report.matched,
       changed: outcome.report.changed,
       reportDate: outcome.report.reportDate,
+      news: outcome.report.news,
     });
   }
   return good(summarize(outcomes));

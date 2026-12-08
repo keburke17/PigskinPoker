@@ -2848,6 +2848,101 @@ gate()("the injury report", () => {
     expect(downloads).toBe(1);
     expect((await injuries()).length).toBeGreaterThan(0);
   });
+
+  /* ---- the unofficial news (balldontlie ALL-STAR, 2026-12-07) ---- */
+
+  const news = async () => {
+    const { data } = await db.from("player_news").select("*").eq("league_id", leagueId);
+    return data;
+  };
+  /* A news client built from two of this league's own players, so the names match. */
+  const newsAbout = async () => {
+    const { data } = await db
+      .from("players")
+      .select("id, name, position, nfl_team, external_ids")
+      .eq("league_id", leagueId)
+      .in("position", ["QB", "WR"])
+      .not("external_ids->>gsis", "is", null)
+      .order("id")
+      .limit(2);
+    const items = data.map((p, i) => {
+      const [first, ...rest] = p.name.split(" ");
+      return {
+        player: { first_name: first, last_name: rest.join(" "), position_abbreviation: p.position, team: { full_name: p.nfl_team } },
+        status: i === 0 ? "Questionable" : "Out",
+        comment: p.name + " news",
+        date: "2026-12-03T17:00:00Z",
+      };
+    });
+    return { ids: data.map((p) => p.id), items };
+  };
+
+  it("writes the news beside the report, and the browser's view carries it", async () => {
+    const token = await asCommissioner();
+    const fixture = await import("../server/feed/fixture.js");
+    const { ids, items } = await newsAbout();
+    const r = await ops.refreshInjuries(db, { leagueId, token, feed: fixture, newsClient: { injuries: async () => items } });
+    expect(r.status).toBe(200);
+    expect(r.body.report.news).toMatchObject({ ok: true, matched: 2, changed: 2 });
+    expect((await news()).map((x) => x.player_id).sort()).toEqual([...ids].sort());
+    expect(Object.keys(r.body.view._meta.injuryNews)).toHaveLength(2);
+  });
+
+  it("clears a player who dropped off the list, and keeps everybody's news when a read fails", async () => {
+    const token = await asCommissioner();
+    const fixture = await import("../server/feed/fixture.js");
+    const { ids, items } = await newsAbout();
+    await ops.refreshInjuries(db, { leagueId, token, feed: fixture, newsClient: { injuries: async () => items } });
+
+    const failing = { injuries: async () => { throw new Error("HTTP 503"); } };
+    const r = await ops.refreshInjuries(db, { leagueId, token, feed: fixture, newsClient: failing });
+    /* The official report still succeeded; only the news says it could not be read. */
+    expect(r.status).toBe(200);
+    expect(r.body.report.news.ok).toBe(false);
+    expect((await news()).length).toBe(2);
+
+    await ops.refreshInjuries(db, { leagueId, token, feed: fixture, newsClient: { injuries: async () => items.slice(0, 1) } });
+    expect((await news()).map((x) => x.player_id)).toEqual([ids[0]]);
+  });
+
+  it("is off, with no request, when there is no key", async () => {
+    const token = await asCommissioner();
+    const fixture = await import("../server/feed/fixture.js");
+    const saved = process.env.BALLDONTLIE_API_KEY;
+    delete process.env.BALLDONTLIE_API_KEY;
+    try {
+      const r = await ops.refreshInjuries(db, { leagueId, token, feed: fixture });
+      expect(r.body.report.news.ok).toBe(false);
+      expect(await news()).toEqual([]);
+    } finally {
+      if (saved !== undefined) process.env.BALLDONTLIE_API_KEY = saved;
+    }
+  });
+
+  it("reads the news once on the schedule, for every league", async () => {
+    const fixture = await import("../server/feed/fixture.js");
+    const { items } = await newsAbout();
+    let reads = 0;
+    const r = await ops.scheduledInjuryPull(db, {
+      feed: fixture,
+      newsClient: { injuries: async () => { reads += 1; return items; } },
+    });
+    expect(r.body.ok).toBe(true);
+    expect(reads).toBe(1);
+    expect((await news()).length).toBe(2);
+  });
+
+  it("does not touch a player's status or a stat line", async () => {
+    const token = await asCommissioner();
+    const fixture = await import("../server/feed/fixture.js");
+    const { items } = await newsAbout();
+    const before = await playersSnapshot();
+    const lines = async () => (await db.from("stat_lines").select("*").order("id")).data;
+    const linesBefore = await lines();
+    await ops.refreshInjuries(db, { leagueId, token, feed: fixture, newsClient: { injuries: async () => items } });
+    expect(await playersSnapshot()).toEqual(before);
+    expect(await lines()).toEqual(linesBefore);
+  });
 });
 
 /* ======================================================================== */

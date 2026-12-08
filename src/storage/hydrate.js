@@ -124,6 +124,23 @@ function injuriesFrom(rows, seasonId, playerLegacy) {
   return out;
 }
 
+/* player_news rows -> { [legacyPlayerId]: news }. Unofficial injury news - see
+ * src/engine/injuries.js (playerNews). */
+function injuryNewsFrom(rows, playerLegacy) {
+  const out = {};
+  for (const r of rows) {
+    const pid = playerLegacy.get(r.player_id);
+    if (!pid) continue;
+    out[pid] = {
+      status: r.status || null,
+      comment: r.comment || null,
+      reportedAt: r.reported_at || null,
+      updatedAt: r.updated_at || null,
+    };
+  }
+  return out;
+}
+
 /* Issue #75. Everything a table knows, in the `_meta` shape src/engine/table.js reads.
  * A season gets `mode: "season"` and nothing else, so no season screen can trip over it.
  *
@@ -491,6 +508,11 @@ export function hydrateLeague(db, opts = {}) {
        * promise: NOTHING DEALS, SCORES OR LOCKS FROM IT. It is the pill and the notepad on
        * a roster row. See src/engine/injuries.js. */
       injuries: injuriesFrom(db.player_injuries ?? [], season.id, playerLegacy),
+      /* The unofficial injury NEWS (balldontlie ALL-STAR, 2026-12-07) - player id -> the
+       * provider's status, note and date. Kept apart from `injuries` so it can never be
+       * the official pill, the practice days or the recap's "Questionable". Display only,
+       * like everything else here. */
+      injuryNews: injuryNewsFrom(db.player_news ?? [], playerLegacy),
       /* OQ-31: the latest finalized week's recaps - the pop-up a manager sees once when
        * they next open the app, and the strip on My Team after it. Written by the server
        * at finalize and never edited. Display only: NOTHING IN THE GAME READS IT. Null

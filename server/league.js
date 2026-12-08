@@ -94,6 +94,14 @@ export async function fetchLeagueRows(db, leagueId) {
   );
   rows.player_injuries = injuries.error ? [] : (injuries.data ?? []);
 
+  /* The unofficial injury news (balldontlie ALL-STAR, 2026-12-07). One row per player, not
+   * per week. Out of `TABLES` and forgiving of an error for the same reasons - a database
+   * without the table yet costs the news line and nothing else. */
+  const news = await selectAll(() =>
+    db.from("player_news").select("*").eq("league_id", leagueId).order("player_id")
+  );
+  rows.player_news = news.error ? [] : (news.data ?? []);
+
   /* OQ-31: the latest finalized week's recaps, so a write that hands its own hydrate back
    * does not take the pop-up away. Out of `TABLES` - persistBlob must never write or
    * delete these - and an error is an empty list, as above. */

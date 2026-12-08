@@ -16,7 +16,8 @@
 
 export const BDL_BASE = "https://api.balldontlie.io/nfl/v1";
 
-/** Pages a list endpoint may take in one run. A full Sunday slate is ~10 pages. */
+/** Pages a list endpoint may take in one run. A full Sunday slate is ~10 pages; the
+ * injury news list was ~6 through the comparison run. */
 const MAX_PAGES = 15;
 
 export class LiveFeedStopped extends Error {
@@ -59,16 +60,20 @@ export function balldontlie({ key, fetchImpl = fetch, deadline = Infinity } = {}
   }
 
   /** Every page of a list endpoint, following `meta.next_cursor`. */
-  async function list(path, params) {
-    const base = path + "?" + params.map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v)).join("&");
+  async function list(path, params, { whole = false } = {}) {
+    const query = params.map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v)).join("&");
+    const base = path + "?" + (query ? query + "&" : "");
     const rows = [];
     let cursor = null;
     for (let page = 0; page < MAX_PAGES; page++) {
-      const body = await once(base + "&per_page=100" + (cursor != null ? "&cursor=" + cursor : ""));
+      const body = await once(base + "per_page=100" + (cursor != null ? "&cursor=" + cursor : ""));
       if (Array.isArray(body && body.data)) rows.push(...body.data);
       cursor = body && body.meta ? body.meta.next_cursor : null;
       if (cursor == null) break;
     }
+    /* A list a caller will read absences from must be all of it, or a player on page 16
+     * would look like he had dropped off. */
+    if (whole && cursor != null) throw new LiveFeedStopped("more than " + MAX_PAGES + " pages");
     return rows;
   }
 
@@ -78,6 +83,9 @@ export function balldontlie({ key, fetchImpl = fetch, deadline = Infinity } = {}
     /** Player stat lines for the given games, in progress or finished. */
     stats: ({ gameIds }) =>
       gameIds.length ? list("/stats", gameIds.map((id) => ["game_ids[]", id])) : Promise.resolve([]),
+    /** Everybody on the injury news list (ALL-STAR), whatever the week - see
+     * server/injuryNews.js. ~6 pages. */
+    injuries: () => list("/player_injuries", [], { whole: true }),
     requests: () => requests,
   };
 }
