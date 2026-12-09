@@ -2989,3 +2989,40 @@ in one week - not asked about, not changed.
 the Rules screen, `docs/RULES.md`. Parity patches both rules into the lifted artifact the way
 OQ-36 did. Applies from the next time schemes are processed after it is merged; finished
 weeks are untouched and nothing in the database changes.
+
+---
+
+### OQ-44. No new Full Season league or Last Digit game late in the season. **[ANSWERED 2026-12-09 by Scott: week 10]**
+
+**The question.** The site is about to open to the public, and a Full Season league or a
+Last Digit game made in December has a few weeks to play and no real season. When should
+making one close, and when should it open again?
+
+**The answer, as built:** a new Full Season league or Last Digit game may only **start in
+NFL weeks 1 to 10**. For anybody who is not a site admin:
+
+- Making one **closes the moment week 10's Tuesday 6am deal goes by** (early November).
+  A league made right up to then can still start in week 10, which leaves it nine
+  regular-season weeks and room for its playoffs.
+- While open, the start-week choices stop at Week 10, for both games. A Full Season
+  commissioner cannot move his start past Week 10 either.
+- It **reopens by itself** - nobody switches it on. Once next season's NFL schedule is
+  published (usually mid-May) its week 1 is ahead again and the create screen offers weeks
+  1 to 10. Between the Super Bowl and the schedule release it stays closed.
+- **A Weekly table is never closed** - it is played a week at a time.
+- **The admins (Scott and Kyle) are not limited**: any game, any start week, any time.
+- Leagues that already exist are untouched.
+
+It is a week rather than a date so the cut-off needs no yearly upkeep. If the NFL schedule
+cannot be read at all, creation stays open rather than turning people away over a feed
+outage - it is a product rule, not a lock.
+
+**Not changed, on purpose:** a Last Digit game may still start in a week already played (it
+fills in from the real scores, as OQ-37 built it) - the cut-off is about *when it is made*.
+And the clock's own move of a season's start week, when fewer than two teams have joined by
+the deal, can still carry a league past Week 10 one week at a time; only the commissioner's
+move is capped.
+
+**Where:** `PUBLIC_START_LAST` and `publicCreationClosed` in `server/seasonStart.js`; the
+checks in `createLeague`, `setSeasonStart` and `seasonStartOptions` in
+`server/operations.js`; the create screen in `src/components/LandingScreen.jsx`.

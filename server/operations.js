@@ -105,7 +105,8 @@ import { planCoachUpdate, summarizeCoaches, NFL_TEAM_NAMES } from "./coaches.js"
 import { notifyLeague } from "./notify.js";
 import { repairSkippedWeek } from "./repairSkippedWeek.js";
 import {
-  earliestStartWeek, firstWeekVerdict, SEASON_START_LAST, SEASON_TEAMS_MIN, startWeekProblem,
+  CREATION_CLOSED, CUTOFF_MODES, earliestStartWeek, firstWeekVerdict, PUBLIC_START_LAST,
+  publicCreationClosed, SEASON_START_LAST, SEASON_TEAMS_MIN, startWeekProblem,
 } from "./seasonStart.js";
 
 const PHASE_RULES = {
@@ -231,6 +232,13 @@ const playerRow = (rows, legacyId) =>
  * fail the finalize or the league creation that asked for it - it falls back to the
  * behaviour that shipped before issue #45.
  */
+/** OQ-44: is a new Full Season or Last Digit league closed to the public right now? Only
+ * reads last season's schedule when this season's cannot be read (the off-season). */
+async function creationClosedFor(season, weekStarts, now, tz, feed) {
+  const priorWeekStarts = weekStarts ? null : await readWeekStarts(season - 1, feed);
+  return publicCreationClosed({ weekStarts, priorWeekStarts, now, tz });
+}
+
 async function readWeekStarts(season, feed) {
   if (!season) return null;
   try {
@@ -436,6 +444,18 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
    * a month earlier. Still correctable with setNflWeek, and a schedule that cannot be
    * read falls back to the old answer. */
   const weekStarts = await readWeekStarts(seasonYear, feed);
+
+  /* OQ-44 (Scott, 2026-12-09). A Full Season league or Last Digit game may only start in
+   * NFL weeks 1 to 10, unless an admin is making it - see server/seasonStart.js. Asked
+   * BEFORE anything is written, and whether or not the caller named a start week, so the
+   * API's old no-start-week path is not a way round it. */
+  if (CUTOFF_MODES.includes(mode) && !(await verifySiteAdmin(db, accountToken))) {
+    const closed = await creationClosedFor(seasonYear, weekStarts, now, tz ?? "America/New_York", feed);
+    if (closed) return fail(403, CREATION_CLOSED, { reason: "closed" });
+    if (startWeek != null && Number(startWeek) > PUBLIC_START_LAST) {
+      return fail(400, "The last week a league can start in is Week " + PUBLIC_START_LAST + ".");
+    }
+  }
 
   /* OQ-41 section 3 (Scott, 2026-11-30). A season names the NFL week it starts in and
    * how many teams it takes, and then runs itself: the clock deals Week 1 at that week's
@@ -3754,10 +3774,17 @@ export async function seasonStartOptions(db, { accountToken, year, tz = null, fe
   const season = Number(year) || new Date(now).getFullYear();
   const weekStarts = await readWeekStarts(season, feed);
   const earliest = earliestStartWeek(weekStarts, now, zoneOf({ tz }));
+  /* OQ-44: the create screen also needs to know whether a Full Season league or Last
+   * Digit game is closed to this person, and the last week it may start in. A Weekly
+   * table ignores both. */
+  const admin = !!(await verifySiteAdmin(db, accountToken));
+  const closed = admin ? false : await creationClosedFor(season, weekStarts, now, zoneOf({ tz }), feed);
   return good({
     earliest,
     latest: SEASON_START_LAST,
     weeks: earliest == null ? [] : Array.from({ length: SEASON_START_LAST - earliest + 1 }, (_, i) => earliest + i),
+    publicLatest: admin ? null : PUBLIC_START_LAST,
+    closedMessage: closed ? CREATION_CLOSED : null,
   });
 }
 
@@ -3794,6 +3821,12 @@ export async function setSeasonStart(db, { leagueId, token, startWeek, maxTeams,
     const weekStarts = await readWeekStarts(ctx.rows.seasons[0]?.year, feed);
     const problem = startWeekProblem(startWeek, weekStarts, now, zoneOf(league));
     if (problem) return fail(400, problem);
+    /* OQ-44: a Full Season commissioner cannot move the start past Week 10 either, or
+     * the cut-off would be one league and one click away. A Weekly table can. */
+    if ((league.mode ?? "season") === "season" && Number(startWeek) > PUBLIC_START_LAST &&
+        !(await verifySiteAdmin(db, token))) {
+      return fail(400, "The last week a league can start in is Week " + PUBLIC_START_LAST + ".");
+    }
     const moved = await moveSeasonStart(db, ctx, leagueId, league.season_start_week, Number(startWeek), null);
     if (!moved) return fail(409, "The first week moved on while you were changing it - reloaded.", { reason: "stale" });
   }
