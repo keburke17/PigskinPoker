@@ -2929,3 +2929,63 @@ Built in `src/engine/live.js` (the overlay), `server/liveStats.js` and
 `server/livePull.js` (the snapshot), `netlify/functions/live-stats-scheduled.mjs` (the
 minute job). The commissioner's switch is "Show live numbers during games (unofficial)",
 beside "Pull automatically" on the stats screen.
+
+---
+
+### OQ-43. A steal or redraw could vanish without a word, and a player could be stolen twice. **[ANSWERED 2026-12-09 by Scott: rules 1 and 2 - everyone gets what they select]**
+
+**How it came up.** Scott asked for a what-if: every team playing Block, Steal and Redraw in
+the same week. In it, one team's steal simply did not happen - the player it was giving up
+had already been stolen by another team, so when its turn came there was nothing to trade
+in - and nothing in the activity log said so. That is not a three-scheme problem. The engine
+has always done it (`processSchemes` skipped "player no longer where expected" silently,
+first noted next to the schemes-publishing decision above as "a silently skipped scheme
+looks identical to No Action"), and nobody had ever asked the designer about it.
+
+**Measured under the old rules**, 5,000 simulated weeks of the real engine, each team picking
+Block, Steal or Redraw at random:
+
+| League | Steals that vanished | Weeks losing somebody's scheme | Weeks with a player stolen twice |
+|---|---|---|---|
+| 12 teams | 1.7% | about 1 in 8 | about 1 in 15 |
+| 12 teams, Week 11 (six teams on bye) | 1.6% | about 1 in 8 | about 1 in 14 |
+| 8 teams | 1.6% | about 1 in 11 | about 1 in 20 |
+
+Redraws vanished the same way - a redraw whose player was stolen first.
+
+**Scott, 2026-12-09:** "A player selecting a single scheme like 'steal' would absolutely need
+to be able to steal ... if money is on the line in a game where a guy selects steal and he
+doesn't get to play his own scheme, that seems to be flawed ... Especially in a public
+league." And: "Seeing a guy being added to your team and then stolen and then stolen again
+seems insane and ridiculous and hard to follow from an outsider's perspective. I want to
+prevent this. Clean stealing and redraws. Everyone gets what they select."
+
+**The rules, as built:**
+
+1. **A player put up in a Steal or Redraw cannot be stolen by anybody else.** That scheme
+   still has him when its turn comes. The protection is worth nothing to his own team - he is
+   leaving anyway - so it is not a back-door Block.
+2. **A player can only be stolen from the team he was dealt to.** Anyone who has moved this
+   week - stolen, or arrived from free agency as a redraw or as a steal's replacement - stays
+   put until the next deal. Nobody is stolen twice. Scott chose to include the free-agent
+   arrivals, not only stolen players.
+
+Plus one thing that is not a rule: **a scheme that is skipped for any reason now writes a
+line in the activity log.** With both rules only bad data reaches that branch (a scheme
+naming somebody not on the roster).
+
+**Measured with both rules**, same 5,000 weeks: no steal or redraw vanished, no player was
+stolen twice, and no steal came back "no eligible target" - in 12-, 8-, 4- and 2-team
+leagues, normal and bye weeks. `tests/schemes.test.js` runs 300 random 12-team weeks and
+asserts every steal and redraw is played.
+
+**What it costs, said before it was built:** the order schemes run in matters a little more,
+since a late steal has fewer players to choose from; a "no eligible target" steal is still
+possible in principle (every player at the position blocked, put up or already moved), and
+if it ever happens the log says so out loud; and a team can still lose two different players
+in one week - not asked about, not changed.
+
+**Where:** `src/engine/schemes.js` (`protectedIds` takes the trade-ins, `movedIds` is new),
+the Rules screen, `docs/RULES.md`. Parity patches both rules into the lifted artifact the way
+OQ-36 did. Applies from the next time schemes are processed after it is merged; finished
+weeks are untouched and nothing in the database changes.

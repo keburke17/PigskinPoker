@@ -23,6 +23,26 @@
  * own roster, and both a steal's victim and a redraw's free agent are picked with the
  * deal's top-of-the-chart lean (`pickWeighted` in deal.js) rather than evenly.
  *
+ * AND A THIRD - SCOTT'S RULING OF 2026-12-09 (OQ-43): EVERYONE GETS THE SCHEME THEY PICKED.
+ * Two rules, both enforced where a steal picks its victim:
+ *
+ *   1. A PLAYER SOMEBODY HAS PUT UP IN THEIR OWN STEAL OR REDRAW CANNOT BE STOLEN. Before
+ *      this, if Team B's steal happened to grab the very player Team A was giving up, Team
+ *      A's scheme found nobody to give up when its turn came and was skipped - with NOTHING
+ *      in the activity log, so it looked exactly like No Action. Measured over 5,000
+ *      simulated weeks of a 12-team league that happened in about one week in eight. The
+ *      shield is worth nothing to the team that has it: that player is leaving anyway.
+ *   2. A PLAYER CAN ONLY BE STOLEN FROM THE TEAM HE WAS DEALT TO. Once he has moved this
+ *      week - stolen, or arrived from free agency as a redraw or as a steal's replacement -
+ *      he stays where he landed until the next deal. Before this a player could be stolen,
+ *      and stolen again off the team that had just taken him, which Scott called
+ *      "insane and ridiculous and hard to follow from an outsider's perspective".
+ *
+ * With both, a steal or redraw always has its player when its turn comes. The skip below is
+ * kept for bad data only (a scheme naming someone not on the roster at all), and it now
+ * says so in the activity log instead of passing in silence. Do not take either rule out as
+ * redundant: tests/schemes.test.js measures what comes back without them.
+ *
  * KNOWN GAP - OQ-B (docs/OPEN-QUESTIONS.md): a block is not validated as being on the
  * acting team's own starting lineup. The submission form allows nothing else, so this
  * is unreachable today, but the server must enforce it once writes move server-side in
@@ -44,6 +64,14 @@ export function processSchemes(state, rng = defaultRng) {
   const label = periodLabel(next.currentPeriod);
 
   const protectedIds = new Set();
+  /* OQ-43 rule 1: whoever a team is giving up in its own Steal or Redraw is off limits to
+   * everyone else's steals, so that scheme still has him when its turn comes. */
+  Object.values(schemes).forEach((sc) => {
+    if (sc && (sc.type === "steal" || sc.type === "redraw") && sc.playerId) protectedIds.add(sc.playerId);
+  });
+  /* OQ-43 rule 2: everyone who has changed rosters during this pass. A steal never takes
+   * one of them, so nobody is stolen twice and nobody is stolen the moment he arrives. */
+  const movedIds = new Set();
   // Pass 1: blocks apply first & immediately
   Object.entries(schemes).forEach(([teamId, sc]) => {
     if (sc && sc.type === "block" && sc.playerId) {
@@ -92,7 +120,27 @@ export function processSchemes(state, rng = defaultRng) {
     if (!team || !team.roster) return;
     const droppedPlayer = getPlayer(next, sc.playerId);
     const loc = slotForPlayer(team, sc.playerId);
-    if (!droppedPlayer || !loc) return; // player no longer where expected; skip gracefully
+    if (!droppedPlayer || !loc) {
+      /* Since OQ-43 nothing in this pass can take a scheme's own player away, so this is
+       * bad data only - a scheme naming someone who is not on the roster. Still skipped
+       * rather than half-done, but never silently again: a skip that writes nothing looks
+       * exactly like No Action to the manager who asked for something. */
+      activity.push({
+        id: uid("act", rng),
+        period: next.currentPeriod,
+        periodLabel: label,
+        ts: nowStamp(),
+        type: "warning",
+        text:
+          team.name +
+          "'s " +
+          sc.type +
+          " could not be played - " +
+          (droppedPlayer ? droppedPlayer.name : "the player it named") +
+          " is no longer on its roster. Roster unchanged.",
+      });
+      return;
+    }
 
     if (sc.type === "steal") {
       const victims = [];
@@ -112,7 +160,13 @@ export function processSchemes(state, rng = defaultRng) {
              * a lineup dealt before the schedule was read can hold one, and a game can be
              * postponed after the deal. Stealing a guaranteed zero would spend a team's one
              * action for the week on nothing, which is not a trap worth leaving open. */
-            if (pl && pl.position === sc.position && !protectedIds.has(pid) && isPlayerAvailable(next, pl)) {
+            if (
+              pl &&
+              pl.position === sc.position &&
+              !protectedIds.has(pid) &&
+              !movedIds.has(pid) && // OQ-43 rule 2
+              isPlayerAvailable(next, pl)
+            ) {
               victims.push({ id: pid, team: t, area, slot, index, playerId: pid });
             }
           }
@@ -135,12 +189,14 @@ export function processSchemes(state, rng = defaultRng) {
       }
       const target = pickWeighted(next, sc.position, victims, rng);
       const stolenPlayer = getPlayer(next, target.playerId);
+      movedIds.add(target.playerId);
       // remove dropped player from acting team, place stolen player in same slot
       if (loc.area === "starters") team.roster.starters[loc.slot] = target.playerId;
       else team.roster.bench[loc.index] = target.playerId;
       // victim loses stolen player, gets FA replacement of same position in same slot
       const replacementId = freeAgentIdOfPosition(sc.position);
       // may be null if pool empty
+      if (replacementId) movedIds.add(replacementId);
       if (target.area === "starters") target.team.roster.starters[target.slot] = replacementId;
       else target.team.roster.bench[target.index] = replacementId;
       const replacementPlayer = getPlayer(next, replacementId);
@@ -185,6 +241,7 @@ export function processSchemes(state, rng = defaultRng) {
       }
     } else if (sc.type === "redraw") {
       const replacementId = freeAgentIdOfPosition(sc.position);
+      if (replacementId) movedIds.add(replacementId);
       if (loc.area === "starters") team.roster.starters[loc.slot] = replacementId;
       else team.roster.bench[loc.index] = replacementId;
       const replacementPlayer = getPlayer(next, replacementId);

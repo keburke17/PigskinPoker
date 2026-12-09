@@ -2451,3 +2451,24 @@ everybody else waits in a lobby: in a line, or sitting out. `teams.seat` gained 
 deal the hand is worked out by `handTeamIds` (seated plus the line's fill) rather than read
 from a snapshot; once dealt it is the snapshot, as before. Season leagues are untouched and
 parity does not move: a state without `_meta` is still a season.
+
+## Every steal and redraw is played; nobody is stolen twice (2026-12-09, OQ-43)
+
+**Rules change, Scott's.** Two rules on where a steal may look, both in
+`src/engine/schemes.js`: a player another team is giving up in its own Steal or Redraw is
+added to `protectedIds` alongside the Blocks, and a new `movedIds` holds everyone who changed
+rosters during the pass (the stolen player, a steal's free-agent replacement, a redraw's free
+agent), none of whom a later steal may take. Before this, a steal that grabbed another team's
+trade-in made that team's scheme skip silently - about one 12-team week in eight.
+
+- The skip branch ("player no longer where expected") now logs a `warning` instead of
+  nothing. With both rules only bad data reaches it. `tests/schemes.test.js` had asserted the
+  silence and now asserts the line.
+- The Rules screen says both rules in the quick summary and the Schemes section.
+- No server, storage or schema change. `src/recap/moves.js` needs nothing: a steal or redraw
+  is simply never `skipped` now.
+
+**Parity.** The seeds in `tests/parity.test.js` never hit either case, so it passed before and
+after. Both rules are written into the lifted artifact anyway, as five more text patches in
+`applyRuleChanges`, so it keeps comparing like with like. They only shorten the victim list
+and draw the same random numbers.
