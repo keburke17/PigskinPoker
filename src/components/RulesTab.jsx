@@ -99,7 +99,7 @@ export function RulesTab({ state, role }) {
       ? <>Pick one scheme - Block, Steal or Redraw. Schemes process <strong>{schemeDeadlineWords(state)}</strong>.{wednesdayDeadlineNote(state) ? <> <strong>{wednesdayDeadlineNote(state)}</strong></> : null}</>
       : <>Pick one scheme - Block, Steal or Redraw. Schemes process when your {boss} runs them.</>,
     <>To Steal or Redraw, you <strong>drop a player at the same position</strong> you&apos;re going after. Drop a WR, get a WR.</>,
-    <>Who you steal is <strong>random</strong> - from anyone on their roster, bench included. Who you redraw is <strong>random</strong>. Both lean toward each NFL team&apos;s top RB and WR. Blocks go first, then every steal and redraw runs in a <strong>random order</strong>.</>,
+    <>Who you steal is <strong>random</strong> - from anyone on their roster, bench included, except a player they&apos;re dropping and anyone who already changed teams this week. <strong>Nobody is stolen twice.</strong> Who you redraw is <strong>random</strong>. Both lean toward each NFL team&apos;s top RB and WR. Blocks go first, then every steal and redraw runs in a <strong>random order</strong>.</>,
     weekly
       ? <>Set your 6 starters. Every lineup locks at <strong>the {word}&apos;s first kickoff</strong>.</>
       : <>Set your 6 starters. Each locks at <strong>his own kickoff</strong>.</>,
@@ -134,6 +134,8 @@ export function RulesTab({ state, role }) {
         "Steals and redraws lean toward the 1s, like the deal: an NFL team's top healthy RB or WR is " + oddsWords(TOP_OF_CHART_WEIGHT) + " to be picked.",
         "You always drop the position you're going after - drop an RB, get an RB.",
         "Blocks run first. Then every steal and redraw runs in a random order, so picking early gets you nothing.",
+        /* OQ-43, Scott 2026-12-09: "Everyone gets what they select." */
+        <><strong>Every steal and redraw gets played.</strong> A player another team is dropping in its own Steal or Redraw can&apos;t be stolen, and a player can only be stolen off the team he was dealt to - once he&apos;s moved this week, he stays put. Nobody is stolen twice.</>,
         "Coaches can't be schemed. Nobody sees your pick.",
         schemeClock ? "Nothing in by " + schemeDeadlineWords(state) + " means No Action." : null,
         schemeClock ? WEDNESDAY_RULE_WORDS : null,

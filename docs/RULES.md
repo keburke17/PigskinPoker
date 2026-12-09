@@ -183,8 +183,20 @@ Rules that apply throughout:
   even pick.
 - **Dropped players return to the free-agent pool immediately**, and can be picked up within
   the same round of processing.
+- **Every steal and redraw is played** (Scott, 2026-12-09, OQ-43: "Everyone gets what they
+  select"). Two rules make sure of it:
+  - **A player another team is dropping in its own Steal or Redraw cannot be stolen.** Before
+    this, a steal could grab the very player another manager was giving up, and that
+    manager's scheme was then skipped with nothing in the activity log - in a 12-team
+    league, about one week in eight.
+  - **A player can only be stolen from the team he was dealt to.** Once he has moved this
+    week - stolen, or arrived from free agency as a redraw or as a steal's replacement - he
+    stays where he landed until the next deal. **Nobody is stolen twice.**
 - **A steal with no legal target is skipped**, with a note in the activity log, and the
-  roster is left unchanged rather than half-executed.
+  roster is left unchanged rather than half-executed. With the rules above it did not
+  happen once in 5,000 simulated weeks, even with two teams.
+- **A scheme naming a player who is not on the roster at all** (bad data only) is skipped
+  with a line in the activity log saying so. It used to pass in silence.
 
 ### Resolution order, which is load-bearing
 

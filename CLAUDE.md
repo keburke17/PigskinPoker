@@ -241,6 +241,12 @@ in a league that is actually being played is worse than a bug everyone has adapt
   patches the rule into it. Steal and Redraw also take the deal's 3-to-1 lean toward each
   team's top RB and WR (`pickWeighted` in `src/engine/deal.js`), falling back to the even
   pick with no ranks - **keep that fallback** for the same reason as the deal's.
+- **A player being dropped in a Steal or Redraw cannot be stolen, and nobody is stolen twice**
+  (`protectedIds` / `movedIds` in `src/engine/schemes.js`). **OQ-43, Scott 2026-12-09:**
+  "Everyone gets what they select." Without them a steal could take another team's
+  trade-in and that team's scheme vanished with no log line - about one 12-team week in
+  eight. The two extra conditions on the victim list can look redundant beside the Blocks;
+  **they are not**, and the skip branch now logs a line rather than passing in silence.
 - **A TE may START in the FLEX, but the deal never PUTS one there** (`FLEX_POSITIONS` /
   `slotAcceptsPosition` in `src/engine/state.js`). **OQ-33, Scott 2026-10-26.** The flex and
   the bench flex are still dealt a WR or RB, so every team still holds exactly 2 TEs; a

@@ -48,7 +48,19 @@ let L; // the legacy module
  * NOT patched, because parity cannot see it: the second half of OQ-36, Steal and Redraw
  * leaning toward each NFL team's top RB and WR. The parity pools carry no depth ranks, and
  * `pickWeighted` (src/engine/deal.js) falls back to the artifact's even pick, random
- * number for random number, when nobody is ranked. tests/schemes.test.js covers the lean. */
+ * number for random number, when nobody is ranked. tests/schemes.test.js covers the lean.
+ *
+ * RULES CHANGE, 2026-12-09 - OQ-43, Scott: EVERYONE GETS THE SCHEME THEY PICKED. Two rules
+ * on where a steal may look, patched in the same way and drawing exactly the same random
+ * numbers as before - they only shorten the victim list:
+ *   1. a player put up in another team's Steal or Redraw cannot be stolen, so that scheme
+ *      still has him when its turn comes (it used to be skipped with no log line), and
+ *   2. a player who has moved this week - stolen, or arrived from free agency - cannot be
+ *      stolen again.
+ * The seeds below never happened to hit either case, which is why this file passed both
+ * before and after; the patch keeps it comparing like with like if a future seed does.
+ * NOT patched: the activity-log line for a scheme naming a player who is not on the
+ * roster at all, which only bad data reaches and no parity case builds. */
 function applyRuleChanges(body) {
   const swaps = [
     [
@@ -71,6 +83,38 @@ function applyRuleChanges(body) {
       [
         '      if (target.area === "starters") target.team.roster.starters[target.slot] = replacementId;',
         "      else target.team.roster.bench[target.index] = replacementId;",
+      ],
+    ],
+    /* OQ-43 from here. */
+    [
+      ["  const protectedIds = new Set();"],
+      [
+        "  const protectedIds = new Set();",
+        '  Object.values(schemes).forEach((sc) => { if (sc && (sc.type === "steal" || sc.type === "redraw") && sc.playerId) protectedIds.add(sc.playerId); });',
+        "  const movedIds = new Set();",
+      ],
+    ],
+    [
+      ["            if (pl && pl.position === sc.position && !protectedIds.has(pid)) {"],
+      ["            if (pl && pl.position === sc.position && !protectedIds.has(pid) && !movedIds.has(pid)) {"],
+    ],
+    [
+      ["      const stolenPlayer = getPlayer(next, target.playerId);"],
+      ["      const stolenPlayer = getPlayer(next, target.playerId);", "      movedIds.add(target.playerId);"],
+    ],
+    [
+      ['      if (target.area === "starters") target.team.roster.starters[target.slot] = replacementId;'],
+      [
+        "      if (replacementId) movedIds.add(replacementId);",
+        '      if (target.area === "starters") target.team.roster.starters[target.slot] = replacementId;',
+      ],
+    ],
+    [
+      ['    } else if (sc.type === "redraw") {', "      const replacementId = freeAgentIdOfPosition(sc.position);"],
+      [
+        '    } else if (sc.type === "redraw") {',
+        "      const replacementId = freeAgentIdOfPosition(sc.position);",
+        "      if (replacementId) movedIds.add(replacementId);",
       ],
     ],
   ];

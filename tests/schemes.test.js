@@ -178,11 +178,16 @@ describe("processSchemes", () => {
     });
   });
 
-  it("skips gracefully when the named player is no longer on the roster", () => {
+  it("skips a scheme naming a player who is not on the roster - and says so (OQ-43)", () => {
     const s = dealtState(3, 9);
+    const before = JSON.stringify(s.teams);
     s.schemes = { team_0: scheme("redraw", "WR", "p_does_not_exist") };
     const next = processSchemes(s, seededRng(13));
-    expect(next.activityLog).toHaveLength(0);
+    /* It used to write nothing, which looked exactly like No Action. */
+    expect(next.activityLog).toHaveLength(1);
+    expect(next.activityLog[0].type).toBe("warning");
+    expect(next.activityLog[0].text).toMatch(/^Team A's redraw could not be played - .* Roster unchanged\.$/);
+    expect(JSON.stringify(next.teams)).toBe(before);
     expect(next.schemes).toEqual({});
   });
 
@@ -407,5 +412,91 @@ describe("pickWeighted - Steal and Redraw lean toward the 1s (OQ-36)", () => {
     expect(Math.abs(topHits / 300 - expected)).toBeLessThan(0.08);
     // And it is a real lean, clear of the even odds.
     expect(topHits / 300).toBeGreaterThan(evenRuns / 300 + 0.05);
+  });
+});
+
+/* OQ-43, Scott 2026-12-09: "Clean stealing and redraws. Everyone gets what they select."
+ * Rule 1 - a player put up in a Steal or Redraw cannot be stolen by anybody else.
+ * Rule 2 - a player can only be stolen from the team he was dealt to: once he has moved
+ * this week (stolen, or arrived from free agency) he stays put. */
+describe("processSchemes - everyone gets the scheme they picked (OQ-43)", () => {
+  const TYPES = ["block", "steal", "redraw"];
+  const SLOTS = ["QB", "WR", "RB", "TE", "FLEX"];
+
+  /** A whole league picking at random, like the measurement behind the ruling. */
+  function randomWeek(teams, seed) {
+    const s = dealtState(teams, seed);
+    const pick = seededRng(seed + 7);
+    s.schemes = {};
+    s.teams.forEach((t) => {
+      const pid = t.roster.starters[SLOTS[Math.floor(pick() * SLOTS.length)]];
+      s.schemes[t.id] = scheme(TYPES[Math.floor(pick() * 3)], getPlayer(s, pid).position, pid);
+    });
+    return s;
+  }
+  const stolenNames = (next) =>
+    next.activityLog.filter((e) => e.type === "steal").map((e) => /^.* stole [A-Z]+ (.*) from /.exec(e.text)[1]);
+
+  it("a steal never takes the player another team is giving up in its own steal", () => {
+    /* Two teams, both stealing a QB. Before OQ-43 the second steal could take the first
+     * team's trade-in, and the first team's steal then vanished with no log line. */
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = dealtState(2, 4);
+      const a = starter(s, "team_0", "QB");
+      const b = starter(s, "team_1", "QB");
+      s.schemes = { team_0: scheme("steal", "QB", a), team_1: scheme("steal", "QB", b) };
+      const next = processSchemes(s, seededRng(seed));
+      const steals = next.activityLog.filter((e) => e.type === "steal");
+      expect(steals).toHaveLength(2);
+      expect(steals.some((e) => e.text.includes(" stole QB " + getPlayer(s, a).name + " "))).toBe(false);
+      expect(steals.some((e) => e.text.includes(" stole QB " + getPlayer(s, b).name + " "))).toBe(false);
+    }
+  });
+
+  it("a steal never takes the player another team is redrawing", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = dealtState(2, 4);
+      const redrawn = starter(s, "team_1", "WR");
+      s.schemes = {
+        team_0: scheme("steal", "WR", starter(s, "team_0", "WR")),
+        team_1: scheme("redraw", "WR", redrawn),
+      };
+      const next = processSchemes(s, seededRng(seed));
+      expect(next.activityLog.map((e) => e.type).sort()).toEqual(["redraw", "steal"]);
+      expect(onRoster(next, "team_0")).not.toContain(redrawn);
+    }
+  });
+
+  it("nobody is stolen twice, and nobody who arrived this week is stolen", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = dealtState(6, seed);
+      s.schemes = {};
+      s.teams.forEach((t) => (s.schemes[t.id] = scheme("steal", "WR", starter(s, t.id, "WR"))));
+      const next = processSchemes(s, seededRng(seed + 100));
+      const names = stolenNames(next);
+      expect(names).toHaveLength(6);
+      expect(new Set(names).size).toBe(names.length);
+      /* Everyone stolen was on a roster when the week was dealt. */
+      const dealt = new Set(s.teams.flatMap((t) => onRoster(s, t.id)).map((id) => getPlayer(s, id).name));
+      names.forEach((n) => expect(dealt.has(n)).toBe(true));
+    }
+  });
+
+  it("over hundreds of random 12-team weeks, every steal and every redraw is played", () => {
+    /* Measured before the ruling: about one week in eight lost somebody's scheme without
+     * a word, and about one in fifteen saw a player stolen twice. */
+    for (let seed = 1; seed <= 300; seed++) {
+      const s = randomWeek(12, seed);
+      const next = processSchemes(s, seededRng(seed + 999));
+      s.teams.forEach((t) => {
+        const sc = s.schemes[t.id];
+        if (sc.type === "block") return;
+        const played = next.activityLog.some((e) => e.type === sc.type && e.text.startsWith(t.name + " "));
+        expect(played, "seed " + seed + ": " + t.name + "'s " + sc.type).toBe(true);
+      });
+      expect(next.activityLog.some((e) => e.type === "warning" || e.type === "steal-failed")).toBe(false);
+      const names = stolenNames(next);
+      expect(new Set(names).size).toBe(names.length);
+    }
   });
 });
