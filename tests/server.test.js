@@ -4745,6 +4745,100 @@ gate()("a season that starts itself", () => {
   });
 });
 
+/* THE PUBLIC CUT-OFF (OQ-44, Scott 2026-12-09; server/seasonStart.js). A new Full Season
+ * league or Last Digit game may only start in NFL weeks 1 to 10 unless an admin makes it;
+ * a Weekly table is never closed. Same stub schedule as above: week 10's Tuesday 6am deal
+ * is 2031-11-04 at 11:00Z (EST by then), so the Monday is open and the Wednesday closed. */
+gate()("the public cut-off (OQ-44)", () => {
+  const NAME = "Cut Off League";
+  const ADMIN = "cutoff-admin@example.test";
+  const weekStarts = {};
+  for (let w = 1; w <= 18; w++) {
+    weekStarts[w] = new Date(Date.parse("2031-09-05T00:20:00Z") + (w - 1) * 7 * 864e5).toISOString();
+  }
+  const feed = {
+    fetchWeekStarts: async () => ({ weekStarts }),
+    fetchSeasonGames: async () => ({ games: [] }),
+    fetchKickoffs: async () => { throw new Error("no schedule in this test"); },
+    fetchDepthCharts: async () => { throw new Error("no depth charts in this test"); },
+  };
+  const FRIDAY_WEEK3 = Date.parse("2031-09-19T16:00:00Z");
+  const MONDAY_WEEK10 = Date.parse("2031-11-03T16:00:00Z");
+  const WEDNESDAY_WEEK10 = Date.parse("2031-11-05T16:00:00Z");
+
+  beforeEach(async () => { await resetDemo(); await db.from("leagues").delete().eq("name", NAME); });
+  afterAll(async () => {
+    await db.from("leagues").delete().eq("name", NAME);
+    await db.from("site_admins").delete().eq("email", ADMIN);
+  });
+
+  const player = async () => (await makeAccount("cutoff-" + Date.now() + "@example.test")).token;
+  const admin = async () => {
+    const acct = await accountFor(ADMIN);
+    await db.from("site_admins").upsert({ email: ADMIN, note: "test" }, { onConflict: "email" });
+    return acct.token;
+  };
+  const create = (token, over) => ops.createLeague(db, { accountToken: token, name: NAME, year: 2031, feed, ...over });
+  const count = async () => (await db.from("leagues").select("id").eq("name", NAME)).data.length;
+
+  it("closes a Full Season league and a Last Digit game once week 10's deal has gone, and writes nothing", async () => {
+    const token = await player();
+    const season = await create(token, { startWeek: 11, maxTeams: 4, now: WEDNESDAY_WEEK10 });
+    expect(season.status).toBe(403);
+    expect(season.body.reason).toBe("closed");
+    expect(season.body.error).toMatch(/Week 10/);
+    // The old no-start-week path is not a way round it.
+    expect((await create(token, { now: WEDNESDAY_WEEK10 })).status).toBe(403);
+    expect((await create(token, { mode: "lastdigit", startWeek: 3, teamDraw: "random", now: WEDNESDAY_WEEK10 })).status).toBe(403);
+    expect(await count()).toBe(0);
+  });
+
+  it("is still open on the Monday, for a start in week 10 and no later", async () => {
+    const token = await player();
+    expect((await create(token, { startWeek: 11, maxTeams: 4, now: MONDAY_WEEK10 })).status).toBe(400);
+    expect((await create(token, { mode: "lastdigit", startWeek: 11, teamDraw: "random", now: MONDAY_WEEK10 })).status).toBe(400);
+    expect((await create(token, { startWeek: 10, maxTeams: 4, now: MONDAY_WEEK10 })).status).toBe(200);
+  });
+
+  it("never closes a Weekly table", async () => {
+    const r = await create(await player(), { mode: "table", seats: 4, startWeek: 12, now: WEDNESDAY_WEEK10 });
+    expect(r.status).toBe(200);
+  });
+
+  it("lets an admin make either game after the cut-off, starting any week", async () => {
+    const token = await admin();
+    expect((await create(token, { startWeek: 12, maxTeams: 4, now: WEDNESDAY_WEEK10 })).status).toBe(200);
+    await db.from("leagues").delete().eq("name", NAME); // one account, one name: a league key each
+    expect((await create(token, { mode: "lastdigit", startWeek: 14, teamDraw: "random", now: WEDNESDAY_WEEK10 })).status).toBe(200);
+  });
+
+  it("tells the create screen, and tells an admin nothing", async () => {
+    const closed = await ops.seasonStartOptions(db, { accountToken: await player(), year: 2031, feed, now: WEDNESDAY_WEEK10 });
+    expect(closed.body).toMatchObject({ publicLatest: 10 });
+    expect(closed.body.closedMessage).toMatch(/Week 10/);
+    const open = await ops.seasonStartOptions(db, { accountToken: await player(), year: 2031, feed, now: FRIDAY_WEEK3 });
+    expect(open.body).toMatchObject({ publicLatest: 10, closedMessage: null });
+    const boss = await ops.seasonStartOptions(db, { accountToken: await admin(), year: 2031, feed, now: WEDNESDAY_WEEK10 });
+    expect(boss.body).toMatchObject({ publicLatest: null, closedMessage: null });
+  });
+
+  it("is closed in the off-season, when this year's schedule is not out but last year's is", async () => {
+    const offSeason = { ...feed, fetchWeekStarts: async ({ season }) => ({ weekStarts: season === 2031 ? weekStarts : {} }) };
+    const r = await ops.createLeague(db, { accountToken: await player(), name: NAME, year: 2032, feed: offSeason, now: Date.parse("2032-02-15T16:00:00Z") });
+    expect(r.status).toBe(403);
+  });
+
+  it("will not let a commissioner move the start past week 10", async () => {
+    const token = await player();
+    const made = await create(token, { startWeek: 4, maxTeams: 4, now: FRIDAY_WEEK3 });
+    const leagueId = made.body.leagueId;
+    const late = await ops.setSeasonStart(db, { leagueId, token, startWeek: 11, feed, now: FRIDAY_WEEK3 });
+    expect(late.status).toBe(400);
+    expect(late.body.error).toMatch(/Week 10/);
+    expect((await ops.setSeasonStart(db, { leagueId, token, startWeek: 10, feed, now: FRIDAY_WEEK3 })).status).toBe(200);
+  });
+});
+
 /* OQ-42: live, unofficial in-game numbers, against real Postgres.
  *
  * The rules are covered without a database in tests/liveStats.test.js. What only a real

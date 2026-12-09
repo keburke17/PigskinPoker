@@ -94,3 +94,45 @@ export function firstWeekVerdict({ league, period, teamCount, weekStarts, now })
   }
   return { act: "deal", why: "it is the NFL week " + start + " deal" };
 }
+
+/* ---------------------------------------------------------------------------------
+ * THE PUBLIC CUT-OFF (OQ-44, Scott, 2026-12-09).
+ *
+ * A new Full Season league or Last Digit game may only START in NFL weeks 1 to 10, and
+ * the site's admins (Scott and Kyle) are the only exception. Week 10 still leaves a new
+ * league nine regular-season weeks and room for its playoffs; later than that, there is
+ * not a season left to play. A Weekly table is played a week at a time and is never
+ * closed.
+ *
+ * It is a WEEK, not a date, so nobody has to remember to open it again: creation closes
+ * the moment week 10's Tuesday 6am deal goes by, and reopens by itself as soon as next
+ * season's schedule is published and its week 1 is ahead.
+ * --------------------------------------------------------------------------------- */
+
+/** The last NFL week a league anybody may create can start in. */
+export const PUBLIC_START_LAST = 10;
+
+/** The modes the cut-off applies to. A Weekly table is not one of them. */
+export const CUTOFF_MODES = ["season", "lastdigit"];
+
+/** What a person who is not an admin is told when creation is closed. */
+export const CREATION_CLOSED =
+  "New leagues of this kind are closed until next season - the last week one can start in is Week " +
+  PUBLIC_START_LAST + ", and they open again once next season's NFL schedule is out. A Weekly table can start any week.";
+
+/**
+ * Is creation closed to the public right now?
+ *
+ * `weekStarts` is this season's schedule; `priorWeekStarts` is last season's, and is only
+ * asked about when this season's cannot be read. Unreadable this year but readable last
+ * year is the off-season (January to May): closed. Unreadable both years is a feed that
+ * is down, and like every other schedule read here it fails OPEN - the cut-off is a
+ * product rule, not a lock, and an outage should not turn people away in September.
+ *
+ * @returns {boolean}
+ */
+export function publicCreationClosed({ weekStarts, priorWeekStarts, now, tz }) {
+  if (!weekStarts) return !!priorWeekStarts;
+  const earliest = earliestStartWeek(weekStarts, now, tz);
+  return earliest == null || earliest > PUBLIC_START_LAST;
+}

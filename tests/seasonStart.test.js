@@ -1,7 +1,9 @@
 /* A season league's start week (server/seasonStart.js, OQ-41 section 3, Scott
  * 2026-11-30). The reading and writing are in tests/server.test.js. */
 import { describe, expect, it } from "vitest";
-import { earliestStartWeek, firstWeekVerdict, startDealAt, startWeekProblem } from "../server/seasonStart.js";
+import {
+  earliestStartWeek, firstWeekVerdict, PUBLIC_START_LAST, publicCreationClosed, startDealAt, startWeekProblem,
+} from "../server/seasonStart.js";
 
 const ET = "America/New_York";
 /* 2031: Thursday night openers, 8:20pm ET (00:20Z Friday), a week apart. */
@@ -62,5 +64,26 @@ describe("the clock on the start week", () => {
   });
   it("has nowhere to move after week 18", () => {
     expect(verdict({ league: { ...league, season_start_week: 18 }, period: { ...week1, number: 18 }, teamCount: 1, now: startDealAt(weekStarts, 18, ET) }).act).toBe("wait");
+  });
+});
+
+/* OQ-44 (Scott, 2026-12-09): a new Full Season or Last Digit league may only start in
+ * weeks 1 to 10. Week 10's Tuesday 6am deal in this stub is 2031-11-04 11:00Z (EST). */
+describe("the public cut-off", () => {
+  const at = (iso) => ({ weekStarts, now: Date.parse(iso), tz: ET });
+  it("is week 10", () => {
+    expect(PUBLIC_START_LAST).toBe(10);
+  });
+  it("is open up to week 10's Tuesday 6am deal, and closed from it", () => {
+    expect(publicCreationClosed(at("2031-09-19T16:00:00Z"))).toBe(false);
+    expect(publicCreationClosed(at("2031-11-04T10:59:00Z"))).toBe(false);
+    expect(publicCreationClosed(at("2031-11-04T11:00:00Z"))).toBe(true);
+    expect(publicCreationClosed(at("2031-12-20T16:00:00Z"))).toBe(true);
+  });
+  it("is closed in the off-season - this year's schedule not out, last year's readable", () => {
+    expect(publicCreationClosed({ weekStarts: null, priorWeekStarts: weekStarts, now: Date.now(), tz: ET })).toBe(true);
+  });
+  it("fails open when no schedule can be read at all", () => {
+    expect(publicCreationClosed({ weekStarts: null, priorWeekStarts: null, now: Date.now(), tz: ET })).toBe(false);
   });
 });

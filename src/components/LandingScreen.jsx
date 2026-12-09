@@ -79,12 +79,18 @@ export function LandingScreen({
   }, [initialCode]);
 
   useEffect(() => {
-    if (mode !== "create" || (leagueMode !== "season" && leagueMode !== "table") || !account || !loadStartWeeks || (startOptions && startOptions.tz === tz)) return;
+    if (mode !== "create" || !account || !loadStartWeeks || (startOptions && startOptions.tz === tz && startOptions.forMode === leagueMode)) return;
     let cancelled = false;
     Promise.resolve(loadStartWeeks(tz)).then((r) => {
       if (cancelled) return;
-      const weeks = r?.ok ? (r.weeks ?? []) : [];
-      setStartOptions({ weeks, failed: !r?.ok, tz });
+      const allWeeks = r?.ok ? (r.weeks ?? []) : [];
+      /* OQ-44 (Scott, 2026-12-09): a Full Season league may only start in Weeks 1-10
+       * unless an admin is making it. The server says the cap (null for an admin) and
+       * whether creation is closed; a Weekly table ignores both. */
+      const publicLatest = r?.ok ? (r.publicLatest ?? null) : null;
+      const capped = leagueMode === "season" && publicLatest != null;
+      const weeks = capped ? allWeeks.filter((w) => w <= publicLatest) : allWeeks;
+      setStartOptions({ weeks, failed: !r?.ok, tz, publicLatest, closedMessage: r?.ok ? (r.closedMessage ?? null) : null, forMode: leagueMode });
       /* A different zone can move the soonest week by one near Tuesday morning, so a
        * chosen week that is no longer on offer falls back to the soonest. */
       if (weeks.length) setSeasonStartWeek((w) => (w != null && weeks.includes(w) ? w : weeks[0]));
@@ -93,6 +99,11 @@ export function LandingScreen({
   }, [mode, leagueMode, account, startOptions, tz]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const signedIn = !!account;
+  /* OQ-44: closed to this person (never to an admin, never for a Weekly table), and the
+   * last week a Last Digit game may start in. */
+  const closedMessage = leagueMode === "season" || leagueMode === "lastdigit" ? (startOptions?.closedMessage ?? null) : null;
+  const ldLast = startOptions?.publicLatest ?? 18;
+  const ldStart = Math.min(startWeek, ldLast);
 
   const submitEmail = async () => {
     const r = await onSignInWithEmail(email);
@@ -112,7 +123,7 @@ export function LandingScreen({
       leagueMode === "table"
         ? { mode: "table", seats, fill, tz, startWeek: seasonStartWeek, teamName: myTeamName.trim() || null }
         : leagueMode === "lastdigit"
-          ? { mode: "lastdigit", startWeek, teamDraw, teamName: myTeamName.trim() || null }
+          ? { mode: "lastdigit", startWeek: ldStart, teamDraw, teamName: myTeamName.trim() || null }
           : { teamName: myTeamName.trim() || null, startWeek: seasonStartWeek, maxTeams, tz }
     );
     setBusy(false);
@@ -289,16 +300,20 @@ export function LandingScreen({
                       ? "Everyone holds one NFL team for the season and scores the last digit of its real score every week. Most points after Week 18 wins. Up to 32 players."
                       : "One week at a time. Players sit out a week or leave whenever they like, and the table keeps a tally of weeks won and lost. No playoffs."}
                 </p>
-                <div className="pp-field">
+                {closedMessage ? null : <div className="pp-field">
                   <label className="pp-label">{leagueMode === "table" ? "Table Name" : leagueMode === "lastdigit" ? "Game Name" : "League Name"}</label>
                   <input className="pp-input" type="text" value={leagueName} onChange={(e) => setLeagueName(e.target.value)} placeholder={leagueMode === "table" ? "Tuesday Night Table" : leagueMode === "lastdigit" ? "The Office Pool" : "The Sunday Boys"} />
-                </div>
-                {leagueMode === "lastdigit" ? (
+                </div>}
+                {closedMessage ? (
+                  <div className="pp-card pp-card-tight" style={{ margin: "6px 0 10px" }}>
+                    <p className="pp-sub" style={{ margin: 0 }}><strong>Closed for this season.</strong> {closedMessage}</p>
+                  </div>
+                ) : leagueMode === "lastdigit" ? (
                   <>
                     <div className="pp-field">
                       <label className="pp-label" htmlFor="ld-start-week">Starts In</label>
-                      <select id="ld-start-week" className="pp-select" value={startWeek} onChange={(e) => setStartWeek(Number(e.target.value))}>
-                        {Array.from({ length: 18 }, (_, i) => i + 1).map((w) => (
+                      <select id="ld-start-week" className="pp-select" value={ldStart} onChange={(e) => setStartWeek(Number(e.target.value))}>
+                        {Array.from({ length: ldLast }, (_, i) => i + 1).map((w) => (
                           <option key={w} value={w}>
                             Week {w}{w < nflWeekGuess() ? " (already played)" : w === nflWeekGuess() ? " (this week)" : ""}
                           </option>
@@ -411,7 +426,7 @@ export function LandingScreen({
                     </div>
                   </>
                 )}
-                {leagueMode === "lastdigit" ? null : (
+                {leagueMode === "lastdigit" || closedMessage ? null : (
                   <div className="pp-field">
                     <label className="pp-label" htmlFor="league-time-zone">Time Zone</label>
                     <select id="league-time-zone" className="pp-select" value={tz} onChange={(e) => setTz(e.target.value)}>
@@ -424,6 +439,7 @@ export function LandingScreen({
                     </span>
                   </div>
                 )}
+                {closedMessage ? null : (<>
                 <div className="pp-hint">
                   {leagueMode === "table"
                     ? "You will be its dealer, and you take one of the seats yourself. Tables are private - people join the lobby with an invite you send them."
@@ -434,6 +450,7 @@ export function LandingScreen({
                 <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy || ((leagueMode === "season" || leagueMode === "table") && !seasonStartWeek)} onClick={create}>
                   {busy ? "Creating..." : leagueMode === "table" ? "Open The Table" : leagueMode === "lastdigit" ? "Create Game" : "Create League"}
                 </button>
+                </>)}
               </>
             ) : (
               <>
