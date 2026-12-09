@@ -179,6 +179,9 @@ function useAct() {
 export function MySeatCard({ state, team, onSetSeat, lobbyOps }) {
   const { busy, error, act } = useAct();
   const [confirmLeave, setConfirmLeave] = useState(false);
+  /* Sitting out asks first (Scott, 2026-12-09): "I'm Back" puts you at the BACK of the
+   * line, so one stray tap with people waiting can hand your seat to someone else. */
+  const [confirmSitOut, setConfirmSitOut] = useState(false);
   const seat = seatOf(state, team.id);
   const me = lobbyOf(state, team.id);
   const fill = tableFill(state);
@@ -187,11 +190,24 @@ export function MySeatCard({ state, team, onSetSeat, lobbyOps }) {
   const place = line.indexOf(team.id) + 1;
   const autoIn = autoSeatIds(state).includes(team.id);
   const free = seatsFree(state);
-  const move = (to) => act(to, () => onSetSeat(team.id, to)).then(() => setConfirmLeave(false));
+  const move = (to) => act(to, () => onSetSeat(team.id, to)).then(() => { setConfirmLeave(false); setConfirmSitOut(false); });
+  const waiting = line.filter((id) => id !== team.id).length;
+  const sitOutWords = waiting > 0
+    ? "Sit out next week? " + (waiting === 1 ? "1 person is" : waiting + " people are") +
+      " waiting, so your seat can go to one of them. Coming back puts you at the back of the line."
+    : "Sit out next week? Tap I'm Back any time to get back in line.";
+  const confirming = confirmLeave || confirmSitOut;
   const note = handNote(state, team.id);
 
   if (seat === SEAT.WAITING) {
     const already = dealt(state) ? periodTitle(state) + " is already dealt. " : "";
+    /* Skipping asks first too (Scott, 2026-12-09): it takes you off the line, and I'm Back
+     * puts you at the back of it, so a stray tap can cost your place. */
+    const behind = line.length - place;
+    const skipWords = behind > 0
+      ? "Skip next week? You'll give up your place - " + ordinal(place) + " in line - and coming back puts you behind the " +
+        (behind === 1 ? "1 person" : behind + " people") + " after you."
+      : "Skip next week? Tap I'm Back any time to get back in line.";
     let words;
     if (autoIn) words = "You'll be dealt into " + next + " when it is dealt.";
     else if (me.hold) words = "The dealer is holding you back for now.";
@@ -204,10 +220,19 @@ export function MySeatCard({ state, team, onSetSeat, lobbyOps }) {
         <div className="pp-lobby-place">{ordinal(place)} in line</div>
         <p className="pp-sub">{already}{words} {free === 1 ? "1 seat is open." : free > 1 ? free + " seats are open." : ""}</p>
         <div className="pp-lobby-btns">
-          {fill === TABLE_FILL.PLAYER && (me.ready
+          {!confirmSitOut && fill === TABLE_FILL.PLAYER && (me.ready
             ? <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => act("ready", () => lobbyOps.flag(team.id, "ready", false))}>I&apos;m Not In</button>
             : <button className="pp-btn pp-btn-sm pp-btn-gold" disabled={!!busy} onClick={() => act("ready", () => lobbyOps.flag(team.id, "ready", true))}>I&apos;m In</button>)}
-          <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => move(SEAT.SITTING_OUT)}>Skip Next Week</button>
+          {!confirmSitOut && (
+            <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmSitOut(true)}>Skip Next Week</button>
+          )}
+          {confirmSitOut && (
+            <>
+              <span className="pp-sub" style={{ alignSelf: "center" }}>{skipWords}</span>
+              <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => move(SEAT.SITTING_OUT)}>Yes, Skip</button>
+              <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmSitOut(false)}>Keep My Place</button>
+            </>
+          )}
         </div>
         {error ? <div className="pp-hint pp-hint-bad">{error}</div> : null}
       </div>
@@ -224,17 +249,24 @@ export function MySeatCard({ state, team, onSetSeat, lobbyOps }) {
         {seat === SEAT.LEFT && "Your record is kept. Come back to the lobby any time."}
       </p>
       <div className="pp-lobby-btns" style={{ marginTop: 8 }}>
-        {seat === SEAT.SEATED && (
-          <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => move(SEAT.SITTING_OUT)}>Sit Out Next Week</button>
+        {seat === SEAT.SEATED && !confirming && (
+          <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => setConfirmSitOut(true)}>Sit Out Next Week</button>
         )}
-        {seat === SEAT.SITTING_OUT && (
+        {seat === SEAT.SITTING_OUT && !confirming && (
           <button className="pp-btn pp-btn-sm pp-btn-gold" disabled={!!busy} onClick={() => move(SEAT.WAITING)}>I&apos;m Back</button>
         )}
         {seat === SEAT.LEFT && (
           <button className="pp-btn pp-btn-sm pp-btn-gold" disabled={!!busy} onClick={() => move(SEAT.WAITING)}>Rejoin The Lobby</button>
         )}
-        {seat !== SEAT.LEFT && !confirmLeave && (
+        {seat !== SEAT.LEFT && !confirming && (
           <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmLeave(true)}>Leave The Table</button>
+        )}
+        {confirmSitOut && (
+          <>
+            <span className="pp-sub" style={{ alignSelf: "center" }}>{sitOutWords}</span>
+            <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => move(SEAT.SITTING_OUT)}>Yes, Sit Out</button>
+            <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmSitOut(false)}>Keep My Seat</button>
+          </>
         )}
         {confirmLeave && (
           <>
