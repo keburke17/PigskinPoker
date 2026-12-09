@@ -201,6 +201,13 @@ export function MySeatCard({ state, team, onSetSeat, lobbyOps }) {
 
   if (seat === SEAT.WAITING) {
     const already = dealt(state) ? periodTitle(state) + " is already dealt. " : "";
+    /* Skipping asks first too (Scott, 2026-12-09): it takes you off the line, and I'm Back
+     * puts you at the back of it, so a stray tap can cost your place. */
+    const behind = line.length - place;
+    const skipWords = behind > 0
+      ? "Skip next week? You'll give up your place - " + ordinal(place) + " in line - and coming back puts you behind the " +
+        (behind === 1 ? "1 person" : behind + " people") + " after you."
+      : "Skip next week? Tap I'm Back any time to get back in line.";
     let words;
     if (autoIn) words = "You'll be dealt into " + next + " when it is dealt.";
     else if (me.hold) words = "The dealer is holding you back for now.";
@@ -213,10 +220,19 @@ export function MySeatCard({ state, team, onSetSeat, lobbyOps }) {
         <div className="pp-lobby-place">{ordinal(place)} in line</div>
         <p className="pp-sub">{already}{words} {free === 1 ? "1 seat is open." : free > 1 ? free + " seats are open." : ""}</p>
         <div className="pp-lobby-btns">
-          {fill === TABLE_FILL.PLAYER && (me.ready
+          {!confirmSitOut && fill === TABLE_FILL.PLAYER && (me.ready
             ? <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => act("ready", () => lobbyOps.flag(team.id, "ready", false))}>I&apos;m Not In</button>
             : <button className="pp-btn pp-btn-sm pp-btn-gold" disabled={!!busy} onClick={() => act("ready", () => lobbyOps.flag(team.id, "ready", true))}>I&apos;m In</button>)}
-          <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => move(SEAT.SITTING_OUT)}>Skip Next Week</button>
+          {!confirmSitOut && (
+            <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmSitOut(true)}>Skip Next Week</button>
+          )}
+          {confirmSitOut && (
+            <>
+              <span className="pp-sub" style={{ alignSelf: "center" }}>{skipWords}</span>
+              <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => move(SEAT.SITTING_OUT)}>Yes, Skip</button>
+              <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmSitOut(false)}>Keep My Place</button>
+            </>
+          )}
         </div>
         {error ? <div className="pp-hint pp-hint-bad">{error}</div> : null}
       </div>
