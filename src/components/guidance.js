@@ -24,21 +24,49 @@ import {
   kickoffsFor,
   lineupLockMode,
   schemeDeadlineWords,
-  wednesdayDeadlineNote,
   SEAT,
   TABLE_MIN_PLAYERS,
   isTable,
   periodTeamIds,
   tableWeekNumber,
   seatOf,
+  hasWednesdayGame,
+  leagueTimeZone,
+  schemeDeadlineOf,
+  WEDNESDAY_SCHEME_DEADLINE,
 } from "../engine/index.js";
 
-/* OQ-40: a week with a Wednesday game closes schemes early. Said beside the deadline,
- * every time it applies, so nobody learns it by losing their scheme. */
-function wednesdayTail(state) {
-  const note = autoProcessSchemes(state) ? wednesdayDeadlineNote(state) : null;
-  return note ? " " + note : "";
+/**
+ * The Wednesday-game banner (Scott, 2026-12-10). In a week with a Wednesday game, across
+ * the top of the league's pages from the deal until schemes are processed, so nobody
+ * learns the early close by losing their scheme - or their Wednesday starter.
+ *
+ * Only when it is true: the clock processes this league's schemes, and this week's
+ * deadline really is Wednesday (a week dealt late, on the Wednesday, falls back to
+ * Thursday 3am - OQ-40 - and gets no banner). Lineups are NOT due at 3am: each player
+ * still locks at his own kickoff, so the banner says to set the lineup before the
+ * Wednesday game. A league that locks every lineup at the week's first kickoff is told
+ * that instead.
+ *
+ * @returns {{headline: string, detail: string} | null}
+ */
+export function wednesdayBanner(state) {
+  const p = state && state.currentPeriod;
+  if (!p || p.phase !== "dealt") return null;
+  if (!autoProcessSchemes(state)) return null;
+  if (!hasWednesdayGame(kickoffsFor(state), leagueTimeZone(state))) return null;
+  if (schemeDeadlineOf(state).weekday !== WEDNESDAY_SCHEME_DEADLINE.weekday) return null;
+  return {
+    headline: "Wednesday game this week: schemes process " + schemeDeadlineWords(state) + ", not Thursday.",
+    detail: lineupLockMode(state) === LINEUP_LOCK.WEEKLY
+      ? "Every lineup locks when the Wednesday game kicks off, so set yours before then."
+      : "Wednesday-game players lock at kickoff, so set your lineup before then.",
+  };
 }
+
+/* OQ-40's Wednesday-game week is announced by one banner across the league's pages
+ * (wednesdayBanner, below), not by a sentence tacked onto every deadline (Scott,
+ * 2026-12-10). The deadlines shown still give the real time. */
 
 /* The weekly cycle, named once. CLAUDE.md writes it as
  * pre-deal -> dealt -> schemes-processed -> stats -> finalized; the three below are the
@@ -344,7 +372,7 @@ function managerStep(state, team) {
       detail:
         "Your roster is in. Pick your 6 starters, then choose Block, Steal, Redraw or No Action. " +
         (autoProcessSchemes(state)
-          ? "Schemes close at " + schemeDeadlineWords(state) + ", on the clock. Miss it and you get No Action for the week." + wednesdayTail(state)
+          ? "Schemes close at " + schemeDeadlineWords(state) + ", on the clock. Miss it and you get No Action for the week."
           : "Submit before your commissioner processes the week - there is no clock, so do it now."),
       tab: "myteam",
     };
@@ -354,7 +382,7 @@ function managerStep(state, team) {
     headline: "You are in. " + schemeWord(scheme) + " is on file.",
     detail:
       (autoProcessSchemes(state)
-        ? "You can change it right up until " + schemeDeadlineWords(state) + "." + wednesdayTail(state)
+        ? "You can change it right up until " + schemeDeadlineWords(state) + "."
         : "You can change it right up until the commissioner processes " + period + ".") +
       (isWeekly(state)
         ? " Keep an eye on your lineup too - every lineup closes at " + weeklyDeadline(state) + "."
@@ -401,7 +429,7 @@ export function welcomeMove(state, team) {
       detail:
         "Your " + period + " roster is in. " +
         (autoProcessSchemes(state)
-          ? "Schemes close " + schemeDeadlineWords(state) + "." + wednesdayTail(state)
+          ? "Schemes close " + schemeDeadlineWords(state) + "."
           : "Get your scheme in now - schemes can close any time."),
       tab: "myteam",
     };
