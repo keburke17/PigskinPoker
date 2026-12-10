@@ -168,59 +168,6 @@ export function CommNflWeekPanel({ state, onSetNflWeek }) {
  * (OQ-41 d), and the Rules tab already tells everyone when lineups lock. The setting and
  * the kickoff times it fires on live in the admin console's Tools tab. */
 
-/* OQ-29: the NFL injury report. Read on its own every few hours; this is the "now" button,
- * and the one place a commissioner can see when it was last read.
- *
- * Display only, and the panel says so - Scott asked twice that it have nothing to do with
- * the deal, and a commissioner reading "injury report" next to the deal button would be
- * right to wonder. */
-export function CommInjuryPanel({ state, onRefreshInjuries, injuryReport }) {
-  const [busy, setBusy] = useState(false);
-  const all = (state._meta && state._meta.injuries) || {};
-  const nflWeek = (state._meta && state._meta.nflWeek) ?? null;
-  let listed = 0;
-  for (const weeks of Object.values(all)) if (weeks && nflWeek != null && weeks[nflWeek]) listed += 1;
-
-  return (
-    <div className="pp-card">
-      <h3 className="pp-h3">Injury report</h3>
-      <p className="pp-sub">
-        The NFL's injury report shows on every player - QUES, DOUBT or OUT beside the name,
-        and a notepad with the week's practice days. It is read automatically every few
-        hours. It is for managers to look at only: it does not change who gets dealt, or
-        anything else about the game.
-      </p>
-      <p className="pp-sub">
-        {nflWeek == null
-          ? "This week is not mapped to an NFL week yet, so there is no report to read."
-          : listed
-            ? listed + " of your league's players " + (listed === 1 ? "is" : "are") + " on the NFL week " + nflWeek + " report."
-            : "Nobody in your league's pool is on the NFL week " + nflWeek + " report yet. The first one comes out Wednesday afternoon."}
-      </p>
-      <button
-        className="pp-btn"
-        disabled={busy || nflWeek == null}
-        onClick={async () => {
-          setBusy(true);
-          try {
-            await onRefreshInjuries();
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {busy ? "Reading..." : "Refresh Injury Report"}
-      </button>
-      {injuryReport ? (
-        <p className="pp-sub" style={{ marginTop: 6 }}>
-          Read {injuryReport.matched} player{injuryReport.matched === 1 ? "" : "s"}
-          {injuryReport.changed ? ", " + injuryReport.changed + " with something new" : ", nothing new"}.
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 /* TIME_ZONES lives in ./timeZones.js since 2026-12-01 - the create screen offers it too. */
 
 /* Issue #52 / OQ-14: let the clock press the two buttons that move a week along.
@@ -490,7 +437,7 @@ export function CommWeekActionsPanel({ state, onDeal, onProcessSchemes, dealErro
   );
 }
 
-export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, submittedTeamIds, onSetNflWeek, onRefreshInjuries, injuryReport, onSetAutoCycle, onSetNotifyMembers, onSetTimeZone }) {
+export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, submittedTeamIds, onSetNflWeek, onSetAutoCycle, onSetNotifyMembers, onSetTimeZone }) {
   return (
     <>
       <CommWeekActionsPanel
@@ -501,7 +448,6 @@ export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, sub
         submittedTeamIds={submittedTeamIds}
       />
       <CommNflWeekPanel state={state} onSetNflWeek={onSetNflWeek} />
-      <CommInjuryPanel state={state} onRefreshInjuries={onRefreshInjuries} injuryReport={injuryReport} />
       <CommAutomationPanel state={state} onSetAutoCycle={onSetAutoCycle} />
       <CommTimeZonePanel state={state} onSetTimeZone={onSetTimeZone} />
       <CommNotifyPanel state={state} onSetNotifyMembers={onSetNotifyMembers} />
@@ -1654,7 +1600,7 @@ export function CommissionerTab(props) {
       )}
       {openSub === "seats" && <TableSeatsPanel state={props.state} onSetSeat={props.onSetSeat} onRenameTeam={props.onRenameTeam} lobbyOps={props.lobbyOps} myTeamId={props.myTeamId} />}
       {openSub === "teams" && <CommTeamsPanel state={props.state} onAddTeam={props.onAddTeam} onRenameTeam={props.onRenameTeam} onRemoveTeam={props.onRemoveTeam} />}
-      {openSub === "weeks" && <CommWeeksPanel state={props.state} onDeal={props.onDeal} onProcessSchemes={props.onProcessSchemes} dealError={props.dealError} submittedTeamIds={props.submittedTeamIds} onSetNflWeek={props.onSetNflWeek} onRefreshInjuries={props.onRefreshInjuries} injuryReport={props.injuryReport} onSetAutoCycle={props.onSetAutoCycle} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
+      {openSub === "weeks" && <CommWeeksPanel state={props.state} onDeal={props.onDeal} onProcessSchemes={props.onProcessSchemes} dealError={props.dealError} submittedTeamIds={props.submittedTeamIds} onSetNflWeek={props.onSetNflWeek} onSetAutoCycle={props.onSetAutoCycle} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
       {openSub === "roster-mgmt" && <CommManageRostersPanel state={props.state} onSwap={props.onSwap} onMoveStarter={props.onMoveStarter} onSubmitScheme={props.onSubmitScheme} />}
       {openSub === "pool" && <CommPlayerPoolPanel state={props.state} onAddPlayer={props.onAddPlayer} onSetStatus={props.onSetStatus} onDeletePlayer={props.onDeletePlayer} onRenamePlayer={props.onRenamePlayer} onRestorePlayer={props.onRestorePlayer} onRefreshPool={props.onRefreshPool} poolReport={props.poolReport} phase={props.state.currentPeriod.phase} />}
       {openSub === "scoring" && <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />}

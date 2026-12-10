@@ -69,6 +69,7 @@ const ROUTES = {
   adminLeague: (db, p) => adminConsole.adminLeague(db, p),
   /* Part 2: one step in one league - the same steps the commissioner and the clock
    * press, gated by site_admins, every press recorded in admin_actions. */
+  adminRefreshInjuries: (db, p) => ops.adminRefreshInjuries(db, { accountToken: p.accountToken, leagueId: p.leagueId }),
   adminSetLineupLock: (db, p) => ops.adminSetLineupLock(db, {
     accountToken: p.accountToken, leagueId: p.leagueId, mode: p.mode,
   }),
@@ -98,7 +99,6 @@ const ROUTES = {
   refreshPlayerPool: (db, p) => ops.refreshPlayerPool(db, p),
   pullStats: (db, p) => ops.pullStats(db, p),
   setNflWeek: (db, p) => ops.setNflWeek(db, p),
-  refreshInjuries: (db, p) => ops.refreshInjuries(db, p),
   setAutoPullStats: (db, p) => ops.setAutoPullStats(db, p),
   /* OQ-42: live, unofficial in-game numbers. Display only - see server/livePull.js. */
   setLiveStats: (db, p) => ops.setLiveStats(db, p),

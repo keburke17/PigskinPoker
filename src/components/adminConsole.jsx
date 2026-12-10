@@ -411,6 +411,8 @@ function FixIt({ data, store, leagueId, onDone }) {
 
       <LineupLockTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
+      <InjuryTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
+
       <div className="pp-card">
         <h3 className="pp-h3">Put Back A Skipped Week</h3>
         <p className="pp-sub">
@@ -660,6 +662,44 @@ function LineupLockTool({ data, store, leagueId, onDone }) {
         {" "}Read automatically at every deal; re-read only if a game has moved since.
       </p>
       <button className="pp-btn" disabled={busy} onClick={reread}>{busy ? "Reading..." : "Refresh Kickoff Times"}</button>
+      {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")}>{msg.text}</p> : null}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ injury report -- */
+
+/* The NFL injury report (OQ-29). Read for every league every hour by itself; this is the
+ * "now" button, off the commissioner's screen since 2026-12-10 (Scott). Display only -
+ * it changes nothing about the deal or the game. */
+function InjuryTool({ data, store, leagueId, onDone }) {
+  const state = data.view;
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  if (data.league?.mode === "lastdigit" || !state) return null;
+  const all = state._meta?.injuries || {};
+  const nflWeek = state._meta?.nflWeek ?? null;
+  let listed = 0;
+  for (const weeks of Object.values(all)) if (weeks && nflWeek != null && weeks[nflWeek]) listed += 1;
+  const reread = async () => {
+    setBusy(true); setMsg(null);
+    const r = await store.adminRefreshInjuries(leagueId);
+    setBusy(false);
+    setMsg(r?.ok
+      ? { good: true, text: "Read " + (r.report?.matched ?? 0) + " players" + (r.report?.changed ? ", " + r.report.changed + " with something new." : ", nothing new.") }
+      : { good: false, text: "Not read: " + (r?.message || "unknown error") });
+    onDone();
+  };
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Injury Report</h3>
+      <p className="pp-sub">
+        {nflWeek == null
+          ? "This week has no NFL week set, so there is no report to read."
+          : listed + " of this league's players " + (listed === 1 ? "is" : "are") + " on the NFL week " + nflWeek + " report."}
+        {" "}Read automatically every hour; press this only if it looks stuck.
+      </p>
+      <button className="pp-btn" disabled={busy || nflWeek == null} onClick={reread}>{busy ? "Reading..." : "Refresh Injury Report"}</button>
       {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")}>{msg.text}</p> : null}
     </div>
   );
