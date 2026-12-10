@@ -2775,7 +2775,7 @@ the league's pages from the deal until schemes are processed: "Wednesday game th
 schemes process Wednesday 3am, not Thursday. Wednesday-game players lock at kickoff, so set
 your lineup before then." Lineups are NOT due at 3am Wednesday - each player still locks at
 his own kickoff, which Scott confirmed. Only when the clock processes schemes and the
-deadline really is Wednesday ( in ).
+deadline really is Wednesday (`wednesdayBanner` in `src/components/guidance.js`).
 
 **Nothing about how schemes RESOLVE changed** - only when. Tuesday games (there have been
 none since 2010, bar 2020) are not covered: Scott named Wednesday.
