@@ -221,6 +221,15 @@ export function schemeDeadlineWords(state, at = Date.now()) {
   return describeDeadline(schemeDeadlineOf(state)) + " " + zoneLabel(leagueTimeZone(state), at);
 }
 
+/**
+ * The ordinary scheme deadline, whatever this week is: "Thursday 3am EST". The Rules tab
+ * states the rule with this (Scott, 2026-12-10) - a Wednesday-game week is announced by
+ * its own banner, not by rewriting the rules for that week.
+ */
+export function standardSchemeDeadlineWords(state, at = Date.now()) {
+  return describeDeadline(CYCLE_DEADLINES.schemes) + " " + zoneLabel(leagueTimeZone(state), at);
+}
+
 /** The same, for the Tuesday morning finalize-and-deal. */
 export function advanceDeadlineWords(state, at = Date.now()) {
   return describeDeadline(CYCLE_DEADLINES.advance) + " " + zoneLabel(leagueTimeZone(state), at);

@@ -133,3 +133,25 @@ describe("the Wednesday banner", async () => {
     expect(wednesdayBanner(league(WED_WEEK, { lock: "weekly" })).detail).toMatch(/^Every lineup locks when the Wednesday game kicks off/);
   });
 });
+
+/* Scott, 2026-12-10: the Rules tab states the ordinary rule every week; the Wednesday week
+ * is announced only by the banner, not tacked onto every deadline on screen. */
+describe("the rules stay Thursday", async () => {
+  const { standardSchemeDeadlineWords } = await import("../src/engine/weeklyClock.js");
+  const { nextStep } = await import("../src/components/guidance.js");
+  const wed = { _meta: { kickoffs: WED_WEEK, tz: ET, dealtAt: TUESDAY_DEAL, autoProcessSchemes: true } };
+  it("states Thursday 3am even in a Wednesday-game week", () => {
+    expect(standardSchemeDeadlineWords(wed)).toMatch(/^Thursday 3am /);
+    expect(schemeDeadlineWords(wed)).toMatch(/^Wednesday 3am /); // the real deadline is unchanged
+  });
+  it("the next-step line gives the real time and no extra Wednesday sentence", () => {
+    const state = {
+      ...wed,
+      currentPeriod: { type: "week", number: 12, phase: "dealt" },
+      teams: [{ id: "t1", name: "A", roster: { starters: {}, bench: [] } }],
+      schemes: {}, weeklyResults: [], playerPool: [], statsEntry: {},
+    };
+    const step = nextStep(state, "manager", state.teams[0]);
+    expect(step.detail).not.toMatch(/This week has a Wednesday game/);
+  });
+});
