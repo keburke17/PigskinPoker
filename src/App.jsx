@@ -427,9 +427,7 @@ export default function App() {
   const onSetSeasonStart = (week, maxTeams) => ops.setSeasonStart(week, maxTeams);
   /* In the league's own time zone, so the soonest week matches what the server allows. */
   const loadStartWeeks = () => store.seasonStartOptions?.(undefined, leagueTimeZone(state));
-  const onSetAutoPullStats = (enabled) => ops.setAutoPullStats(enabled);
   const onSetLiveStats = (enabled) => ops.setLiveStats(enabled);
-  const onSetAutoCycle = (patch) => ops.setAutoCycle(patch);
   const onSetNotifyMembers = (enabled) => ops.setNotifyMembers(enabled);
   const onSetTimeZone = (tz) => ops.setTimeZone(tz);
   const onSetSeat = (teamId, seat) => ops.setSeat(teamId, seat);
@@ -1021,9 +1019,7 @@ export default function App() {
               onStatChange={onStatChange} onToggleRosterLock={onToggleRosterLock}
               onFinalize={onFinalize} finalizeError={finalizeError}
               onPullStats={onPullStats} statsReport={statsReport}
-              onSetAutoPullStats={onSetAutoPullStats}
               onSetLiveStats={onSetLiveStats}
-              onSetAutoCycle={onSetAutoCycle}
               onSetNotifyMembers={onSetNotifyMembers}
               onSetTimeZone={onSetTimeZone}
               onSetSeat={onSetSeat} lobbyOps={lobbyOps} myTeamId={myTeam ? myTeam.id : null}

@@ -2804,16 +2804,26 @@ gate()("the stats pull", () => {
     await setAutoPull(false);
   });
 
-  it("setAutoPullStats is commissioner-only", async () => {
-    const manager = await asManager(T1);
-    expect((await ops.setAutoPullStats(db, { leagueId, token: manager, enabled: true })).status).toBe(403);
+  /* Off the commissioner's screen since 2026-12-10 (OQ-41): an admin switches it. */
+  const PULL_ADMIN = "pull-admin@example.test";
+  const asPullAdmin = async () => {
+    const acct = await accountFor(PULL_ADMIN);
+    await db.from("site_admins").upsert({ email: PULL_ADMIN, note: "test" }, { onConflict: "email" });
+    return acct.token;
+  };
+  afterAll(async () => { await db.from("site_admins").delete().eq("email", PULL_ADMIN); });
 
-    const token = await asCommissioner();
-    const r = await ops.setAutoPullStats(db, { leagueId, token, enabled: true });
+  it("only a site admin can switch the stats pull", async () => {
+    expect(ops.setAutoPullStats).toBeUndefined();
+    const commissioner = await asCommissioner();
+    expect((await ops.adminSetClock(db, { leagueId, accountToken: commissioner, pullStats: true })).status).toBe(403);
+
+    const accountToken = await asPullAdmin();
+    const r = await ops.adminSetClock(db, { leagueId, accountToken, pullStats: true });
     expect(r.status).toBe(200);
     expect(r.body.view._meta.autoPullStats).toBe(true);
 
-    const off = await ops.setAutoPullStats(db, { leagueId, token, enabled: false });
+    const off = await ops.adminSetClock(db, { leagueId, accountToken, pullStats: false });
     expect(off.body.view._meta.autoPullStats).toBe(false);
   });
 
@@ -2822,7 +2832,7 @@ gate()("the stats pull", () => {
    * turn the setting off. */
   it("SURVIVES AN ORDINARY BLOB WRITE", async () => {
     const token = await asCommissioner();
-    await ops.setAutoPullStats(db, { leagueId, token, enabled: true });
+    await setAutoPull(true);
 
     await ops.toggleRosterLock(db, { leagueId, token });
     await ops.toggleRosterLock(db, { leagueId, token });
@@ -3700,28 +3710,57 @@ gate()("the scheduled weekly cycle", () => {
 
   /* ------------------------------ the switch ------------------------------ */
 
-  it("setAutoCycle is commissioner-only, and reaches the browser", async () => {
-    const manager = await asManager(T1);
-    expect((await ops.setAutoCycle(db, { leagueId, token: manager, processSchemes: true })).status).toBe(403);
+  /* Off the commissioner's screen since 2026-12-10 (OQ-41): every league runs on the
+   * clock, and only a site admin can switch it, from the console's Tools tab. */
+  const CLOCK_ADMIN = "clock-admin@example.test";
+  const asClockAdmin = async () => {
+    const acct = await accountFor(CLOCK_ADMIN);
+    await db.from("site_admins").upsert({ email: CLOCK_ADMIN, note: "test" }, { onConflict: "email" });
+    return acct.token;
+  };
+  afterAll(async () => { await db.from("site_admins").delete().eq("email", CLOCK_ADMIN); });
 
-    const token = await asCommissioner();
-    const r = await ops.setAutoCycle(db, { leagueId, token, processSchemes: true, advanceWeek: true });
+  it("only a site admin can switch the clock, and it reaches the browser", async () => {
+    expect(ops.setAutoCycle).toBeUndefined();
+    const manager = await asManager(T1);
+    const commissioner = await asCommissioner();
+    for (const accountToken of [manager, commissioner, undefined]) {
+      expect((await ops.adminSetClock(db, { leagueId, accountToken, processSchemes: true })).status).toBe(403);
+    }
+
+    await setSwitches({ auto_process_schemes: false, auto_advance_week: false });
+    const accountToken = await asClockAdmin();
+    const r = await ops.adminSetClock(db, { leagueId, accountToken, processSchemes: true, advanceWeek: true });
     expect(r.status).toBe(200);
     expect(r.body.view._meta.autoProcessSchemes).toBe(true);
     expect(r.body.view._meta.autoAdvanceWeek).toBe(true);
 
-    const off = await ops.setAutoCycle(db, { leagueId, token, processSchemes: false, advanceWeek: false });
+    // The league is told an admin did it, never which one; admin_actions knows.
+    const log = r.body.view.activityLog;
+    expect(log.some((e) => /^A Pigskin Poker admin changed the league's clock: on - process schemes/.test(e.text))).toBe(true);
+    expect(log.some((e) => e.text.includes(CLOCK_ADMIN))).toBe(false);
+    const { data: pressed } = await db.from("admin_actions").select("admin_email, action").eq("league_id", leagueId).eq("action", "clock");
+    expect(pressed.some((p) => p.admin_email === CLOCK_ADMIN)).toBe(true);
+
+    const off = await ops.adminSetClock(db, { leagueId, accountToken, processSchemes: false, advanceWeek: false });
     expect(off.body.view._meta.autoProcessSchemes).toBe(false);
     expect(off.body.view._meta.autoAdvanceWeek).toBe(false);
   });
 
-  it("changes only what it was sent", async () => {
-    const token = await asCommissioner();
-    await ops.setAutoCycle(db, { leagueId, token, processSchemes: true, advanceWeek: true });
-    const r = await ops.setAutoCycle(db, { leagueId, token, tz: "America/Denver" });
-    expect(r.body.view._meta.tz).toBe("America/Denver");
+  it("changes only what it was sent, says nothing when nothing changed, and refuses junk", async () => {
+    const accountToken = await asClockAdmin();
+    await setSwitches({ auto_process_schemes: true, auto_advance_week: true });
+    const r = await ops.adminSetClock(db, { leagueId, accountToken, advanceWeek: false });
     expect(r.body.view._meta.autoProcessSchemes).toBe(true);
-    expect(r.body.view._meta.autoAdvanceWeek).toBe(true);
+    expect(r.body.view._meta.autoAdvanceWeek).toBe(false);
+
+    const count = async () => (await db.from("admin_actions").select("id").eq("league_id", leagueId).eq("action", "clock")).data.length;
+    const before = await count();
+    await ops.adminSetClock(db, { leagueId, accountToken, processSchemes: true });
+    expect(await count()).toBe(before);
+
+    expect((await ops.adminSetClock(db, { leagueId, accountToken, processSchemes: "yes" })).status).toBe(400);
+    expect((await ops.adminSetClock(db, { accountToken, processSchemes: true })).status).toBe(400);
   });
 
   /* The time zone's own setting (2026-12-01), separate from the clock switches. */
@@ -3730,7 +3769,7 @@ gate()("the scheduled weekly cycle", () => {
     expect((await ops.setTimeZone(db, { leagueId, token: manager, tz: "America/Denver" })).status).toBe(403);
 
     const token = await asCommissioner();
-    await ops.setAutoCycle(db, { leagueId, token, processSchemes: true, advanceWeek: false });
+    await setSwitches({ auto_process_schemes: true, auto_advance_week: false });
     const r = await ops.setTimeZone(db, { leagueId, token, tz: "America/Denver" });
     expect(r.status).toBe(200);
     expect(r.body.view._meta.tz).toBe("America/Denver");
@@ -3745,7 +3784,7 @@ gate()("the scheduled weekly cycle", () => {
    * symptom would be a league that quietly stopped advancing. */
   it("refuses a timezone the runtime cannot use", async () => {
     const token = await asCommissioner();
-    const r = await ops.setAutoCycle(db, { leagueId, token, tz: "Mars/Olympus_Mons" });
+    const r = await ops.setTimeZone(db, { leagueId, token, tz: "Mars/Olympus_Mons" });
     expect(r.status).toBe(400);
   });
 

@@ -24,12 +24,10 @@ import {
   defaultAdvancement,
   playoffWeekSpan,
   savePlayoffSettings,
-  advanceDeadlineWords,
   autoAdvanceWeek,
   autoProcessSchemes,
   leagueEmailOn,
   leagueTimeZone,
-  schemeDeadlineWords,
   periodLabel,
   periodTitle,
   periodTeamIds,
@@ -170,99 +168,9 @@ export function CommNflWeekPanel({ state, onSetNflWeek }) {
 
 /* TIME_ZONES lives in ./timeZones.js since 2026-12-01 - the create screen offers it too. */
 
-/* Issue #52 / OQ-14: let the clock press the two buttons that move a week along.
- *
- * WORDED AS WHAT IT DOES TO THE LEAGUE, not as a feature name, because both of these
- * change how the game is played rather than only who is holding the mouse:
- *
- *   - the scheme deadline stops being "whenever the commissioner gets to it" and starts
- *     being a time. A manager who forgets loses his scheme for the week.
- *   - the finalize happens without anyone having looked at the numbers first. It waits
- *     for every game of the week to be final, but a finalize is still the one step in
- *     this app with no undo.
- *
- * So the copy says both of those out loud, above the checkboxes rather than under them.
- * Off is the default and staying off is a perfectly good answer.
- */
-export function CommAutomationPanel({ state, onSetAutoCycle }) {
-  const [busy, setBusy] = useState(false);
-  const schemes = autoProcessSchemes(state);
-  const advance = autoAdvanceWeek(state);
-  const tz = leagueTimeZone(state);
-
-  const send = async (patch) => {
-    setBusy(true);
-    try {
-      await onSetAutoCycle(patch);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="pp-card">
-      <h3 className="pp-h3">Run the week on a clock</h3>
-      <p className="pp-sub">
-        Off by default. With these on, the same two buttons you press get pressed for
-        you at a fixed time each week - nothing else changes, and you can still press
-        them yourself at any point.
-      </p>
-
-      <label className="pp-field" style={{ display: "flex", gap: 8, alignItems: "flex-start", cursor: busy ? "wait" : "pointer" }}>
-        <input
-          type="checkbox"
-          checked={schemes}
-          disabled={busy}
-          style={{ marginTop: 4 }}
-          onChange={(e) => send({ processSchemes: e.target.checked })}
-        />
-        <span>
-          <strong>Process schemes at {schemeDeadlineWords(state)}</strong>
-          <span className="pp-sub" style={{ display: "block" }}>
-            Like waivers. This makes the deadline real: a manager who has not submitted
-            by then gets No Action for the week, and rosters lock straight afterwards.
-            Tell your league before you switch it on.
-          </span>
-        </span>
-      </label>
-
-      <label className="pp-field" style={{ display: "flex", gap: 8, alignItems: "flex-start", cursor: busy ? "wait" : "pointer" }}>
-        <input
-          type="checkbox"
-          checked={advance}
-          disabled={busy}
-          style={{ marginTop: 4 }}
-          onChange={(e) => send({ advanceWeek: e.target.checked })}
-        />
-        <span>
-          <strong>Finalize and deal the next week at {advanceDeadlineWords(state)}</strong>
-          <span className="pp-sub" style={{ display: "block" }}>
-            Only once every game of the week has finished - a postponed game makes it
-            wait rather than score a blank week. It stops at the end of the regular
-            season and hands the playoffs back to you.
-          </span>
-        </span>
-      </label>
-
-      <p className="pp-sub" style={{ marginTop: 10 }}>
-        Times are in your league&apos;s time zone ({(TIME_ZONES.find(([z]) => z === tz) || [tz, tz])[1]}) -
-        change it under Time Zone.
-      </p>
-
-      {schemes || advance ? (
-        <p className="pp-sub" style={{ marginTop: 10 }}>
-          Anything that happens on its own is written into the activity log on the League
-          tab, so the week always says who moved it.
-        </p>
-      ) : (
-        <p className="pp-sub" style={{ marginTop: 10 }}>
-          With both off, nothing moves without you - deal, process, lock, finalize, in
-          your own time. That is how the league has always worked.
-        </p>
-      )}
-    </div>
-  );
-}
+/* No clock switches here since 2026-12-10 (Scott, OQ-41): every league runs on the
+ * clock and no commissioner can turn it off. The three switches live in the admin
+ * console's Tools tab, to fix a specific league. */
 
 /* Issue #57 / OQ-6: does this league tell its managers anything, or do they find out by
  * opening the app?
@@ -437,7 +345,7 @@ export function CommWeekActionsPanel({ state, onDeal, onProcessSchemes, dealErro
   );
 }
 
-export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, submittedTeamIds, onSetNflWeek, onSetAutoCycle, onSetNotifyMembers, onSetTimeZone }) {
+export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, submittedTeamIds, onSetNflWeek, onSetNotifyMembers, onSetTimeZone }) {
   return (
     <>
       <CommWeekActionsPanel
@@ -448,7 +356,6 @@ export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, sub
         submittedTeamIds={submittedTeamIds}
       />
       <CommNflWeekPanel state={state} onSetNflWeek={onSetNflWeek} />
-      <CommAutomationPanel state={state} onSetAutoCycle={onSetAutoCycle} />
       <CommTimeZonePanel state={state} onSetTimeZone={onSetTimeZone} />
       <CommNotifyPanel state={state} onSetNotifyMembers={onSetNotifyMembers} />
     </>
@@ -1520,7 +1427,6 @@ export function CommSetupScreen(props) {
       </div>
       {isTable(props.state) ? null : <CommPlayoffsPanel state={props.state} onSave={props.onSavePlayoffSettings} />}
       <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />
-      <CommAutomationPanel state={props.state} onSetAutoCycle={props.onSetAutoCycle} />
       <CommTimeZonePanel state={props.state} onSetTimeZone={props.onSetTimeZone} />
       <CommNotifyPanel state={props.state} onSetNotifyMembers={props.onSetNotifyMembers} />
       <CommWeekActionsPanel
@@ -1573,7 +1479,6 @@ export function CommissionerTab(props) {
           onSetNflWeek={props.onSetNflWeek}
           onSavePlayoffSettings={props.onSavePlayoffSettings}
           onSaveScoring={props.onSaveScoring}
-          onSetAutoCycle={props.onSetAutoCycle}
           onSetNotifyMembers={props.onSetNotifyMembers}
           onSetTimeZone={props.onSetTimeZone}
           onSetSeat={props.onSetSeat}
@@ -1594,13 +1499,12 @@ export function CommissionerTab(props) {
           onStatChange={props.onStatChange} onToggleRosterLock={props.onToggleRosterLock}
           onFinalize={props.onFinalize} finalizeError={props.finalizeError}
           onPullStats={props.onPullStats} statsReport={props.statsReport}
-          onSetAutoPullStats={props.onSetAutoPullStats}
           onSetLiveStats={props.onSetLiveStats}
         />
       )}
       {openSub === "seats" && <TableSeatsPanel state={props.state} onSetSeat={props.onSetSeat} onRenameTeam={props.onRenameTeam} lobbyOps={props.lobbyOps} myTeamId={props.myTeamId} />}
       {openSub === "teams" && <CommTeamsPanel state={props.state} onAddTeam={props.onAddTeam} onRenameTeam={props.onRenameTeam} onRemoveTeam={props.onRemoveTeam} />}
-      {openSub === "weeks" && <CommWeeksPanel state={props.state} onDeal={props.onDeal} onProcessSchemes={props.onProcessSchemes} dealError={props.dealError} submittedTeamIds={props.submittedTeamIds} onSetNflWeek={props.onSetNflWeek} onSetAutoCycle={props.onSetAutoCycle} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
+      {openSub === "weeks" && <CommWeeksPanel state={props.state} onDeal={props.onDeal} onProcessSchemes={props.onProcessSchemes} dealError={props.dealError} submittedTeamIds={props.submittedTeamIds} onSetNflWeek={props.onSetNflWeek} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
       {openSub === "roster-mgmt" && <CommManageRostersPanel state={props.state} onSwap={props.onSwap} onMoveStarter={props.onMoveStarter} onSubmitScheme={props.onSubmitScheme} />}
       {openSub === "pool" && <CommPlayerPoolPanel state={props.state} onAddPlayer={props.onAddPlayer} onSetStatus={props.onSetStatus} onDeletePlayer={props.onDeletePlayer} onRenamePlayer={props.onRenamePlayer} onRestorePlayer={props.onRestorePlayer} onRefreshPool={props.onRefreshPool} poolReport={props.poolReport} phase={props.state.currentPeriod.phase} />}
       {openSub === "scoring" && <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />}
