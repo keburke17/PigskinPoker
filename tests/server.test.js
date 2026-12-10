@@ -2799,6 +2799,14 @@ gate()("the stats pull", () => {
 gate()("the injury report", () => {
   beforeEach(() => resetDemo());
 
+  const INJURY_ADMIN = "injury-admin@example.test";
+  const asInjuryAdmin = async () => {
+    const acct = await accountFor(INJURY_ADMIN);
+    await db.from("site_admins").upsert({ email: INJURY_ADMIN, note: "test" }, { onConflict: "email" });
+    return acct.token;
+  };
+  afterAll(async () => { await db.from("site_admins").delete().eq("email", INJURY_ADMIN); });
+
   const injuries = async () => {
     const { data } = await db.from("player_injuries").select("*").eq("league_id", leagueId);
     return data;
@@ -2809,9 +2817,9 @@ gate()("the injury report", () => {
   };
 
   it("reads the recorded report onto the league's players, for this week and the one before", async () => {
-    const token = await asCommissioner();
+    const token = await asInjuryAdmin();
     const fixture = await import("../server/feed/fixture.js");
-    const r = await ops.refreshInjuries(db, { leagueId, token, feed: fixture });
+    const r = await ops.adminRefreshInjuries(db, { leagueId, accountToken: token, feed: fixture });
     expect(r.status).toBe(200);
     expect(r.body.report.matched).toBeGreaterThan(0);
     expect(r.body.report.weeks).toEqual([1, 2]);
@@ -2824,11 +2832,11 @@ gate()("the injury report", () => {
   });
 
   it("merges on a second read rather than duplicating, and says nothing changed", async () => {
-    const token = await asCommissioner();
+    const token = await asInjuryAdmin();
     const fixture = await import("../server/feed/fixture.js");
-    await ops.refreshInjuries(db, { leagueId, token, feed: fixture });
+    await ops.adminRefreshInjuries(db, { leagueId, accountToken: token, feed: fixture });
     const first = await injuries();
-    const again = await ops.refreshInjuries(db, { leagueId, token, feed: fixture });
+    const again = await ops.adminRefreshInjuries(db, { leagueId, accountToken: token, feed: fixture });
     expect(again.body.report.changed).toBe(0);
     const second = await injuries();
     expect(second.length).toBe(first.length);
@@ -2837,24 +2845,28 @@ gate()("the injury report", () => {
   });
 
   it("does not touch a single player's status - the field the deal reads", async () => {
-    const token = await asCommissioner();
+    const token = await asInjuryAdmin();
     const fixture = await import("../server/feed/fixture.js");
     const before = await playersSnapshot();
-    await ops.refreshInjuries(db, { leagueId, token, feed: fixture });
+    await ops.adminRefreshInjuries(db, { leagueId, accountToken: token, feed: fixture });
     expect(await playersSnapshot()).toEqual(before);
   });
 
-  it("is commissioner-only", async () => {
-    const token = await asManager(T1);
+  /* Off the commissioner's screen since 2026-12-10: the hourly pull reads it for every
+   * league, and the "now" button is the site admins', on the Tools tab. */
+  it("is a site admin's button - no commissioner or manager may press it", async () => {
     const fixture = await import("../server/feed/fixture.js");
-    const r = await ops.refreshInjuries(db, { leagueId, token, feed: fixture });
-    expect(r.status).toBe(403);
+    expect(ops.refreshInjuries).toBeUndefined();
+    for (const accountToken of [await asCommissioner(), await asManager(T1)]) {
+      const r = await ops.adminRefreshInjuries(db, { leagueId, accountToken, feed: fixture });
+      expect(r.status).toBe(403);
+    }
   });
 
   it("changes nothing when the feed is down", async () => {
-    const token = await asCommissioner();
-    const r = await ops.refreshInjuries(db, {
-      leagueId, token, feed: { fetchInjuries: async () => { throw new Error("HTTP 503"); } },
+    const token = await asInjuryAdmin();
+    const r = await ops.adminRefreshInjuries(db, {
+      leagueId, accountToken: token, feed: { fetchInjuries: async () => { throw new Error("HTTP 503"); } },
     });
     expect(r.status).toBe(502);
     expect(await injuries()).toEqual([]);
@@ -2902,10 +2914,10 @@ gate()("the injury report", () => {
   };
 
   it("writes the news beside the report, and the browser's view carries it", async () => {
-    const token = await asCommissioner();
+    const token = await asInjuryAdmin();
     const fixture = await import("../server/feed/fixture.js");
     const { ids, items } = await newsAbout();
-    const r = await ops.refreshInjuries(db, { leagueId, token, feed: fixture, newsClient: { injuries: async () => items } });
+    const r = await ops.adminRefreshInjuries(db, { leagueId, accountToken: token, feed: fixture, newsClient: { injuries: async () => items } });
     expect(r.status).toBe(200);
     expect(r.body.report.news).toMatchObject({ ok: true, matched: 2, changed: 2 });
     expect((await news()).map((x) => x.player_id).sort()).toEqual([...ids].sort());
@@ -2913,29 +2925,29 @@ gate()("the injury report", () => {
   });
 
   it("clears a player who dropped off the list, and keeps everybody's news when a read fails", async () => {
-    const token = await asCommissioner();
+    const token = await asInjuryAdmin();
     const fixture = await import("../server/feed/fixture.js");
     const { ids, items } = await newsAbout();
-    await ops.refreshInjuries(db, { leagueId, token, feed: fixture, newsClient: { injuries: async () => items } });
+    await ops.adminRefreshInjuries(db, { leagueId, accountToken: token, feed: fixture, newsClient: { injuries: async () => items } });
 
     const failing = { injuries: async () => { throw new Error("HTTP 503"); } };
-    const r = await ops.refreshInjuries(db, { leagueId, token, feed: fixture, newsClient: failing });
+    const r = await ops.adminRefreshInjuries(db, { leagueId, accountToken: token, feed: fixture, newsClient: failing });
     /* The official report still succeeded; only the news says it could not be read. */
     expect(r.status).toBe(200);
     expect(r.body.report.news.ok).toBe(false);
     expect((await news()).length).toBe(2);
 
-    await ops.refreshInjuries(db, { leagueId, token, feed: fixture, newsClient: { injuries: async () => items.slice(0, 1) } });
+    await ops.adminRefreshInjuries(db, { leagueId, accountToken: token, feed: fixture, newsClient: { injuries: async () => items.slice(0, 1) } });
     expect((await news()).map((x) => x.player_id)).toEqual([ids[0]]);
   });
 
   it("is off, with no request, when there is no key", async () => {
-    const token = await asCommissioner();
+    const token = await asInjuryAdmin();
     const fixture = await import("../server/feed/fixture.js");
     const saved = process.env.BALLDONTLIE_API_KEY;
     delete process.env.BALLDONTLIE_API_KEY;
     try {
-      const r = await ops.refreshInjuries(db, { leagueId, token, feed: fixture });
+      const r = await ops.adminRefreshInjuries(db, { leagueId, accountToken: token, feed: fixture });
       expect(r.body.report.news.ok).toBe(false);
       expect(await news()).toEqual([]);
     } finally {
@@ -2957,13 +2969,13 @@ gate()("the injury report", () => {
   });
 
   it("does not touch a player's status or a stat line", async () => {
-    const token = await asCommissioner();
+    const token = await asInjuryAdmin();
     const fixture = await import("../server/feed/fixture.js");
     const { items } = await newsAbout();
     const before = await playersSnapshot();
     const lines = async () => (await db.from("stat_lines").select("*").order("id")).data;
     const linesBefore = await lines();
-    await ops.refreshInjuries(db, { leagueId, token, feed: fixture, newsClient: { injuries: async () => items } });
+    await ops.adminRefreshInjuries(db, { leagueId, accountToken: token, feed: fixture, newsClient: { injuries: async () => items } });
     expect(await playersSnapshot()).toEqual(before);
     expect(await lines()).toEqual(linesBefore);
   });

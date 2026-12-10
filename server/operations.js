@@ -2994,12 +2994,21 @@ export async function scheduledStatsPull(db, { feed: given } = {}) {
  * runs in all of them anyway. Shares `runInjuryPull` with that job, for the reason
  * `runStatsPull` is shared - one implementation of what gets written.
  */
-export async function refreshInjuries(db, { leagueId, token, feed, newsClient }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
+export async function adminRefreshInjuries(db, { leagueId, accountToken, feed, newsClient }) {
+  /* A SITE ADMIN's button since 2026-12-10 (Scott: off the commissioner's screen, kept in
+   * the admin console's Tools tab "in the event I need to fix a specific league"). The
+   * hourly pull does this for every league on its own; this is the backstop. */
+  const admin = await verifySiteAdmin(db, accountToken);
+  if (!admin) return fail(AUTH_ERRORS.notSiteAdmin.status, AUTH_ERRORS.notSiteAdmin.error);
+  if (!leagueId || typeof leagueId !== "string") return fail(400, "Which league?");
+  let ctx;
+  try {
+    ctx = await systemContext(db, leagueId);
+  } catch (e) {
+    if (/uuid/i.test(e.message)) return fail(404, "League not found.");
+    throw e;
   }
+  if (ctx.error) return ctx.error;
   if (!ctx.period) return fail(404, "This league has no current week.");
   if (!isValidNflWeek(ctx.period.nfl_week)) {
     return fail(409, "This week is not mapped to an NFL week yet - set that first and the injury report will know which week to read.", {
@@ -3010,6 +3019,13 @@ export async function refreshInjuries(db, { leagueId, token, feed, newsClient })
 
   const news = await readInjuryNews({ client: newsClient });
   const outcome = await runInjuryPull(db, { leagueId, rows: ctx.rows, period: ctx.period, feed, news });
+  await recordAdminAction(db, {
+    league_id: leagueId,
+    admin_email: admin.email.trim().toLowerCase(),
+    action: "refreshInjuries",
+    ok: !outcome.error,
+    message: outcome.error ? outcome.error.message : "Refresh injury report - " + (outcome.report?.matched ?? 0) + " players",
+  });
   if (outcome.error) {
     return fail(outcome.error.status, outcome.error.message, { reason: outcome.error.reason, view: ctx.view });
   }
