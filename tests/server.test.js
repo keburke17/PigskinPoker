@@ -2326,6 +2326,52 @@ gate()("the lineup lock", () => {
     expect(Object.keys(dealt.body.view._meta.kickoffs)).toHaveLength(32);
   });
 
+  /* Scott, 2026-12-10: a game moved after the deal must lock at its new time without
+   * anybody pressing a button. The hourly job re-reads every week in play. */
+  it("re-reads them every few hours by itself, and never moves a game under way", async () => {
+    const now = Date.parse("2026-09-13T19:00:00Z"); // Sunday 3pm ET
+    const started = "2026-09-13T17:00:00Z";
+    const flexedFrom = "2026-09-13T20:25:00Z";
+    const flexedTo = "2026-09-14T00:20:00Z";
+    const period = await currentPeriod();
+    await db.from("periods").update({
+      phase: "dealt",
+      kickoffs: {
+        "Buffalo Bills": { at: started, opp: "MIA", home: true },
+        "Dallas Cowboys": { at: flexedFrom, opp: "NYG", home: true },
+      },
+      kickoffs_read_at: "2026-09-13T08:00:00Z",
+    }).eq("id", period.id);
+    const feed = {
+      fetchKickoffs: async () => ({
+        kickoffs: {
+          "Buffalo Bills": { at: flexedTo, opp: "MIA", home: true }, // under way: ignored
+          "Dallas Cowboys": { at: flexedTo, opp: "NYG", home: true }, // flexed to the night
+          "Kansas City Chiefs": { at: flexedTo, opp: "DEN", home: true },
+        },
+      }),
+    };
+
+    const r = await ops.scheduledKickoffRefresh(db, { now, feed });
+    expect(r.status).toBe(200);
+    const after = await currentPeriod();
+    expect(after.kickoffs["Buffalo Bills"].at).toBe(started);
+    expect(after.kickoffs["Dallas Cowboys"].at).toBe(flexedTo);
+    expect(after.kickoffs["Kansas City Chiefs"].at).toBe(flexedTo);
+    expect(Date.parse(after.kickoffs_read_at)).toBe(now);
+
+    // The league is told, in its own activity log.
+    const log = hydrate(await fetchLeagueRows(db, leagueId)).activityLog;
+    expect(log.some((e) => /^Kickoff time moved: Dallas Cowboys now kick off Sun 8:20pm/.test(e.text))).toBe(true);
+    expect(log.filter((e) => /Kickoff time moved/.test(e.text))).toHaveLength(1);
+
+    // An hour later the times are fresh, so it does not read again.
+    let calls = 0;
+    const counting = { fetchKickoffs: async () => { calls += 1; return feed.fetchKickoffs(); } };
+    await ops.scheduledKickoffRefresh(db, { now: now + 3600_000, feed: counting });
+    expect(calls).toBe(0);
+  });
+
   it("re-reads them on demand, because flex scheduling moves games", async () => {
     const feed = await import("../server/feed/fixture.js");
     const token = await asCommissioner();

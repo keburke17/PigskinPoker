@@ -36,7 +36,7 @@
  */
 
 import { createSecretClient } from "../../server/supabase.js";
-import { scheduledWeeklyCycle } from "../../server/operations.js";
+import { scheduledKickoffRefresh, scheduledWeeklyCycle } from "../../server/operations.js";
 
 export async function handler() {
   let db;
@@ -47,6 +47,10 @@ export async function handler() {
     return { statusCode: 500 };
   }
 
+  /* The cycle's outcome decides the status, as it always has. The kickoff re-read runs
+   * after it either way (Scott, 2026-12-10: a game moved after the deal must lock at its
+   * new time), and a failure there is logged and turns the run red too. */
+  let status = 200;
   try {
     const { body } = await scheduledWeeklyCycle(db, {});
     /* One line per run, and it says what happened to every league it considered - which
@@ -66,13 +70,25 @@ export async function handler() {
       for (const league of body.leagues ?? []) {
         if (league.status === "failed") console.error("[run-cycle] FAILED", league.league, "-", league.why);
       }
-      return { statusCode: 500 };
+      status = 500;
     }
-    return { statusCode: 200 };
   } catch (e) {
     /* Never throw out of a scheduled function: a crash is retried and logged as
      * infrastructure noise, where a logged error is something we can actually read. */
     console.error("[run-cycle] unexpected:", e?.stack || e?.message || e);
-    return { statusCode: 500 };
+    status = 500;
   }
+
+  try {
+    const { body } = await scheduledKickoffRefresh(db, {});
+    console.log("[kickoffs]", JSON.stringify(body));
+    if (!body.ok) {
+      console.error("[kickoffs] RUN FAILED:", body.error);
+      status = 500;
+    }
+  } catch (e) {
+    console.error("[kickoffs] unexpected:", e?.stack || e?.message || e);
+    status = 500;
+  }
+  return { statusCode: status };
 }
