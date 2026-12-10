@@ -855,20 +855,15 @@
 
 /* The Wednesday-game banner (OQ-40, Scott 2026-12-10: "urgent", and a colour that stands
  * off the league's own). FIXED colours, like the injury tags: no colour scheme may tint it,
- * so it reads the same - and stands out the same - in every one, light or dark. Orange
- * rather than red, so it is not mistaken for the error banner. */
+ * so it reads the same - and stands out the same - in every one, light or dark. A bright
+ * red, chosen by Scott over orange; the error banner is a darker, muted red. */
 .pp-wed-banner{
   display:flex; gap:10px; align-items:flex-start;
   margin-bottom:14px; padding:12px 14px; border-radius:var(--radius-sm);
-  background:#e8590c; border:2px solid #ffb37a; color:#fff;
+  background:#c92a2a; border:2px solid #ff8f8f; color:#fff;
   font-size:13.5px; line-height:1.45; box-shadow:0 2px 10px rgba(0,0,0,0.35);
 }
 .pp-wed-banner-icon{ font-size:20px; line-height:1; flex:none; }
-.pp-wed-banner-tag{
-  display:inline-block; margin-right:6px; padding:1px 7px; border-radius:999px;
-  background:#fff; color:#b33f00; font-size:11px; font-weight:800; letter-spacing:0.08em;
-  vertical-align:1px;
-}
 .pp-wed-banner strong{ color:#fff; }
 .pp-ticket{
   display:flex; align-items:center; gap:12px; width:100%; text-align:left; cursor:pointer;
