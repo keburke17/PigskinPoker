@@ -24,6 +24,7 @@ import { DEFAULT_TAB } from "./routing/index.js";
 import { LandingScreen } from "./components/LandingScreen.jsx";
 import { useLeague } from "./hooks/useLeague.js";
 import {
+  ICON,
   emptyCumulative,
   hostTitle,
   isLastDigit,
@@ -992,8 +993,9 @@ export default function App() {
           {/* OQ-40's banner (Scott, 2026-12-10): a Wednesday-game week, from the deal until
             * schemes are processed, on every tab. See wednesdayBanner in guidance.js. */}
           {wedBanner ? (
-            <div className="pp-wed-banner" role="status">
-              <strong>{wedBanner.headline}</strong> {wedBanner.detail}
+            <div className="pp-wed-banner" role="alert">
+              <span className="pp-wed-banner-icon" aria-hidden="true">{ICON.warn}</span>
+              <span><span className="pp-wed-banner-tag">URGENT</span><strong>{wedBanner.headline}</strong> {wedBanner.detail}</span>
             </div>
           ) : null}
           {/* Your scheme on every tab until it processes, and on My Team and Rosters a small
