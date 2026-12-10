@@ -254,17 +254,17 @@ in a league that is actually being played is worse than a bug everyone has adapt
   server. **Do not "match" the deal to the swap rule**, and do not read the artifact's "never
   a TE" as the rule.
 
-### The lineup lock was an option, and is not any more
+### The lineup lock is a setting only the site admins can change
 
-**When lineups lock** (`src/engine/lineupLock.js`, added 2026-09-05). From 2026-09-05 a
-league chose `gametime` - each player locks when his own NFL team kicks off - or `weekly`,
-every lineup at the week's first kickoff. **Since 2026-12-10 every league plays
-`gametime`** (OQ-41 d, Scott 2026-11-26): the choice and its server route are gone, and
-`lineupLockMode` answers `gametime` whatever `seasons.lineup_lock` says. **The column and
-`_meta.lineupLock` survive and NOTHING READS THEM** - the `standingsPointsOverride` pattern,
-so the decision is one function to reverse. Do not wire them back up because they look
-orphaned, and do not delete them. The weekly rule is still answered by `lockTimeFor` for
-an explicit mode, which is what that reversal would use.
+**When lineups lock** (`src/engine/lineupLock.js`, added 2026-09-05). A league plays
+either `gametime` - each player locks when his own NFL team kicks off - or `weekly`,
+where every lineup locks at the week's first kickoff. **`gametime` is the default and every
+league plays it.** Until 2026-12-10 the commissioner chose; since then **no commissioner
+can** (OQ-41 d, Scott 2026-11-26 and 2026-12-10: "each league automatic and no
+commissioner can change that"). Scott and Kyle keep the switch, per league, on the admin
+console's **Tools** tab (`adminSetLineupLock` in `server/operations.js`), "in the event I
+need to fix a specific league". The commissioner's Lineup Lock card states the league's
+rule and offers no choice.
 
 Two things follow for anyone reading lock state: `state.lockedPlayerIds` is now only the
 MANUAL half, so ask `isPlayerLocked(state, playerId, now)` rather than indexing it; and
@@ -511,7 +511,7 @@ it. `docs/DEPLOYMENT.md` explains the whole failure mode.
 | | |
 |---|---|
 | **Real accounts** | **Done.** Magic-link sign-in is the only way in. Join codes, the hand-rolled `sessions` table, our login rate limiter and the `has_*_code` flags were all dropped (`supabase/migrations/20260820000000_retire_join_codes.sql`). A role is a `league_members` row; people join by invitation. See `docs/AUTH.md`. |
-| **Lineup lock** | **Done.** Every league: each player at his own kickoff (no choice since 2026-12-10, OQ-41 d - `seasons.lineup_lock` is kept and unread). Times come from the schedule and are re-readable, because flex scheduling moves games. |
+| **Lineup lock** | **Done.** Every league: each player at his own kickoff (`seasons.lineup_lock`, default `gametime`). No commissioner can change it since 2026-12-10 (OQ-41 d); the site admins can, per league, from the admin console's Tools tab. Times come from the schedule and are re-readable, because flex scheduling moves games. |
 | **The week on a clock** | **Done, opt-in.** Two per-league switches (`leagues.auto_process_schemes`, `leagues.auto_advance_week`, both default off) let the scheme deadline and the Tuesday finalize-and-deal run themselves - Scott's request, recorded as OQ-14 and built 2026-09-07. `server/autoCycle.js` holds the rules, `netlify/functions/run-cycle-scheduled.mjs` runs hourly so the deadlines survive the daylight-saving change mid-season. Managers are now told by email, if their commissioner switched it on - OQ-6, below. |
 | **League checker** | **Live since 2026-11-28.** Every hour at twenty past, `netlify/functions/check-leagues-scheduled.mjs` reads every league and looks for states that should be impossible - a week finished with every team on 0, a league a week ahead of or behind the NFL, a deadline passed with the week not moved, a deal that never recorded its time, a roster email sent before the deal the league kept. The rules are `server/leagueHealth.js` (pure, and the overdue checks ask the clock's OWN eligibility functions two hours late, so the two cannot disagree); the reading and `league_alerts` are `server/leagueCheck.js`. **It changes nothing in any league** - it records. Each problem is one row, and clears itself when it goes away. **It emails nobody** (Scott, 2026-11-30): problems show as a red count on the admins' Admin button and in the admin console's Problems tab. Step 3 of `docs/PLAN-AUTOMATIC-LEAGUES.md`. Step 2, **one download of each NFL file per run** shared by every league, is `server/feed/shared.js`, used by all four hourly jobs. |
 | **Admin console** | **Part 1 built 2026-11-30: look.** `/admin` is now three tabs for the `site_admins` (Scott and Kyle), reached from an **Admin Console** button on their homepage or the Admin pill inside a league, each carrying a red count of open problems: **Leagues** - every league on the site, searchable by name, commissioner email or id, problems first; **Problems** - the checker's open and recently cleared alerts; **Head Coaches** - issue #40's screen, unchanged. A league opens at `/admin/l/<id>`, READ-ONLY, whether or not the admin is a member: who is in it, its problems, each week's deal / finish / email times, and the same Week, Rosters, League and Activity screens a member sees, drawn from the same hydrated state. `server/adminConsole.js` reads other people's leagues with the secret key and **`verifySiteAdmin` is the only thing in front of it** - `tests/server.test.js` asserts a commissioner, a manager and a signed-out caller get nothing. **Part 2, built the same day: the Fix It tab.** Deal, Process Schemes, Pull Stats, Refresh Pool and Finalize for one league, and Put Back A Skipped Week (scripts/repair-skipped-week.mjs, check first, then apply). `adminStep` in `server/operations.js` presses the SAME steps the commissioner's buttons and the clock press - `applyDeal`, `applyProcessSchemes`, `applyFinalize`, the pool refresh and stats pull - through the same `guard` and `runLifecycle` claim, so an admin press racing the clock deals once. The league's activity log says "by a Pigskin Poker admin" and never names one; who pressed what goes in the server-only `admin_actions` (migration `20261130000000`, Kyle's `db:push`; without it the buttons work and the record is silently empty). Step 4 of `docs/PLAN-AUTOMATIC-LEAGUES.md`. |

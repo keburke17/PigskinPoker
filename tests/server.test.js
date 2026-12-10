@@ -2011,11 +2011,40 @@ gate()("the lineup lock", () => {
     return {};
   };
 
-  /* OQ-41 (d), Scott 2026-11-26, built 2026-12-10: the lineup lock is not a choice any
-   * more. Every league locks each player at his own kickoff; nothing sets the column and
-   * nothing reads it. */
-  it("offers nobody a way to choose the lock", async () => {
+  /* Scott, 2026-12-10 (OQ-41 d): every league is gametime and no commissioner can change
+   * it; a site admin can, from the console's Tools tab, to fix one league. */
+  const LOCK_ADMIN = "lock-admin@example.test";
+  const asLockAdmin = async () => {
+    const acct = await accountFor(LOCK_ADMIN);
+    await db.from("site_admins").upsert({ email: LOCK_ADMIN, note: "test" }, { onConflict: "email" });
+    return acct.token;
+  };
+  afterAll(async () => { await db.from("site_admins").delete().eq("email", LOCK_ADMIN); });
+
+  it("defaults every league to gametime, and lets an admin switch one to weekly", async () => {
+    const { data: before } = await db.from("seasons").select("lineup_lock").eq("league_id", leagueId).single();
+    expect(before.lineup_lock).toBe("gametime");
+
+    const token = await asLockAdmin();
+    const r = await ops.adminSetLineupLock(db, { accountToken: token, leagueId, mode: "weekly" });
+    expect(r.status).toBe(200);
+    expect(r.body.view._meta.lineupLock).toBe("weekly");
+    expect(r.body.view.activityLog.some((e) => /admin changed the lineup lock/.test(e.text))).toBe(true);
+
+    const { data: after } = await db.from("seasons").select("lineup_lock").eq("league_id", leagueId).single();
+    expect(after.lineup_lock).toBe("weekly");
+  });
+
+  it("is no commissioner's to set - only a site admin's", async () => {
     expect(ops.setLineupLock).toBeUndefined();
+    for (const accountToken of [await asCommissioner(), await asManager(T1), null]) {
+      const refused = await ops.adminSetLineupLock(db, { accountToken, leagueId, mode: "weekly" });
+      expect(refused.status).toBe(403);
+    }
+    const token = await asLockAdmin();
+    const nonsense = await ops.adminSetLineupLock(db, { accountToken: token, leagueId, mode: "whenever" });
+    expect(nonsense.status).toBe(400);
+
     const { data } = await db.from("seasons").select("lineup_lock").eq("league_id", leagueId).single();
     expect(data.lineup_lock).toBe("gametime");
   });
@@ -2079,24 +2108,25 @@ gate()("the lineup lock", () => {
     expect(r.body.error).toContain(bench.player.name);
   });
 
-  it("a league still set to weekly: one team's kickoff no longer closes every lineup", async () => {
+  it("weekly: one kickoff closes every lineup, whoever is playing when", async () => {
     const period = await currentPeriod();
     await openForSwaps(period.id);
     await setMode("weekly");
     const roster = await rosterOf(period.id, T1);
     const { starter, bench } = fittingPair(roster);
-    /* One team's game has started; nobody else's has. A weekly league used to refuse this
-     * swap; the stored setting is ignored now, so it goes through. */
+    /* One team's game has started; nobody else's has. Under gametime this swap would be
+     * allowed - that is the difference between the two leagues. */
     await setKickoffs(period.id, { "Kansas City Chiefs": past(), "Green Bay Packers": future() });
 
     const token = await asManager(T1);
     const r = await ops.swapLineupSlot(db, {
       leagueId, token, teamId: T1, slot: starter.slot, benchIndex: bench.bench_index,
     });
-    expect(r.status).toBe(200);
+    expect(r.status).toBe(409);
+    expect(r.body.error).toMatch(/first kickoff/i);
   });
 
-  it("a league still set to weekly stays open right up to its players' kickoffs", async () => {
+  it("weekly: leaves the week open right up to that kickoff", async () => {
     const period = await currentPeriod();
     await openForSwaps(period.id);
     await setMode("weekly");

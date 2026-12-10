@@ -69,6 +69,9 @@ const ROUTES = {
   adminLeague: (db, p) => adminConsole.adminLeague(db, p),
   /* Part 2: one step in one league - the same steps the commissioner and the clock
    * press, gated by site_admins, every press recorded in admin_actions. */
+  adminSetLineupLock: (db, p) => ops.adminSetLineupLock(db, {
+    accountToken: p.accountToken, leagueId: p.leagueId, mode: p.mode,
+  }),
   adminStatLine: (db, p) => ops.adminStatLine(db, {
     accountToken: p.accountToken, leagueId: p.leagueId, teamId: p.teamId, slot: p.slot,
     line: p.line ?? null, revert: !!p.revert,

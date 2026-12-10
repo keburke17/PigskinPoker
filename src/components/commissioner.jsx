@@ -169,15 +169,17 @@ export function CommNflWeekPanel({ state, onSetNflWeek }) {
 }
 
 
-/* When lineups stop being changeable. Not a choice any more (OQ-41 d, Scott 2026-11-26,
- * built 2026-12-10): every league locks each player at his own kickoff, so this card
- * states the rule and shows the kickoff times it fires on.
+/* When lineups stop being changeable. Not the commissioner's choice any more (OQ-41 d,
+ * Scott 2026-11-26 and 2026-12-10): every league locks each player at his own kickoff
+ * unless a Pigskin Poker admin changes it from the console's Tools tab, so this card
+ * states the league's rule and shows the kickoff times it fires on.
  *
  * The times come from the NFL schedule (server/feed/nflverse.js), which is why this
  * panel says what it knows and offers to read it again - flex scheduling moves games,
  * and a lock is only as right as the kickoff it fires on.
  */
 export function CommLineupLockPanel({ state, onRefreshKickoffs, kickoffReport }) {
+  const weekly = lineupLockMode(state) === LINEUP_LOCK.WEEKLY;
   const kickoffs = kickoffsFor(state);
   const teamsKnown = Object.keys(kickoffs).length;
   const first = firstKickoff(kickoffs);
@@ -188,11 +190,19 @@ export function CommLineupLockPanel({ state, onRefreshKickoffs, kickoffReport })
   return (
     <div className="pp-card">
       <h3 className="pp-h3">Lineup Lock</h3>
-      <p className="pp-sub">
-        <strong>Each player locks at his own kickoff</strong>, in every league. A manager
-        can keep changing his lineup all Sunday, but only with players whose games have
-        not started: the one o&apos;clock starters lock at one, and the late window stays open.
-      </p>
+      {weekly ? (
+        <p className="pp-sub">
+          <strong>Every lineup locks at the week&apos;s first kickoff</strong> in this league,
+          set by a Pigskin Poker admin. Whatever a manager has in his lineup when the first
+          game starts is what plays.
+        </p>
+      ) : (
+        <p className="pp-sub">
+          <strong>Each player locks at his own kickoff.</strong> A manager can keep changing
+          his lineup all Sunday, but only with players whose games have not started: the one
+          o&apos;clock starters lock at one, and the late window stays open.
+        </p>
+      )}
 
       <h3 className="pp-h3" style={{ marginTop: 12 }}>Kickoff times</h3>
       {teamsKnown === 0 ? (
