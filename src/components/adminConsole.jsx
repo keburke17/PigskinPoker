@@ -19,7 +19,7 @@ import { ScoreboardTab } from "./ScoreboardTab.jsx";
 import { RosterHubTab } from "./RosterHubTab.jsx";
 import { LeagueHomeTab } from "./LeagueHomeTab.jsx";
 import { ActivityPanel } from "./standings.jsx";
-import { LINEUP_LOCK, STARTER_SLOTS, STAT_CATEGORIES, computeStarterPoints, lineupLockMode, periodTeams, roundPoints } from "../engine/index.js";
+import { LINEUP_LOCK, STARTER_SLOTS, STAT_CATEGORIES, computeStarterPoints, firstKickoff, formatKickoff, kickoffsFor, lineupLockMode, periodTeams, roundPoints } from "../engine/index.js";
 
 /* Times in the viewer's own clock, short: "Tue Nov 24, 6:02 AM". */
 const when = (iso) => {
@@ -605,6 +605,23 @@ function LineupLockTool({ data, store, leagueId, onDone }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   if (data.league?.mode === "lastdigit") return null;
+  /* The kickoff times the lock fires on. Read at every deal; re-read here only when a game
+   * has moved since (moved off the commissioner's screen 2026-12-10). */
+  const kickoffs = state ? kickoffsFor(state) : {};
+  const teamsKnown = Object.keys(kickoffs).length;
+  const first = firstKickoff(kickoffs);
+  const nflWeek = state?._meta?.nflWeek ?? null;
+  const readAt = state?._meta?.kickoffsReadAt ?? null;
+  const expect = state?._meta?.versions?.period != null ? { period: state._meta.versions.period } : null;
+  const reread = async () => {
+    setBusy(true); setMsg(null);
+    const r = await store.adminStep(leagueId, "refreshKickoffs", { expect });
+    setBusy(false);
+    setMsg(r?.ok
+      ? { good: true, text: "Read " + (r.report?.teams ?? 0) + " teams for NFL week " + (r.report?.nflWeek ?? "?") + "." }
+      : { good: false, text: "Not read: " + (r?.message || "unknown error") });
+    onDone();
+  };
   const choose = async (next) => {
     if (next === mode) return;
     const words = next === LINEUP_LOCK.WEEKLY
@@ -635,6 +652,14 @@ function LineupLockTool({ data, store, leagueId, onDone }) {
       </p>
       {choice(LINEUP_LOCK.GAMETIME, "Each player at his own kickoff", "A manager can keep changing his lineup all Sunday, but only with players whose games have not started.")}
       {choice(LINEUP_LOCK.WEEKLY, "Everyone at the week's first kickoff", "Whatever a manager has in his lineup when the first game of the week starts is what plays.")}
+      <p className="pp-sub" style={{ marginTop: 10 }}>
+        <strong>Kickoff times:</strong>{" "}
+        {teamsKnown === 0
+          ? "none read for this week" + (nflWeek == null ? " (no NFL week set)" : "") + " - nothing locks on the clock."
+          : teamsKnown + " teams for NFL week " + nflWeek + "." + (first ? " First kickoff " + formatKickoff(first) + "." : "") + (readAt ? " Read " + when(readAt) + "." : "")}
+        {" "}Read automatically at every deal; re-read only if a game has moved since.
+      </p>
+      <button className="pp-btn" disabled={busy} onClick={reread}>{busy ? "Reading..." : "Refresh Kickoff Times"}</button>
       {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")}>{msg.text}</p> : null}
     </div>
   );

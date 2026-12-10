@@ -514,7 +514,6 @@ export function createSupabaseStore(config) {
      * season row's version that guards it. See src/engine/lineupLock.js. */
 
     /* Re-read this week's kickoff times, because flex scheduling moves games. */
-    refreshKickoffs: (expect) => call("refreshKickoffs", { expect }),
     /* OQ-29: read the NFL injury report onto this league now, instead of at the next
      * scheduled pull. Display only. */
     refreshInjuries: () => call("refreshInjuries", {}),

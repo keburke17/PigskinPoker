@@ -98,7 +98,6 @@ const ROUTES = {
   refreshPlayerPool: (db, p) => ops.refreshPlayerPool(db, p),
   pullStats: (db, p) => ops.pullStats(db, p),
   setNflWeek: (db, p) => ops.setNflWeek(db, p),
-  refreshKickoffs: (db, p) => ops.refreshKickoffs(db, p),
   refreshInjuries: (db, p) => ops.refreshInjuries(db, p),
   setAutoPullStats: (db, p) => ops.setAutoPullStats(db, p),
   /* OQ-42: live, unofficial in-game numbers. Display only - see server/livePull.js. */

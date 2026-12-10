@@ -300,7 +300,7 @@ async function mapNewPeriod(client, seasonId, current, { season, feed } = {}) {
  * NEVER FAILS THE CALLER. A deal is not worth failing over a schedule file being slow:
  * no kickoffs means nothing locks on the clock, the commissioner's manual locks still
  * work exactly as they always have, and `refreshKickoffs` picks it up later. The one
- * caller that reports the outcome is `refreshKickoffs`, which the commissioner pressed.
+ * caller that reports the outcome is the admin Tools step `refreshKickoffs`.
  *
  * @returns {{ ok: boolean, count: number, error?: string }}
  */
@@ -2461,29 +2461,6 @@ export async function setNflWeek(db, { leagueId, token, nflWeek, expect, feed })
  * pressed on purpose, so "the schedule has no times for that week yet" is the answer,
  * not a silence.
  */
-export async function refreshKickoffs(db, { leagueId, token, expect, feed }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  const bad = guard(ctx, "refreshKickoffs", expect, [vkey.period()]);
-  if (bad) return bad;
-  if (!ctx.period) return fail(404, "This league has no current week.");
-
-  const outcome = await readKickoffs(db, ctx.period, ctx.rows.seasons[0]?.year, feed);
-  if (!outcome.ok) {
-    return fail(409, "Could not read the kickoff times - " + outcome.error + ". This week's are unchanged.", {
-      reason: "kickoffs",
-      view: ctx.view,
-    });
-  }
-  return good({
-    view: hydrate(await fetchLeagueRows(db, leagueId)),
-    report: { teams: outcome.count, nflWeek: ctx.period.nfl_week, at: new Date().toISOString() },
-  });
-}
-
 /* --------------------------- league administration ----------------------- */
 
 /** Commissioner-only, low-frequency, genuinely league-wide (teams, pool, scoring). */
@@ -4034,7 +4011,7 @@ export async function syncCoaches(db, { accountToken }) {
  * league's activity log already has the line that matters.
  */
 
-export const ADMIN_STEPS = ["deal", "processSchemes", "pullStats", "refreshPool", "finalize", "repairWeek"];
+export const ADMIN_STEPS = ["deal", "processSchemes", "pullStats", "refreshPool", "finalize", "repairWeek", "refreshKickoffs"];
 
 /**
  * When this league's lineups lock - an ADMIN tool since 2026-12-10 (Scott: "each league
@@ -4200,6 +4177,7 @@ const ADMIN_STEP_WORDS = {
   refreshPool: "Refresh Pool",
   finalize: "Finalize",
   repairWeek: "Put back a skipped week",
+  refreshKickoffs: "Refresh kickoff times",
 };
 
 async function recordAdminAction(db, entry) {
@@ -4274,6 +4252,21 @@ export async function adminStep(db, { accountToken, leagueId, step, expect, feed
     out = await pullStatsWith(db, leagueId, ctx, expect, feed);
   } else if (step === "refreshPool") {
     out = await refreshPoolWith(db, leagueId, ctx, expect, feed);
+  } else if (step === "refreshKickoffs") {
+    /* Off the commissioner's screen since 2026-12-10 (Scott: "the auto timer should have
+     * the schedule already"). The deal reads them; this re-reads them for the rare game
+     * moved after the deal. */
+    out = guard(ctx, "refreshKickoffs", expect, [vkey.period()]);
+    if (!out && !ctx.period) out = fail(404, "This league has no current week.");
+    if (!out) {
+      const outcome = await readKickoffs(db, ctx.period, ctx.rows.seasons[0]?.year, feed);
+      out = outcome.ok
+        ? good({
+          view: hydrate(await fetchLeagueRows(db, leagueId)),
+          report: { teams: outcome.count, nflWeek: ctx.period.nfl_week, at: new Date().toISOString() },
+        })
+        : fail(409, "Could not read the kickoff times - " + outcome.error + ". This week's are unchanged.", { reason: "kickoffs" });
+    }
   } else if (step === "repairWeek") {
     const n = Number(week);
     if (!Number.isInteger(n) || n < 1 || n > 18) out = fail(400, "Which week? A number from 1 to 18.");

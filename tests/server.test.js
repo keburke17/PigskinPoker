@@ -2338,16 +2338,28 @@ gate()("the lineup lock", () => {
     expect(Object.keys(dealt.body.view._meta.kickoffs)).toHaveLength(32);
   });
 
-  it("re-reads them on demand, because flex scheduling moves games", async () => {
+  /* Off the commissioner's screen since 2026-12-10: an admin re-reads them from Tools. */
+  const KICK_ADMIN = "kickoff-admin@example.test";
+  const asKickAdmin = async () => {
+    const acct = await accountFor(KICK_ADMIN);
+    await db.from("site_admins").upsert({ email: KICK_ADMIN, note: "test" }, { onConflict: "email" });
+    return acct.token;
+  };
+  const rereadKickoffs = async (feed) =>
+    ops.adminStep(db, { accountToken: await asKickAdmin(), leagueId, step: "refreshKickoffs", feed });
+  afterAll(async () => { await db.from("site_admins").delete().eq("email", KICK_ADMIN); });
+
+  it("re-reads them on demand, from an admin's Tools tab - and for nobody else", async () => {
     const feed = await import("../server/feed/fixture.js");
-    const token = await asCommissioner();
-    const r = await ops.refreshKickoffs(db, { leagueId, token, feed });
+    expect(ops.refreshKickoffs).toBeUndefined();
+    const r = await rereadKickoffs(feed);
     expect(r.status).toBe(200);
     expect(r.body.report.teams).toBe(32);
     expect(r.body.report.nflWeek).toBe(2);
 
-    const mgr = await asManager(T1);
-    expect((await ops.refreshKickoffs(db, { leagueId, token: mgr, feed })).status).toBe(403);
+    for (const accountToken of [await asCommissioner(), await asManager(T1)]) {
+      expect((await ops.adminStep(db, { accountToken, leagueId, step: "refreshKickoffs", feed })).status).toBe(403);
+    }
   });
 
   it("refuses to read them for a week nobody has mapped, and changes nothing", async () => {
@@ -2355,7 +2367,7 @@ gate()("the lineup lock", () => {
     const token = await asCommissioner();
     await ops.setNflWeek(db, { leagueId, token, nflWeek: null, feed });
 
-    const r = await ops.refreshKickoffs(db, { leagueId, token, feed });
+    const r = await rereadKickoffs(feed);
     expect(r.status).toBe(409);
     expect(r.body.reason).toBe("kickoffs");
 
@@ -2368,7 +2380,7 @@ gate()("the lineup lock", () => {
      * the old times behind would lock the league on the wrong Thursday. */
     const feed = await import("../server/feed/fixture.js");
     const token = await asCommissioner();
-    await ops.refreshKickoffs(db, { leagueId, token, feed });
+    await rereadKickoffs(feed);
     const before = (await currentPeriod()).kickoffs;
 
     const set = await ops.setNflWeek(db, { leagueId, token, nflWeek: 5, feed });
@@ -2386,7 +2398,7 @@ gate()("the lineup lock", () => {
      * it. Asserted against a real PostgREST rather than against a reading of the code. */
     const feed = await import("../server/feed/fixture.js");
     const token = await asCommissioner();
-    await ops.refreshKickoffs(db, { leagueId, token, feed });
+    await rereadKickoffs(feed);
     const before = (await currentPeriod()).kickoffs;
     expect(Object.keys(before)).toHaveLength(32);
 

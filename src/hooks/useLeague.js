@@ -489,21 +489,7 @@ export function useLeague(store) {
     [store, immediate]
   );
 
-  /* Re-read this week's kickoff times. Flex scheduling moves Sunday games, and the lock
-   * is only as right as the times it fires on. Reports what it found, for the same
-   * reason the pool refresh does: pressing it and being told nothing is no use. */
-  const [kickoffReport, setKickoffReport] = useState(null);
-  const refreshKickoffs = useCallback(
-    () =>
-      immediate("refreshKickoffs", async () => {
-        const r = await store.refreshKickoffs(versions());
-        setKickoffReport(r && r.ok ? (r.report ?? null) : null);
-        return r;
-      }),
-    [store, immediate]
-  );
-
-  /* OQ-29: read the injury report now. Reports what it found, like the kickoff refresh. */
+  /* OQ-29: read the injury report now. Reports what it found. */
   const [injuryReport, setInjuryReport] = useState(null);
   const refreshInjuries = useCallback(
     () =>
@@ -617,7 +603,6 @@ export function useLeague(store) {
     submittedTeamIds,
     poolReport,
     statsReport,
-    kickoffReport,
     injuryReport,
     identity,
     setIdentity,
@@ -651,7 +636,6 @@ export function useLeague(store) {
       pullStats,
       setNflWeek,
       setSeasonStart,
-      refreshKickoffs,
       refreshInjuries,
       setAutoPullStats,
       setLiveStats,

@@ -83,7 +83,6 @@ export default function App() {
     submittedTeamIds,
     poolReport,
     statsReport,
-    kickoffReport,
     injuryReport,
     identity,
     setIdentity,
@@ -429,7 +428,6 @@ export default function App() {
   const onSetSeasonStart = (week, maxTeams) => ops.setSeasonStart(week, maxTeams);
   /* In the league's own time zone, so the soonest week matches what the server allows. */
   const loadStartWeeks = () => store.seasonStartOptions?.(undefined, leagueTimeZone(state));
-  const onRefreshKickoffs = () => ops.refreshKickoffs();
   const onRefreshInjuries = () => ops.refreshInjuries();
   const onSetAutoPullStats = (enabled) => ops.setAutoPullStats(enabled);
   const onSetLiveStats = (enabled) => ops.setLiveStats(enabled);
@@ -1040,8 +1038,6 @@ export default function App() {
               onRefreshPool={onRefreshPool} poolReport={poolReport}
               onSetNflWeek={onSetNflWeek}
               onSetSeasonStart={onSetSeasonStart} loadStartWeeks={loadStartWeeks}
-              onRefreshKickoffs={onRefreshKickoffs}
-              kickoffReport={kickoffReport}
               onRefreshInjuries={onRefreshInjuries} injuryReport={injuryReport}
               onSaveScoring={onSaveScoring}
               onSavePlayoffSettings={onSavePlayoffSettings}
