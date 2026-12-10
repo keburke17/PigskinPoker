@@ -19,14 +19,9 @@ import {
   seatOf,
   seatsTaken,
   tableSeats,
-  LINEUP_LOCK,
   POSITIONS,
   deepClone,
   defaultAdvancement,
-  firstKickoff,
-  formatKickoff,
-  kickoffsFor,
-  lineupLockMode,
   playoffWeekSpan,
   savePlayoffSettings,
   advanceDeadlineWords,
@@ -169,18 +164,9 @@ export function CommNflWeekPanel({ state, onSetNflWeek }) {
 }
 
 
-/* When lineups lock. Not the commissioner's to change (OQ-41 d; Scott 2026-12-10: "make it
- * simple and easy"), so one line saying the league's rule. The kickoff times it fires on
- * are read at the deal; an admin can re-read them from the console's Tools tab. */
-export function CommLineupLockPanel({ state }) {
-  const weekly = lineupLockMode(state) === LINEUP_LOCK.WEEKLY;
-  return (
-    <div className="pp-card">
-      <h3 className="pp-h3">Lineup Lock</h3>
-      <p className="pp-sub">{weekly ? "Lineups lock at the week's first kickoff." : "Lineups lock at each player's kickoff."}</p>
-    </div>
-  );
-}
+/* No Lineup Lock card here since 2026-12-10 (Scott): not the commissioner's to change
+ * (OQ-41 d), and the Rules tab already tells everyone when lineups lock. The setting and
+ * the kickoff times it fires on live in the admin console's Tools tab. */
 
 /* OQ-29: the NFL injury report. Read on its own every few hours; this is the "now" button,
  * and the one place a commissioner can see when it was last read.
@@ -515,9 +501,6 @@ export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, sub
         submittedTeamIds={submittedTeamIds}
       />
       <CommNflWeekPanel state={state} onSetNflWeek={onSetNflWeek} />
-      <CommLineupLockPanel
-        state={state}
-      />
       <CommInjuryPanel state={state} onRefreshInjuries={onRefreshInjuries} injuryReport={injuryReport} />
       <CommAutomationPanel state={state} onSetAutoCycle={onSetAutoCycle} />
       <CommTimeZonePanel state={state} onSetTimeZone={onSetTimeZone} />
@@ -1591,9 +1574,6 @@ export function CommSetupScreen(props) {
       </div>
       {isTable(props.state) ? null : <CommPlayoffsPanel state={props.state} onSave={props.onSavePlayoffSettings} />}
       <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />
-      <CommLineupLockPanel
-        state={props.state}
-      />
       <CommAutomationPanel state={props.state} onSetAutoCycle={props.onSetAutoCycle} />
       <CommTimeZonePanel state={props.state} onSetTimeZone={props.onSetTimeZone} />
       <CommNotifyPanel state={props.state} onSetNotifyMembers={props.onSetNotifyMembers} />

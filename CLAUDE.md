@@ -263,8 +263,8 @@ league plays it.** Until 2026-12-10 the commissioner chose; since then **no comm
 can** (OQ-41 d, Scott 2026-11-26 and 2026-12-10: "each league automatic and no
 commissioner can change that"). Scott and Kyle keep the switch, per league, on the admin
 console's **Tools** tab (`adminSetLineupLock` in `server/operations.js`), "in the event I
-need to fix a specific league". The commissioner's Lineup Lock card states the league's
-rule and offers no choice.
+need to fix a specific league". The commissioner has no Lineup Lock card at all - the
+Rules tab already says when lineups lock (Scott, 2026-12-10).
 
 Two things follow for anyone reading lock state: `state.lockedPlayerIds` is now only the
 MANUAL half, so ask `isPlayerLocked(state, playerId, now)` rather than indexing it; and
