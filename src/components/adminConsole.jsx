@@ -4,7 +4,8 @@
  * server refuses anybody else (server/adminConsole.js), and AdminScreen.jsx draws the
  * not-an-admin screen before any of this mounts.
  *
- * ONE TAB CHANGES A LEAGUE: Fix It (part 2), the step buttons, which call adminStep in
+ * ONE TAB CHANGES A LEAGUE: Tools (part 2; "Fix It" until 2026-12-10) - the step buttons,
+ * which call adminStep in
  * server/operations.js - the same steps the commissioner and the clock press, under the
  * same phase checks. Everything else draws the same Week, Rosters and League screens a
  * member sees, from the same hydrated state, with no team of its own and no handlers that
@@ -18,7 +19,7 @@ import { ScoreboardTab } from "./ScoreboardTab.jsx";
 import { RosterHubTab } from "./RosterHubTab.jsx";
 import { LeagueHomeTab } from "./LeagueHomeTab.jsx";
 import { ActivityPanel } from "./standings.jsx";
-import { STARTER_SLOTS, STAT_CATEGORIES, computeStarterPoints, periodTeams, roundPoints } from "../engine/index.js";
+import { LINEUP_LOCK, STARTER_SLOTS, STAT_CATEGORIES, computeStarterPoints, firstKickoff, formatKickoff, kickoffsFor, lineupLockMode, periodTeams, roundPoints } from "../engine/index.js";
 
 /* Times in the viewer's own clock, short: "Tue Nov 24, 6:02 AM". */
 const when = (iso) => {
@@ -164,7 +165,7 @@ export function ProblemsPanel({ store, onOpen }) {
 
 const LEAGUE_TABS = [
   { key: "about", label: "Overview" },
-  { key: "fix", label: "Fix It" },
+  { key: "fix", label: "Tools" },
   { key: "clock", label: "Week By Week" },
   { key: "results", label: "Week" },
   { key: "hub", label: "Rosters" },
@@ -276,7 +277,7 @@ export function AdminLeague({ store, leagueId, onBack }) {
         <>
           <p className="pp-hint">
             You are looking at this league as an admin. Everything here is read-only except
-            the buttons on Fix It.
+            Tools.
           </p>
           <nav className="pp-nav" style={{ marginBottom: 10 }}>
             {tabs.map((t) => (
@@ -407,6 +408,8 @@ function FixIt({ data, store, leagueId, onDone }) {
       </div>
 
       <StatCorrection data={data} store={store} leagueId={leagueId} onDone={onDone} />
+
+      <LineupLockTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
       <div className="pp-card">
         <h3 className="pp-h3">Put Back A Skipped Week</h3>
@@ -587,6 +590,77 @@ function StatCorrection({ data, store, leagueId, onDone }) {
           {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: 8 }}>{msg.text}</p> : null}
         </>
       )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------- lineup lock -- */
+
+/* Scott, 2026-12-10: every league locks each player at his own kickoff and no
+ * commissioner can change it - but he and Kyle keep the switch here, to fix a specific
+ * league. Saves the moment a choice is picked, after a confirm. */
+function LineupLockTool({ data, store, leagueId, onDone }) {
+  const state = data.view;
+  const mode = state ? lineupLockMode(state) : LINEUP_LOCK.GAMETIME;
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  if (data.league?.mode === "lastdigit") return null;
+  /* The kickoff times the lock fires on. Read at every deal; re-read here only when a game
+   * has moved since (moved off the commissioner's screen 2026-12-10). */
+  const kickoffs = state ? kickoffsFor(state) : {};
+  const teamsKnown = Object.keys(kickoffs).length;
+  const first = firstKickoff(kickoffs);
+  const nflWeek = state?._meta?.nflWeek ?? null;
+  const readAt = state?._meta?.kickoffsReadAt ?? null;
+  const expect = state?._meta?.versions?.period != null ? { period: state._meta.versions.period } : null;
+  const reread = async () => {
+    setBusy(true); setMsg(null);
+    const r = await store.adminStep(leagueId, "refreshKickoffs", { expect });
+    setBusy(false);
+    setMsg(r?.ok
+      ? { good: true, text: "Read " + (r.report?.teams ?? 0) + " teams for NFL week " + (r.report?.nflWeek ?? "?") + "." }
+      : { good: false, text: "Not read: " + (r?.message || "unknown error") });
+    onDone();
+  };
+  const choose = async (next) => {
+    if (next === mode) return;
+    const words = next === LINEUP_LOCK.WEEKLY
+      ? "Every lineup in this league will lock at the week's first kickoff - straight away if that game has already started."
+      : "Each player in this league will lock at his own kickoff again.";
+    if (!globalThis.confirm?.("Change this league's lineup lock?\n\n" + words + "\n\nThe league's activity log will say an admin changed it.")) return;
+    setBusy(true); setMsg(null);
+    const r = await store.adminSetLineupLock(leagueId, next);
+    setBusy(false);
+    setMsg(r?.ok ? { good: true, text: "Lineup lock changed." } : { good: false, text: "Not changed: " + (r?.message || "unknown error") });
+    onDone();
+  };
+  const choice = (value, title, body) => (
+    <label className="pp-field" style={{ display: "flex", gap: 8, alignItems: "flex-start", cursor: busy ? "wait" : "pointer" }}>
+      <input type="radio" name="admin-lineup-lock" checked={mode === value} disabled={busy} onChange={() => choose(value)} style={{ marginTop: 4 }} />
+      <span>
+        <strong>{title}</strong>{value === LINEUP_LOCK.GAMETIME ? " (every league's default)" : ""}
+        <span className="pp-sub" style={{ display: "block" }}>{body}</span>
+      </span>
+    </label>
+  );
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Lineup Lock</h3>
+      <p className="pp-sub">
+        Commissioners cannot change this. Every league locks each player at his own kickoff
+        unless you switch it here.
+      </p>
+      {choice(LINEUP_LOCK.GAMETIME, "Each player at his own kickoff", "A manager can keep changing his lineup all Sunday, but only with players whose games have not started.")}
+      {choice(LINEUP_LOCK.WEEKLY, "Everyone at the week's first kickoff", "Whatever a manager has in his lineup when the first game of the week starts is what plays.")}
+      <p className="pp-sub" style={{ marginTop: 10 }}>
+        <strong>Kickoff times:</strong>{" "}
+        {teamsKnown === 0
+          ? "none read for this week" + (nflWeek == null ? " (no NFL week set)" : "") + " - nothing locks on the clock."
+          : teamsKnown + " teams for NFL week " + nflWeek + "." + (first ? " First kickoff " + formatKickoff(first) + "." : "") + (readAt ? " Read " + when(readAt) + "." : "")}
+        {" "}Read automatically at every deal; re-read only if a game has moved since.
+      </p>
+      <button className="pp-btn" disabled={busy} onClick={reread}>{busy ? "Reading..." : "Refresh Kickoff Times"}</button>
+      {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")}>{msg.text}</p> : null}
     </div>
   );
 }

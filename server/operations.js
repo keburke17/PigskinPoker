@@ -300,7 +300,7 @@ async function mapNewPeriod(client, seasonId, current, { season, feed } = {}) {
  * NEVER FAILS THE CALLER. A deal is not worth failing over a schedule file being slow:
  * no kickoffs means nothing locks on the clock, the commissioner's manual locks still
  * work exactly as they always have, and `refreshKickoffs` picks it up later. The one
- * caller that reports the outcome is `refreshKickoffs`, which the commissioner pressed.
+ * caller that reports the outcome is the admin Tools step `refreshKickoffs`.
  *
  * @returns {{ ok: boolean, count: number, error?: string }}
  */
@@ -2450,44 +2450,6 @@ export async function setNflWeek(db, { leagueId, token, nflWeek, expect, feed })
 }
 
 /**
- * Choose when this league's lineups stop being changeable.
- *
- * The whole option, in one column. `gametime` is what every league has always played -
- * each player locked when his own game kicked off, which until now the commissioner
- * enforced by pressing Lock on each of them. `weekly` locks every lineup at the first
- * kickoff of the week, so what a manager has on Thursday evening is what plays.
- *
- * NOT PHASE-GATED, and deliberately so: this is a league rule rather than a move in the
- * week, and there is no phase in which a commissioner should be unable to say what his
- * league plays. It takes effect immediately, which mid-week means it can lock lineups
- * that were open a second ago (switching to `weekly` after Thursday night) or reopen
- * ones that had locked (switching back to `gametime` on Sunday morning, where only the
- * teams already playing stay locked). It never touches a manual lock either way.
- */
-export async function setLineupLock(db, { leagueId, token, mode, expect }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  const bad = guard(ctx, "setLineupLock", expect, [vkey.season()]);
-  if (bad) return bad;
-
-  if (!LINEUP_LOCK_MODES.includes(mode)) {
-    return fail(400, "A lineup lock is either '" + LINEUP_LOCK_MODES.join("' or '") + "'.");
-  }
-  const season = ctx.rows.seasons[0];
-  if (!season) return fail(404, "This league has no season.");
-
-  const { error } = await db
-    .from("seasons")
-    .update({ lineup_lock: mode, version: (season.version ?? 1) + 1 })
-    .eq("id", season.id);
-  if (error) return fail(500, error.message);
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
-}
-
-/**
  * Re-read this week's kickoff times.
  *
  * Needed because the schedule moves: flex scheduling can turn a Sunday night game into
@@ -2499,29 +2461,6 @@ export async function setLineupLock(db, { leagueId, token, mode, expect }) {
  * pressed on purpose, so "the schedule has no times for that week yet" is the answer,
  * not a silence.
  */
-export async function refreshKickoffs(db, { leagueId, token, expect, feed }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  const bad = guard(ctx, "refreshKickoffs", expect, [vkey.period()]);
-  if (bad) return bad;
-  if (!ctx.period) return fail(404, "This league has no current week.");
-
-  const outcome = await readKickoffs(db, ctx.period, ctx.rows.seasons[0]?.year, feed);
-  if (!outcome.ok) {
-    return fail(409, "Could not read the kickoff times - " + outcome.error + ". This week's are unchanged.", {
-      reason: "kickoffs",
-      view: ctx.view,
-    });
-  }
-  return good({
-    view: hydrate(await fetchLeagueRows(db, leagueId)),
-    report: { teams: outcome.count, nflWeek: ctx.period.nfl_week, at: new Date().toISOString() },
-  });
-}
-
 /* --------------------------- league administration ----------------------- */
 
 /** Commissioner-only, low-frequency, genuinely league-wide (teams, pool, scoring). */
@@ -4072,7 +4011,64 @@ export async function syncCoaches(db, { accountToken }) {
  * league's activity log already has the line that matters.
  */
 
-export const ADMIN_STEPS = ["deal", "processSchemes", "pullStats", "refreshPool", "finalize", "repairWeek"];
+export const ADMIN_STEPS = ["deal", "processSchemes", "pullStats", "refreshPool", "finalize", "repairWeek", "refreshKickoffs"];
+
+/**
+ * When this league's lineups lock - an ADMIN tool since 2026-12-10 (Scott: "each league
+ * automatic and no commissioner can change that", with the tool kept for him and Kyle to
+ * fix a specific league). Every league plays `gametime` - each player at his own kickoff
+ * - unless an admin switches it from the console's Tools tab. Commissioners have no way
+ * to change it (OQ-41 d).
+ *
+ * Not phase-gated: it is a league rule rather than a move in the week, and takes effect
+ * at once - switching to `weekly` after the week's first kickoff locks every lineup
+ * immediately. It never touches a manual lock. One line in the league's activity log
+ * says an admin changed it; admin_actions says which.
+ */
+export async function adminSetLineupLock(db, { accountToken, leagueId, mode }) {
+  const admin = await verifySiteAdmin(db, accountToken);
+  if (!admin) return fail(AUTH_ERRORS.notSiteAdmin.status, AUTH_ERRORS.notSiteAdmin.error);
+  if (!leagueId || typeof leagueId !== "string") return fail(400, "Which league?");
+  if (!LINEUP_LOCK_MODES.includes(mode)) {
+    return fail(400, "A lineup lock is either '" + LINEUP_LOCK_MODES.join("' or '") + "'.");
+  }
+  let ctx;
+  try {
+    ctx = await systemContext(db, leagueId);
+  } catch (e) {
+    if (/uuid/i.test(e.message)) return fail(404, "League not found.");
+    throw e;
+  }
+  if (ctx.error) return ctx.error;
+  if ((ctx.rows.leagues[0].mode ?? "season") === "lastdigit") return fail(400, "Last Digit has no lineups.");
+  const season = ctx.rows.seasons[0];
+  if (!season) return fail(404, "This league has no season.");
+  const before = normalizeLineupLock(season.lineup_lock);
+  if (before !== mode) {
+    const { error } = await db
+      .from("seasons")
+      .update({ lineup_lock: mode, version: (season.version ?? 1) + 1 })
+      .eq("id", season.id);
+    if (error) return fail(500, error.message);
+    const words = mode === LINEUP_LOCK.WEEKLY
+      ? "every lineup locks at the week's first kickoff"
+      : "each player locks at his own kickoff";
+    await db.from("events").insert({
+      season_id: season.id,
+      period_id: ctx.period?.id ?? null,
+      type: "auto",
+      text: "A Pigskin Poker admin changed the lineup lock: " + words + ".",
+    });
+    await recordAdminAction(db, {
+      league_id: leagueId,
+      admin_email: admin.email.trim().toLowerCase(),
+      action: "lineupLock:" + mode,
+      ok: true,
+      message: "Lineup lock - " + before + " -> " + mode,
+    });
+  }
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
 
 const COACH_RESULTS = ["Win", "Tie", "Loss"];
 const pts = (n) => (Math.round(Number(n || 0) * 10) / 10).toFixed(1);
@@ -4181,6 +4177,7 @@ const ADMIN_STEP_WORDS = {
   refreshPool: "Refresh Pool",
   finalize: "Finalize",
   repairWeek: "Put back a skipped week",
+  refreshKickoffs: "Refresh kickoff times",
 };
 
 async function recordAdminAction(db, entry) {
@@ -4255,6 +4252,21 @@ export async function adminStep(db, { accountToken, leagueId, step, expect, feed
     out = await pullStatsWith(db, leagueId, ctx, expect, feed);
   } else if (step === "refreshPool") {
     out = await refreshPoolWith(db, leagueId, ctx, expect, feed);
+  } else if (step === "refreshKickoffs") {
+    /* Off the commissioner's screen since 2026-12-10 (Scott: "the auto timer should have
+     * the schedule already"). The deal reads them; this re-reads them for the rare game
+     * moved after the deal. */
+    out = guard(ctx, "refreshKickoffs", expect, [vkey.period()]);
+    if (!out && !ctx.period) out = fail(404, "This league has no current week.");
+    if (!out) {
+      const outcome = await readKickoffs(db, ctx.period, ctx.rows.seasons[0]?.year, feed);
+      out = outcome.ok
+        ? good({
+          view: hydrate(await fetchLeagueRows(db, leagueId)),
+          report: { teams: outcome.count, nflWeek: ctx.period.nfl_week, at: new Date().toISOString() },
+        })
+        : fail(409, "Could not read the kickoff times - " + outcome.error + ". This week's are unchanged.", { reason: "kickoffs" });
+    }
   } else if (step === "repairWeek") {
     const n = Number(week);
     if (!Number.isInteger(n) || n < 1 || n > 18) out = fail(400, "Which week? A number from 1 to 18.");

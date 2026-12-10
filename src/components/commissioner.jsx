@@ -19,14 +19,9 @@ import {
   seatOf,
   seatsTaken,
   tableSeats,
-  LINEUP_LOCK,
   POSITIONS,
   deepClone,
   defaultAdvancement,
-  firstKickoff,
-  formatKickoff,
-  kickoffsFor,
-  lineupLockMode,
   playoffWeekSpan,
   savePlayoffSettings,
   advanceDeadlineWords,
@@ -169,100 +164,9 @@ export function CommNflWeekPanel({ state, onSetNflWeek }) {
 }
 
 
-/* When lineups stop being changeable - the one league option that changes how a whole
- * week feels to play.
- *
- * Both settings have always been describable; only one of them has ever been enforced,
- * and by hand. `gametime` is the rule the rules screen describes and the commissioner
- * has been pressing Lock for all afternoon. `weekly` is the fantasy-football default
- * most people arrive expecting: set it Thursday, and Thursday is the deadline.
- *
- * The times come from the NFL schedule (server/feed/nflverse.js), which is why this
- * panel says what it knows and offers to read it again - flex scheduling moves games,
- * and a lock is only as right as the kickoff it fires on.
- */
-export function CommLineupLockPanel({ state, onSetLineupLock, onRefreshKickoffs, kickoffReport }) {
-  const mode = lineupLockMode(state);
-  const kickoffs = kickoffsFor(state);
-  const teamsKnown = Object.keys(kickoffs).length;
-  const first = firstKickoff(kickoffs);
-  const readAt = (state._meta && state._meta.kickoffsReadAt) || null;
-  const nflWeek = (state._meta && state._meta.nflWeek) ?? null;
-  const [busy, setBusy] = useState(false);
-
-  const choose = async (next) => {
-    if (next === mode) return;
-    await onSetLineupLock(next);
-  };
-
-  return (
-    <div className="pp-card">
-      <h3 className="pp-h3">Lineup Lock</h3>
-      <p className="pp-sub">
-        When managers stop being able to move players in and out of their starting
-        lineup. This is a league rule - set it once and every week follows it.
-      </p>
-
-      <LockChoice
-        checked={mode === LINEUP_LOCK.GAMETIME}
-        onChoose={() => choose(LINEUP_LOCK.GAMETIME)}
-        title="Each player at his own kickoff"
-        body="A manager can keep changing his lineup all Sunday, but only with players
-              whose games have not started. The one o'clock starters lock at one; the
-              late window stays open."
-      />
-      <LockChoice
-        checked={mode === LINEUP_LOCK.WEEKLY}
-        onChoose={() => choose(LINEUP_LOCK.WEEKLY)}
-        title="Everyone at the week's first kickoff"
-        body="Thursday night in most weeks. Whatever a manager has in his lineup when the
-              first game starts is what plays, injuries and inactives included."
-      />
-
-      <p className="pp-sub" style={{ marginTop: 10 }}>
-        Either way you can still lock a single player by hand under Enter Stats, and a
-        manual lock always wins.
-      </p>
-
-      <h3 className="pp-h3" style={{ marginTop: 12 }}>Kickoff times</h3>
-      {teamsKnown === 0 ? (
-        <p className="pp-sub">
-          <strong>None read for this week.</strong> Nothing locks on the clock until they
-          are{nflWeek == null ? ", and this week is not mapped to an NFL week yet - set that first" : ""}.
-        </p>
-      ) : (
-        <p className="pp-sub">
-          {teamsKnown} team{teamsKnown === 1 ? "" : "s"} scheduled for NFL week {nflWeek}.
-          {first ? " First kickoff " + formatKickoff(first) + "." : ""}
-          {readAt ? " Read " + String(readAt).replace("T", " ").slice(0, 16) + " UTC." : ""}
-        </p>
-      )}
-      <button
-        className="pp-btn"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          try {
-            await onRefreshKickoffs();
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {busy ? "Reading..." : "Refresh Kickoff Times"}
-      </button>
-      {kickoffReport ? (
-        <p className="pp-sub" style={{ marginTop: 6 }}>
-          Read {kickoffReport.teams} team{kickoffReport.teams === 1 ? "" : "s"} for NFL week {kickoffReport.nflWeek}.
-        </p>
-      ) : null}
-      <p className="pp-sub" style={{ marginTop: 6 }}>
-        Read automatically when you deal a week. Worth pressing again if a game has been
-        flexed, because the lock fires on the time we hold.
-      </p>
-    </div>
-  );
-}
+/* No Lineup Lock card here since 2026-12-10 (Scott): not the commissioner's to change
+ * (OQ-41 d), and the Rules tab already tells everyone when lineups lock. The setting and
+ * the kickoff times it fires on live in the admin console's Tools tab. */
 
 /* OQ-29: the NFL injury report. Read on its own every few hours; this is the "now" button,
  * and the one place a commissioner can see when it was last read.
@@ -314,18 +218,6 @@ export function CommInjuryPanel({ state, onRefreshInjuries, injuryReport }) {
         </p>
       ) : null}
     </div>
-  );
-}
-
-function LockChoice({ checked, onChoose, title, body }) {
-  return (
-    <label className="pp-field" style={{ display: "flex", gap: 8, alignItems: "flex-start", cursor: "pointer" }}>
-      <input type="radio" checked={checked} onChange={onChoose} style={{ marginTop: 4 }} />
-      <span>
-        <strong>{title}</strong>
-        <span className="pp-sub" style={{ display: "block" }}>{body}</span>
-      </span>
-    </label>
   );
 }
 
@@ -598,7 +490,7 @@ export function CommWeekActionsPanel({ state, onDeal, onProcessSchemes, dealErro
   );
 }
 
-export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, submittedTeamIds, onSetNflWeek, onSetLineupLock, onRefreshKickoffs, kickoffReport, onRefreshInjuries, injuryReport, onSetAutoCycle, onSetNotifyMembers, onSetTimeZone }) {
+export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, submittedTeamIds, onSetNflWeek, onRefreshInjuries, injuryReport, onSetAutoCycle, onSetNotifyMembers, onSetTimeZone }) {
   return (
     <>
       <CommWeekActionsPanel
@@ -609,12 +501,6 @@ export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, sub
         submittedTeamIds={submittedTeamIds}
       />
       <CommNflWeekPanel state={state} onSetNflWeek={onSetNflWeek} />
-      <CommLineupLockPanel
-        state={state}
-        onSetLineupLock={onSetLineupLock}
-        onRefreshKickoffs={onRefreshKickoffs}
-        kickoffReport={kickoffReport}
-      />
       <CommInjuryPanel state={state} onRefreshInjuries={onRefreshInjuries} injuryReport={injuryReport} />
       <CommAutomationPanel state={state} onSetAutoCycle={onSetAutoCycle} />
       <CommTimeZonePanel state={state} onSetTimeZone={onSetTimeZone} />
@@ -1688,12 +1574,6 @@ export function CommSetupScreen(props) {
       </div>
       {isTable(props.state) ? null : <CommPlayoffsPanel state={props.state} onSave={props.onSavePlayoffSettings} />}
       <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />
-      <CommLineupLockPanel
-        state={props.state}
-        onSetLineupLock={props.onSetLineupLock}
-        onRefreshKickoffs={props.onRefreshKickoffs}
-        kickoffReport={props.kickoffReport}
-      />
       <CommAutomationPanel state={props.state} onSetAutoCycle={props.onSetAutoCycle} />
       <CommTimeZonePanel state={props.state} onSetTimeZone={props.onSetTimeZone} />
       <CommNotifyPanel state={props.state} onSetNotifyMembers={props.onSetNotifyMembers} />
@@ -1747,9 +1627,6 @@ export function CommissionerTab(props) {
           onSetNflWeek={props.onSetNflWeek}
           onSavePlayoffSettings={props.onSavePlayoffSettings}
           onSaveScoring={props.onSaveScoring}
-          onSetLineupLock={props.onSetLineupLock}
-          onRefreshKickoffs={props.onRefreshKickoffs}
-          kickoffReport={props.kickoffReport}
           onSetAutoCycle={props.onSetAutoCycle}
           onSetNotifyMembers={props.onSetNotifyMembers}
           onSetTimeZone={props.onSetTimeZone}
@@ -1777,7 +1654,7 @@ export function CommissionerTab(props) {
       )}
       {openSub === "seats" && <TableSeatsPanel state={props.state} onSetSeat={props.onSetSeat} onRenameTeam={props.onRenameTeam} lobbyOps={props.lobbyOps} myTeamId={props.myTeamId} />}
       {openSub === "teams" && <CommTeamsPanel state={props.state} onAddTeam={props.onAddTeam} onRenameTeam={props.onRenameTeam} onRemoveTeam={props.onRemoveTeam} />}
-      {openSub === "weeks" && <CommWeeksPanel state={props.state} onDeal={props.onDeal} onProcessSchemes={props.onProcessSchemes} dealError={props.dealError} submittedTeamIds={props.submittedTeamIds} onSetNflWeek={props.onSetNflWeek} onSetLineupLock={props.onSetLineupLock} onRefreshKickoffs={props.onRefreshKickoffs} kickoffReport={props.kickoffReport} onRefreshInjuries={props.onRefreshInjuries} injuryReport={props.injuryReport} onSetAutoCycle={props.onSetAutoCycle} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
+      {openSub === "weeks" && <CommWeeksPanel state={props.state} onDeal={props.onDeal} onProcessSchemes={props.onProcessSchemes} dealError={props.dealError} submittedTeamIds={props.submittedTeamIds} onSetNflWeek={props.onSetNflWeek} onRefreshInjuries={props.onRefreshInjuries} injuryReport={props.injuryReport} onSetAutoCycle={props.onSetAutoCycle} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
       {openSub === "roster-mgmt" && <CommManageRostersPanel state={props.state} onSwap={props.onSwap} onMoveStarter={props.onMoveStarter} onSubmitScheme={props.onSubmitScheme} />}
       {openSub === "pool" && <CommPlayerPoolPanel state={props.state} onAddPlayer={props.onAddPlayer} onSetStatus={props.onSetStatus} onDeletePlayer={props.onDeletePlayer} onRenamePlayer={props.onRenamePlayer} onRestorePlayer={props.onRestorePlayer} onRefreshPool={props.onRefreshPool} poolReport={props.poolReport} phase={props.state.currentPeriod.phase} />}
       {openSub === "scoring" && <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />}
