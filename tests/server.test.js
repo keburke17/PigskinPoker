@@ -160,6 +160,23 @@ const member = async (email, role, teamUuid) => {
   return acct.token;
 };
 
+/* The commissioner's Deal and Process Schemes went on 2026-12-10 (OQ-41). A test that
+ * needs a week dealt or its schemes run presses the admin's step, which is what the
+ * console's Tools tab does. `refresh: false` deals from the pool as it stands. */
+const STEP_ADMIN = "step-admin@example.test";
+async function stepAdmin() {
+  const acct = await accountFor(STEP_ADMIN);
+  await db.from("site_admins").upsert({ email: STEP_ADMIN, note: "test" }, { onConflict: "email" });
+  return acct.token;
+}
+const deal = async (id, opts = {}) =>
+  ops.adminStep(db, { accountToken: await stepAdmin(), leagueId: id, step: "deal", ...opts });
+const runSchemes = async (id) =>
+  ops.adminStep(db, { accountToken: await stepAdmin(), leagueId: id, step: "processSchemes" });
+afterAll(async () => {
+  try { await db.from("site_admins").delete().eq("email", STEP_ADMIN); } catch { /* no stack */ }
+});
+
 /** Fresh commissioner credential. */
 const asCommissioner = () => member("commissioner@example.test", "commissioner", null);
 
@@ -351,7 +368,7 @@ gate()("stat entry: versioning and phase guards", () => {
 
   it("refuses to deal while the week is in 'stats'", async () => {
     const token = await asCommissioner();
-    const r = await ops.dealPeriod(db, { leagueId, token, refresh: false });
+    const r = await deal(leagueId, { refresh: false });
     expect(r.status).toBe(409);
     expect(r.body.reason).toBe("phase");
   });
@@ -522,7 +539,7 @@ gate()("the weekly cycle, server-side", () => {
     expect(fin.status).toBe(200);
     expect(fin.body.view.currentPeriod).toEqual({ type: "week", number: 3, phase: "pre-deal" });
 
-    const dealt = await ops.dealPeriod(db, { leagueId, token, refresh: false });
+    const dealt = await deal(leagueId, { refresh: false });
     expect(dealt.status).toBe(200);
     expect(dealt.body.view.currentPeriod.phase).toBe("dealt");
     expect(dealt.body.view.teams.every((t) => t.roster !== null)).toBe(true);
@@ -580,7 +597,7 @@ gate()("the weekly cycle, server-side", () => {
     expect(nosy.status).toBe(403);
     expect(nosy.body.submittedTeamIds).toBeUndefined();
 
-    const proc = await ops.processSchemes(db, { leagueId, token });
+    const proc = await runSchemes(leagueId);
     expect(proc.status).toBe(200);
     expect(proc.body.view.currentPeriod.phase).toBe("schemes-processed");
 
@@ -667,7 +684,7 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
     const token = await asCommissioner();
 
     await ops.finalizePeriod(db, { leagueId, token });                  // week 2 -> week 3
-    const dealt = await ops.dealPeriod(db, { leagueId, token, refresh: false });
+    const dealt = await deal(leagueId, { refresh: false });
     expect(dealt.status).toBe(200);
 
     const mgr = await asManager(T1);
@@ -677,7 +694,7 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
     });
     expect(sub.status).toBe(200);
 
-    expect((await ops.processSchemes(db, { leagueId, token })).status).toBe(200);
+    expect((await runSchemes(leagueId)).status).toBe(200);
     const { data: resolved } = await db.from("schemes").select("id, resolved_at, outcome");
     expect(resolved.length).toBe(1);
     expect(resolved[0].resolved_at).toBeTruthy();
@@ -703,7 +720,7 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
     const slotsBefore = await countIn("roster_slots", week2);
 
     await ops.finalizePeriod(db, { leagueId, token });                  // week 2 -> week 3
-    const dealt = await ops.dealPeriod(db, { leagueId, token, refresh: false });
+    const dealt = await deal(leagueId, { refresh: false });
     const mgr = await asManager(T1);
     const qb = dealt.body.view.teams.find((t) => t.id === T1).roster.starters.QB;
     expect((await ops.submitScheme(db, {
@@ -1735,7 +1752,7 @@ gate()("the deal refreshes the pool first", () => {
       buildPool: ({ depthPlayers }) => ({ players: depthPlayers, gaps: [] }),
     };
 
-    const r = await ops.dealPeriod(db, { leagueId, token, feed });
+    const r = await deal(leagueId, { feed });
     expect(r.status).toBe(200);
 
     const { data: after } = await db.from("players").select("*").eq("league_id", leagueId);
@@ -1761,7 +1778,7 @@ gate()("the deal refreshes the pool first", () => {
     await preDeal();
     const feed = await import("../server/feed/fixture.js");
 
-    const r = await ops.dealPeriod(db, { leagueId, token, feed });
+    const r = await deal(leagueId, { feed });
     expect(r.status).toBe(200);
     expect(dealLogText(r.body.view)).toMatch(/Pool refreshed first/);
   });
@@ -1774,7 +1791,7 @@ gate()("the deal refreshes the pool first", () => {
       buildPool: () => ({ players: [], gaps: [] }),
     };
 
-    const r = await ops.dealPeriod(db, { leagueId, token, feed });
+    const r = await deal(leagueId, { feed });
     /* The week starts. A feed outage must never be able to stop it - that is the whole
      * reason the refresh is allowed to fail on its own. */
     expect(r.status).toBe(200);
@@ -1784,13 +1801,19 @@ gate()("the deal refreshes the pool first", () => {
     expect(dealLogText(r.body.view)).toMatch(/bad morning/);
   });
 
-  it("refuses the deal outright if the refresh fails for any other reason", async () => {
+  /* No commissioner's Deal since 2026-12-10 (OQ-41): the clock deals, or a site admin
+   * from Tools. A commissioner or a manager is refused before the pool is touched. */
+  it("deals for nobody but a site admin, and touches nothing when it refuses", async () => {
     await preDeal();
-    /* A manager, not the commissioner. The refresh refuses first and the deal is not
-     * attempted - one error rather than two, and no half-refreshed pool dealt from. */
-    const token = await asManager(T1);
-    const r = await ops.dealPeriod(db, { leagueId, token, feed: await import("../server/feed/fixture.js") });
-    expect(r.status).toBe(403);
+    expect(ops.dealPeriod).toBeUndefined();
+    expect(ops.processSchemes).toBeUndefined();
+    const feed = await import("../server/feed/fixture.js");
+    for (const accountToken of [await asCommissioner(), await asManager(T1), undefined]) {
+      const r = await ops.adminStep(db, { accountToken, leagueId, step: "deal", feed });
+      expect(r.status).toBe(403);
+      const proc = await ops.adminStep(db, { accountToken, leagueId, step: "processSchemes" });
+      expect(proc.status).toBe(403);
+    }
 
     const { data: periods } = await db.from("periods").select("phase, number, type");
     expect(periods.find((x) => x.number === 2 && x.type === "week").phase).toBe("pre-deal");
@@ -1820,7 +1843,7 @@ gate()("the deal refreshes the pool first", () => {
     const playing = new Set(Object.keys(kickoffs));
     expect(playing.size).toBe(26);
 
-    const r = await ops.dealPeriod(db, { leagueId, token, feed });
+    const r = await deal(leagueId, { feed });
     expect(r.status).toBe(200);
 
     const byId = new Map(r.body.view.playerPool.map((p) => [p.id, p]));
@@ -1901,8 +1924,8 @@ gate()("the NFL week mapping", () => {
     expect(before).toBe(2);
 
     await ops.finalizePeriod(db, { leagueId, token });   // rewrites week 2 as historical
-    await ops.dealPeriod(db, { leagueId, token, refresh: false }); // rewrites the new week
-    await ops.processSchemes(db, { leagueId, token });   // and again
+    await deal(leagueId, { refresh: false }); // rewrites the new week
+    await runSchemes(leagueId);   // and again
 
     expect((await current()).nfl_week).toBe(before);
     const week3 = (await periods()).find((p) => p.number === 3 && p.type === "week");
@@ -2327,7 +2350,7 @@ gate()("the lineup lock", () => {
     const feed = await import("../server/feed/fixture.js");
     const token = await asCommissioner();
     await ops.finalizePeriod(db, { leagueId, token });          // week 3, mapped to NFL week 3
-    const dealt = await ops.dealPeriod(db, { leagueId, token, feed });
+    const dealt = await deal(leagueId, { feed });
     expect(dealt.status).toBe(200);
 
     const { data: week3 } = await db
@@ -3606,7 +3629,7 @@ gate()("the scheduled weekly cycle", () => {
     await persistBlob(db, rows, bogus.state, { leagueKey: "demo", year: rows.seasons[0].year });
     const week3 = (await periodsOf()).find((p) => p.number === 3);
     await db.from("periods").update({ phase: "finalized", finalized_at: new Date().toISOString() }).eq("id", week3.id);
-    expect((await ops.dealPeriod(db, { leagueId, token, refresh: false })).status).toBe(200);
+    expect((await deal(leagueId, { refresh: false })).status).toBe(200);
     expect((await periodsOf()).find((p) => p.number === 4).phase).toBe("dealt");
     expect(await totals()).not.toEqual(afterWeek2);
     return { token, totals, afterWeek2, week3 };
@@ -3633,7 +3656,7 @@ gate()("the scheduled weekly cycle", () => {
     expect(await totals()).toEqual(afterWeek2);
 
     // And Week 3 deals as normal.
-    expect((await ops.dealPeriod(db, { leagueId, token, refresh: false })).status).toBe(200);
+    expect((await deal(leagueId, { refresh: false })).status).toBe(200);
     expect((await periodsOf()).find((p) => p.number === 3).phase).toBe("dealt");
   });
 
@@ -3884,7 +3907,7 @@ gate()("table mode", () => {
     expect(lobbyLine(v)).toEqual(joiners);
 
     // First come, first seated: the dealer plus the front two of the line.
-    const dealt = await ops.dealPeriod(db, { leagueId: t.id, token: t.dealer.token, refresh: false });
+    const dealt = await deal(t.id, { refresh: false });
     expect(dealt.status).toBe(200);
     expect(dealt.body.view._meta.seatedTeamIds).toEqual([v.teams[0].id, joiners[0], joiners[1]]);
     // ...who are seated for good now, and the other two keep their places.
@@ -3925,7 +3948,7 @@ gate()("table mode", () => {
     const teams = await Promise.all(t.players.map((p) => legacyOf(t.id, p.token)));
     await ops.setSeat(db, { leagueId: t.id, token: t.players[2].token, teamId: teams[2], seat: "sitting_out" });
 
-    const dealt = await ops.dealPeriod(db, { leagueId: t.id, token: t.dealer.token, refresh: false });
+    const dealt = await deal(t.id, { refresh: false });
     expect(dealt.status).toBe(200);
     const inHand = dealt.body.view._meta.seatedTeamIds;
     expect(inHand).toHaveLength(3); // the dealer and two of the three
@@ -3956,7 +3979,7 @@ gate()("table mode", () => {
     const t = await makeTable(4, 1);
     const me = await legacyOf(t.id, t.players[0].token);
     await ops.setSeat(db, { leagueId: t.id, token: t.players[0].token, teamId: me, seat: "sitting_out" });
-    const r = await ops.dealPeriod(db, { leagueId: t.id, token: t.dealer.token, refresh: false });
+    const r = await deal(t.id, { refresh: false });
     expect(r.status).toBe(400);
     expect(r.body.error).toMatch(/at least 2/);
     await cleanup();
@@ -4102,7 +4125,7 @@ gate()("table mode", () => {
     const t = await makeTable(3, 2);
     const [a] = t.players;
     const aTeam = await legacyOf(t.id, a.token);
-    const dealt = await ops.dealPeriod(db, { leagueId: t.id, token: t.dealer.token, refresh: false });
+    const dealt = await deal(t.id, { refresh: false });
     expect(dealt.body.view._meta.seatedTeamIds).toContain(aTeam);
 
     const gone = await ops.removeFromTable(db, { leagueId: t.id, token: t.dealer.token, teamId: aTeam });
@@ -4113,7 +4136,7 @@ gate()("table mode", () => {
     // ...but not in the next one.
     expect(nextHandTeamIds(gone.body.view)).not.toContain(aTeam);
 
-    expect((await ops.processSchemes(db, { leagueId: t.id, token: t.dealer.token })).status).toBe(200);
+    expect((await runSchemes(t.id)).status).toBe(200);
     const fin = await ops.finalizePeriod(db, { leagueId: t.id, token: t.dealer.token });
     expect(fin.status).toBe(200);
     expect((await ops.whoami(db, { leagueId: t.id, token: a.token })).status).not.toBe(200);
@@ -4181,7 +4204,7 @@ gate()("OQ-31: the weekly recap", () => {
   it("records what a steal did when schemes run, and the next recap uses it without repeating a line", async () => {
     const token = await asCommissioner();
     await ops.finalizePeriod(db, { leagueId, token });                  // week 2 -> week 3
-    const dealt = await ops.dealPeriod(db, { leagueId, token, refresh: false });
+    const dealt = await deal(leagueId, { refresh: false });
     expect(dealt.status).toBe(200);
 
     const mgr = await asManager(T1);
@@ -4190,7 +4213,7 @@ gate()("OQ-31: the weekly recap", () => {
       leagueId, token: mgr, teamId: T1, scheme: { type: "steal", position: "QB", playerId: qb },
     })).status).toBe(200);
 
-    const proc = await ops.processSchemes(db, { leagueId, token });
+    const proc = await runSchemes(leagueId);
     expect(proc.status).toBe(200);
     const week3 = await periodRow(3);
     const steal = (week3.scheme_moves || []).find((m) => m.teamId === T1);
@@ -4679,10 +4702,9 @@ gate()("site admin: the step buttons", () => {
     const fixture = await import("../server/feed/fixture.js");
     await ops.adminStep(db, { accountToken: token, leagueId, step: "finalize", feed: fixture });
     await ops.adminStep(db, { accountToken: token, leagueId, step: "deal", feed: fixture });
-    const comm = await asCommissioner();
     const [a, b] = await Promise.all([
       ops.adminStep(db, { accountToken: token, leagueId, step: "processSchemes" }),
-      ops.processSchemes(db, { leagueId, token: comm }),
+      ops.adminStep(db, { accountToken: token, leagueId, step: "processSchemes" }),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     expect(await phaseNow()).toMatchObject({ number: 3, phase: "schemes-processed" });
@@ -4806,7 +4828,7 @@ gate()("a season that starts itself", () => {
     expect((await ops.setSeasonStart(db, { leagueId, token, maxTeams: 1 })).status).toBe(400);
     expect((await ops.setSeasonStart(db, { leagueId, token, maxTeams: 2 })).status).toBe(200);
 
-    await ops.dealPeriod(db, { leagueId, token, refresh: false, feed });
+    await deal(leagueId, { refresh: false, feed });
     const after = await ops.setSeasonStart(db, { leagueId, token, startWeek: 7, feed, now: FRIDAY_WEEK3 });
     expect(after.status).toBe(409);
   });

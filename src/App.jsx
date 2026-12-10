@@ -80,7 +80,6 @@ export default function App() {
 
   const {
     view: state,
-    submittedTeamIds,
     poolReport,
     statsReport,
     identity,
@@ -379,8 +378,7 @@ export default function App() {
   /* Operation failures surface through the same banners the artifact used, so the
    * screens below did not change: a phase violation or a rejected write reads as a
    * deal/finalize error depending on which action raised it. */
-  const dealError = opError && opError.headline ? opError.headline : null;
-  const finalizeError = dealError;
+  const finalizeError = opError && opError.headline ? opError.headline : null;
 
   const onLogout = async () => {
     try {
@@ -420,7 +418,6 @@ export default function App() {
   };
 
   /* ---- commissioner: the weekly cycle ---- */
-  const onDeal = () => ops.dealPeriod();
   const onRefreshPool = () => ops.refreshPlayerPool();
   const onPullStats = () => ops.pullStats();
   const onSetNflWeek = (week) => ops.setNflWeek(week);
@@ -433,7 +430,6 @@ export default function App() {
   const onSetSeat = (teamId, seat) => ops.setSeat(teamId, seat);
   /* OQ-39: the table's lobby. One object so the Dealer tab can hand it down whole. */
   const lobbyOps = { seats: ops.setTableSeats, fill: ops.setTableFill, reorder: ops.reorderLobby, flag: ops.setLobbyFlag, remove: ops.removeFromTable };
-  const onProcessSchemes = () => ops.processSchemes();
   const onFinalize = () => ops.finalizePeriod();
   const onToggleRosterLock = () => ops.toggleRosterLock();
 
@@ -1025,8 +1021,6 @@ export default function App() {
               onSetSeat={onSetSeat} lobbyOps={lobbyOps} myTeamId={myTeam ? myTeam.id : null}
               onAddTeam={onAddTeam} onRenameTeam={onRenameTeam} onRemoveTeam={onRemoveTeam}
               invites={invites} onCreateInvite={onCreateInvite} onRevokeInvite={onRevokeInvite}
-              onDeal={onDeal} onProcessSchemes={onProcessSchemes} dealError={dealError}
-              submittedTeamIds={submittedTeamIds}
               onSwap={onSwap} onMoveStarter={onMoveStarter} onSubmitScheme={onSubmitScheme}
               onAddPlayer={onAddPlayer} onSetStatus={onSetStatus} onDeletePlayer={onDeletePlayer} onRenamePlayer={onRenamePlayer} onRestorePlayer={onRestorePlayer}
               onRefreshPool={onRefreshPool} poolReport={poolReport}

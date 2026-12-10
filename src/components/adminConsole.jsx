@@ -384,10 +384,10 @@ function FixIt({ data, store, leagueId, onDone }) {
         <h3 className="pp-h3">{w}</h3>
         <p className="pp-sub">{cur ? PHASE_HELP[cur.phase] ?? cur.phase : "No current week."}</p>
         <p className="pp-sub">
-          These are the commissioner's buttons, pressed from here. They run the same steps the
-          commissioner's buttons and the clock run, and refuse the same way: a button that does not fit
-          where the week is will not run, and if the clock or the commissioner moves the week
-          first, yours is turned away rather than run twice. The league's activity log will
+          The clock presses these by itself; they are here to fix a league. They run the same
+          steps the clock runs, and refuse the same way: a button that does not fit where the
+          week is will not run, and if the week has already moved, yours is turned away rather
+          than run twice. The league's activity log will
           say "a Pigskin Poker admin"; which of you it was is kept below.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>

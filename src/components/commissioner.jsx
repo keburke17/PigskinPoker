@@ -29,14 +29,13 @@ import {
   leagueEmailOn,
   leagueTimeZone,
   periodLabel,
-  periodTitle,
   periodTeamIds,
   periodTeams,
   standingsPointsArray,
   ARROW,
 } from "../engine/index.js";
 import { MyTeamTab } from "./MyTeamTab.jsx";
-import { ConfirmButton, EmptyState, ErrorBanner, SuitBadge, Tag, TypedConfirm } from "./atoms.jsx";
+import { ConfirmButton, EmptyState, SuitBadge, Tag, TypedConfirm } from "./atoms.jsx";
 import { LiveStatsTab } from "./stats.jsx";
 
 export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam }) {
@@ -281,80 +280,12 @@ export function CommNotifyPanel({ state, onSetNotifyMembers }) {
   );
 }
 
-/* Split out of CommWeeksPanel so the setup screen can end on the Deal button without
- * copying it (2026-09-08). Same component in both places - the Weeks tab renders it
- * first, above NFL week / lineup lock / automation; the setup screen renders it LAST, as
- * step 5, with everything else already scrolled past. */
-export function CommWeekActionsPanel({ state, onDeal, onProcessSchemes, dealError, submittedTeamIds }) {
-  const teams = periodTeams(state);
-  /* `state.schemes` only ever holds what THIS browser was told, and a manager's
-   * pending scheme is hidden from every browser read by design - so on the
-   * commissioner's screen it counted his own submissions and nobody else's.
-   * submittedTeamIds is the server's answer to "who is in?", asked by the one
-   * person entitled to it. Null means we have not been told, and the old
-   * behaviour stands. See server/operations.js schemeStatus. */
-  const hasSubmitted = submittedTeamIds
-    ? (t) => submittedTeamIds.includes(t.id)
-    : (t) => !!state.schemes[t.id];
-  const submitted = teams.filter(hasSubmitted);
-  const pending = teams.filter((t) => !hasSubmitted(t));
-  const phase = state.currentPeriod.phase;
-  return (
-    <div className="pp-card">
-      <h3 className="pp-h3">{periodTitle(state)} - {phase.replace("-", " ")}</h3>
-      {dealError ? <ErrorBanner message={dealError} /> : null}
-      {phase === "pre-deal" && (
-        <>
-          {/* ISSUE #24. This used to read "Deal a fresh roster to 0 teams for Week 1."
-            * over a disabled button with no reason given - the one screen a new
-            * commissioner opens looking for the start button. The button is disabled on
-            * the same condition as before; only the explanation is new.
-            *
-            * The no-teams line names no tab: this card renders on the Weeks tab AND at
-            * the foot of the setup screen (OQ-23), where Teams is up the same page. */}
-          {teams.length === 0 ? (
-            <p className="pp-sub">
-              No teams to deal to yet. Add them first - a league needs at least one team
-              before {periodTitle(state)} can be dealt.
-            </p>
-          ) : (
-            <>
-              <p className="pp-sub">Deal a fresh roster to {teams.length} team{teams.length === 1 ? "" : "s"} for {periodTitle(state)}.</p>
-              {/* Says what the button does now that it does two things. If the feed is
-                  down the deal still goes ahead on the current pool and the activity log
-                  says so - see dealPeriod in server/operations.js. */}
-              <p className="pp-sub">This pulls the latest depth charts first, so you deal from live rosters. If the feed can't be reached, it deals from the pool as it stands.</p>
-            </>
-          )}
-          <button className="pp-btn pp-btn-gold" disabled={teams.length === 0} onClick={onDeal}>Refresh Pool &amp; Deal Rosters</button>        </>
-      )}
-      {phase === "dealt" && (
-        <>
-          <p className="pp-sub">{submitted.length} of {teams.length} teams have submitted a scheme.</p>
-          {pending.length > 0 && <p className="pp-sub">Still pending: {pending.map((t) => t.name).join(", ")}</p>}
-          <button className="pp-btn pp-btn-gold" onClick={onProcessSchemes}>Process Schemes</button>
-        </>
-      )}
-      {phase === "schemes-processed" && (
-        <p className="pp-sub">
-          Schemes have been processed. Head to Enter Stats to lock the rosters for the
-          weekend, fill in the results and finalize.
-        </p>
-      )}
-    </div>
-  );
-}
-
-export function CommWeeksPanel({ state, onDeal, onProcessSchemes, dealError, submittedTeamIds, onSetNflWeek, onSetNotifyMembers, onSetTimeZone }) {
+/* No week card since 2026-12-10 (OQ-41, Scott: "no commish needs these buttons since it
+ * is all automatic"). The clock deals and runs the schemes; a site admin can press either
+ * from the admin console's Tools tab. */
+export function CommWeeksPanel({ state, onSetNflWeek, onSetNotifyMembers, onSetTimeZone }) {
   return (
     <>
-      <CommWeekActionsPanel
-        state={state}
-        onDeal={onDeal}
-        onProcessSchemes={onProcessSchemes}
-        dealError={dealError}
-        submittedTeamIds={submittedTeamIds}
-      />
       <CommNflWeekPanel state={state} onSetNflWeek={onSetNflWeek} />
       <CommTimeZonePanel state={state} onSetTimeZone={onSetTimeZone} />
       <CommNotifyPanel state={state} onSetNotifyMembers={onSetNotifyMembers} />
@@ -1287,7 +1218,9 @@ export function CommSetupChecklist({ state }) {
       label: "Set when the playoffs start",
       note: "The playoffs will not start on their own until this league picks a week.",
     },
-    { done: false, label: "Deal " + periodLabel(state.currentPeriod), note: "Every team gets a fresh random 12-player roster. It is the last thing on this page." },
+    /* No Deal button since 2026-12-10 (OQ-41). A league with a start week deals itself;
+     * one made before start weeks existed is dealt by a site admin. */
+    { done: false, label: periodLabel(state.currentPeriod) + " is dealt for you", note: "Every team gets a fresh random 12-player roster. A Pigskin Poker admin deals this league's first week." },
   ];
   const intro = start
     ? "Three steps, in the order they appear below. This league runs itself from the first deal on - this disappears once Week " + start + " is dealt."
@@ -1337,8 +1270,8 @@ export function CommSetupChecklist({ state }) {
  * rates have defaults that play perfectly well, and the playoff week does not. Lineup
  * lock and automation follow, as the two rules a league can leave exactly as they are.
  *
- * The deal card is LAST on purpose. It is step 5, it is the one thing on this page that
- * cannot be taken back, and reaching it means having scrolled past everything else.
+ * There is no deal card at the foot any more (OQ-41, 2026-12-10): the first week deals
+ * itself at its start week, or a site admin deals it from the console's Tools tab.
  */
 function TableSetupChecklist({ state }) {
   const seated = periodTeamIds(state).length;
@@ -1364,10 +1297,10 @@ function TableSetupChecklist({ state }) {
     { done: !!(state._meta && state._meta.nflWeek), label: "Set the NFL week", note: "Optional - it is what Pull Stats reads from." },
     {
       done: false,
-      label: "Deal the first week",
-      note: seated >= TABLE_MIN_PLAYERS
+      label: "The first week is dealt for you",
+      note: (seated >= TABLE_MIN_PLAYERS
         ? seated + " players seated. Everyone seated gets a fresh 12-player roster."
-        : "A week needs at least " + TABLE_MIN_PLAYERS + " players seated - you and one more.",
+        : "A week needs at least " + TABLE_MIN_PLAYERS + " players seated - you and one more.") + " A Pigskin Poker admin deals this table's first week.",
     },
   ];
   return (
@@ -1429,13 +1362,6 @@ export function CommSetupScreen(props) {
       <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />
       <CommTimeZonePanel state={props.state} onSetTimeZone={props.onSetTimeZone} />
       <CommNotifyPanel state={props.state} onSetNotifyMembers={props.onSetNotifyMembers} />
-      <CommWeekActionsPanel
-        state={props.state}
-        onDeal={props.onDeal}
-        onProcessSchemes={props.onProcessSchemes}
-        dealError={props.dealError}
-        submittedTeamIds={props.submittedTeamIds}
-      />
     </>
   );
 }
@@ -1484,10 +1410,6 @@ export function CommissionerTab(props) {
           onSetSeat={props.onSetSeat}
           lobbyOps={props.lobbyOps}
           myTeamId={props.myTeamId}
-          onDeal={props.onDeal}
-          onProcessSchemes={props.onProcessSchemes}
-          dealError={props.dealError}
-          submittedTeamIds={props.submittedTeamIds}
         />
       ) : null}
       <div className="pp-subnav">
@@ -1504,7 +1426,7 @@ export function CommissionerTab(props) {
       )}
       {openSub === "seats" && <TableSeatsPanel state={props.state} onSetSeat={props.onSetSeat} onRenameTeam={props.onRenameTeam} lobbyOps={props.lobbyOps} myTeamId={props.myTeamId} />}
       {openSub === "teams" && <CommTeamsPanel state={props.state} onAddTeam={props.onAddTeam} onRenameTeam={props.onRenameTeam} onRemoveTeam={props.onRemoveTeam} />}
-      {openSub === "weeks" && <CommWeeksPanel state={props.state} onDeal={props.onDeal} onProcessSchemes={props.onProcessSchemes} dealError={props.dealError} submittedTeamIds={props.submittedTeamIds} onSetNflWeek={props.onSetNflWeek} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
+      {openSub === "weeks" && <CommWeeksPanel state={props.state} onSetNflWeek={props.onSetNflWeek} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
       {openSub === "roster-mgmt" && <CommManageRostersPanel state={props.state} onSwap={props.onSwap} onMoveStarter={props.onMoveStarter} onSubmitScheme={props.onSubmitScheme} />}
       {openSub === "pool" && <CommPlayerPoolPanel state={props.state} onAddPlayer={props.onAddPlayer} onSetStatus={props.onSetStatus} onDeletePlayer={props.onDeletePlayer} onRenamePlayer={props.onRenamePlayer} onRestorePlayer={props.onRestorePlayer} onRefreshPool={props.onRefreshPool} poolReport={props.poolReport} phase={props.state.currentPeriod.phase} />}
       {openSub === "scoring" && <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />}
