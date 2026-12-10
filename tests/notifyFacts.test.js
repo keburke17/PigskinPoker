@@ -121,12 +121,13 @@ describe("the lineup lock sentence", () => {
     expect(words).toContain("1:00pm");
   });
 
-  it("names one time in a weekly league", () => {
+  /* OQ-41 (d), built 2026-12-10: no league locks every lineup at once any more. */
+  it("tells a league still set to weekly the per-player rule", () => {
     const v = view();
+    const gametime = lockWords(v, NOW);
     v._meta.lineupLock = "weekly";
-    const words = lockWords(v, NOW);
-    expect(words).toContain("first kickoff");
-    expect(words).toContain("1:00pm");
+    expect(lockWords(v, NOW)).toBe(gametime);
+    expect(lockWords(v, NOW)).not.toContain("first kickoff");
   });
 
   /* A week whose schedule has not been read yet: the shape of the rule, with no time

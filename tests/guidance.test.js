@@ -127,16 +127,16 @@ describe("the lock copy tells the truth about when things freeze", () => {
     expect(step.detail).toMatch(/still swap/i);
   });
 
-  it("says the lineup is closing instead, in a weekly league", () => {
+  /* OQ-41 (d), built 2026-12-10: the lineup lock is no longer a choice. A league whose
+   * stored setting still says weekly is told exactly what a per-player league is told. */
+  it("tells a league still set to weekly the per-player rule, like everyone else", () => {
     const step = nextStep(
       weeklyLeague({ currentPeriod: { type: "week", number: 4, phase: "dealt" }, rosterLocked: true }),
       "manager",
       withRoster(team)
     );
-    expect(step.detail).toMatch(/first kickoff/i);
-    /* The one thing that must NOT survive the switch: telling a manager whose lineup
-     * closed on Thursday that he can still swap. */
-    expect(step.detail).not.toMatch(/still swap/i);
+    expect(step.detail).toMatch(/still swap/i);
+    expect(step.detail).not.toMatch(/first kickoff/i);
   });
 
   it("never describes the rule the league is not playing", () => {
@@ -164,10 +164,10 @@ describe("the lock copy tells the truth about when things freeze", () => {
           // Neither league invents a weekday, a scheme clock, or a midnight.
           expect(gametimeText).not.toMatch(/thursday|sunday night|deadline of|midnight/i);
           expect(weeklyText).not.toMatch(/thursday|sunday night|deadline of|midnight/i);
-          // A gametime league is never given a single league-wide lineup deadline.
+          // No league is given a single league-wide lineup deadline any more.
           expect(gametimeText).not.toMatch(/first kickoff/i);
-          // A weekly league is never told the later games are still open to it.
-          expect(weeklyText).not.toMatch(/has not started|own game kicks off/i);
+          // A stored "weekly" changes nothing: the same words either way.
+          expect(weeklyText).toBe(gametimeText);
         }
       }
     }

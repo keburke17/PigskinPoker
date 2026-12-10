@@ -46,11 +46,9 @@ import { selectFeed } from "./feed/index.js";
 import { sharedFeed } from "./feed/shared.js";
 import {
   LINEUP_LOCK,
-  LINEUP_LOCK_MODES,
   dealRosters,
   finalizeCurrentPeriod,
   lockedByClock,
-  normalizeLineupLock,
   newSeed,
   periodTeamIds,
   processSchemes as engineProcessSchemes,
@@ -207,7 +205,9 @@ function guard(ctx, opName, expect, keys) {
  * whose times were never read) is never locked by the clock.
  */
 function kickoffLock(ctx, now = Date.now()) {
-  const mode = normalizeLineupLock(ctx.rows.seasons[0]?.lineup_lock);
+  /* Every league locks each player at his own kickoff (OQ-41 d, 2026-12-10); the column
+   * is no longer read - see lineupLockMode in src/engine/lineupLock.js. */
+  const mode = LINEUP_LOCK.GAMETIME;
   const kickoffs = ctx.period?.kickoffs ?? {};
   return (playerId) => {
     if (!playerId) return null;
@@ -2446,44 +2446,6 @@ export async function setNflWeek(db, { leagueId, token, nflWeek, expect, feed })
   } else {
     await readKickoffs(db, { ...ctx.period, nfl_week: week }, ctx.rows.seasons[0]?.year, feed);
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
-}
-
-/**
- * Choose when this league's lineups stop being changeable.
- *
- * The whole option, in one column. `gametime` is what every league has always played -
- * each player locked when his own game kicked off, which until now the commissioner
- * enforced by pressing Lock on each of them. `weekly` locks every lineup at the first
- * kickoff of the week, so what a manager has on Thursday evening is what plays.
- *
- * NOT PHASE-GATED, and deliberately so: this is a league rule rather than a move in the
- * week, and there is no phase in which a commissioner should be unable to say what his
- * league plays. It takes effect immediately, which mid-week means it can lock lineups
- * that were open a second ago (switching to `weekly` after Thursday night) or reopen
- * ones that had locked (switching back to `gametime` on Sunday morning, where only the
- * teams already playing stay locked). It never touches a manual lock either way.
- */
-export async function setLineupLock(db, { leagueId, token, mode, expect }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  const bad = guard(ctx, "setLineupLock", expect, [vkey.season()]);
-  if (bad) return bad;
-
-  if (!LINEUP_LOCK_MODES.includes(mode)) {
-    return fail(400, "A lineup lock is either '" + LINEUP_LOCK_MODES.join("' or '") + "'.");
-  }
-  const season = ctx.rows.seasons[0];
-  if (!season) return fail(404, "This league has no season.");
-
-  const { error } = await db
-    .from("seasons")
-    .update({ lineup_lock: mode, version: (season.version ?? 1) + 1 })
-    .eq("id", season.id);
-  if (error) return fail(500, error.message);
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
 

@@ -119,7 +119,11 @@ describe("gametime: each player at his own kickoff", () => {
   });
 });
 
-describe("weekly: everybody at the week's first kickoff", () => {
+/* OQ-41 (d), Scott 2026-11-26, built 2026-12-10: every league locks each player at his own
+ * kickoff. A league whose stored setting still says weekly plays per-player like everyone
+ * else - the column is no longer read. The weekly rule survives only as lockTimeFor's
+ * answer for an explicit mode, so reversing the decision is one function. */
+describe("a league still set to weekly locks each player at his own kickoff", () => {
   const s = state({ _meta: { lineupLock: LINEUP_LOCK.WEEKLY, kickoffs: KICKOFFS } });
 
   it("locks on the earliest game of the week, whichever weekday that is", () => {
@@ -132,13 +136,15 @@ describe("weekly: everybody at the week's first kickoff", () => {
     ["p1", "p2", "p3", "p4"].forEach((id) => expect(isPlayerLocked(s, id, justBefore)).toBe(false));
   });
 
-  it("locks the whole roster at once - the bye-week player included", () => {
+  it("locks only the Thursday player after the first kickoff - the rest stay open", () => {
     const after = at(THU) + 1000;
-    ["p1", "p2", "p3", "p4"].forEach((id) => expect(isPlayerLocked(s, id, after)).toBe(true));
+    expect(isPlayerLocked(s, "p1", after)).toBe(true);
+    ["p2", "p3", "p4"].forEach((id) => expect(isPlayerLocked(s, id, after)).toBe(false));
   });
 
-  it("says which rule refused the swap", () => {
-    expect(lockReason(s, "p3", at(THU) + 1000)).toMatch(/first kickoff/);
+  it("never says the first kickoff refused the swap", () => {
+    expect(lockReason(s, "p3", at(THU) + 1000)).toBe(null);
+    expect(lockReason(s, "p3", at(LATE))).toMatch(/Los Angeles Rams/);
     expect(lockReason(state(), "p3", at(LATE))).toMatch(/Los Angeles Rams/);
     expect(lockReason(state(), "p3", at(EARLY))).toBe(null);
   });

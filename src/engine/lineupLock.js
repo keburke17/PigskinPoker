@@ -44,9 +44,19 @@ export function normalizeLineupLock(mode) {
   return LINEUP_LOCK_MODES.includes(mode) ? mode : DEFAULT_LINEUP_LOCK;
 }
 
-/** The policy a view is playing under. */
+/**
+ * The policy a view is playing under: EVERY LEAGUE, each player at his own kickoff.
+ *
+ * OQ-41 (d), Scott 2026-11-26, built 2026-12-10: the choice between the two policies is
+ * gone. `seasons.lineup_lock` is still in the database and in `_meta`, and NOTHING READS
+ * IT - the same shape as `standingsPointsOverride` (OQ-13): the column survives so the
+ * decision is one line to reverse. The weekly policy is still described above and still
+ * answered by lockTimeFor for an explicit mode, so reversing it is this function alone.
+ * Do not "wire the column back up" because it looks orphaned.
+ */
+// eslint-disable-next-line no-unused-vars
 export function lineupLockMode(state) {
-  return normalizeLineupLock(state && state._meta ? state._meta.lineupLock : null);
+  return LINEUP_LOCK.GAMETIME;
 }
 
 /** This period's kickoffs: NFL team name -> a game entry. Empty when unknown. */

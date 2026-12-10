@@ -489,14 +489,6 @@ export function useLeague(store) {
     [store, immediate]
   );
 
-  /* When this league's lineups lock: each player at his own kickoff, or every lineup
-   * at the week's first one. A league rule rather than a weekly move - pressed once and
-   * then left alone. See src/engine/lineupLock.js. */
-  const setLineupLock = useCallback(
-    (mode) => immediate("setLineupLock", () => store.setLineupLock(mode, versions())),
-    [store, immediate]
-  );
-
   /* Re-read this week's kickoff times. Flex scheduling moves Sunday games, and the lock
    * is only as right as the times it fires on. Reports what it found, for the same
    * reason the pool refresh does: pressing it and being told nothing is no use. */
@@ -659,7 +651,6 @@ export function useLeague(store) {
       pullStats,
       setNflWeek,
       setSeasonStart,
-      setLineupLock,
       refreshKickoffs,
       refreshInjuries,
       setAutoPullStats,

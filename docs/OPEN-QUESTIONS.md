@@ -2846,7 +2846,10 @@ only an admin, or the feed's own correction.
   finalized, but a correction before Thursday 3am still changes its scores, places and
   standings if it changes anything.
 - **(c) Yes** - fewer than two teams at the start week pushes the start back a week by itself.
-- **(d) Yes** - lineups lock at each player's own kickoff.
+- **(d) Yes** - lineups lock at each player's own kickoff. **Built 2026-12-10:** the choice
+  and its route are gone, and every league plays per-player whatever `seasons.lineup_lock`
+  says. Scott confirmed both live leagues were already per-player, so none of them moved.
+  The column is kept and unread (`lineupLockMode` in `src/engine/lineupLock.js`).
 - **(e)** The commissioner either hand-picks teams or sets the game to deal them
   automatically. Anyone without a team at the start is given a random one.
 
