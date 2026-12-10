@@ -853,6 +853,14 @@
   padding:2px 7px; border-radius:4px; white-space:nowrap;
 }
 
+/* The Wednesday-game banner (OQ-40, 2026-12-10). Gold, not red: it is a heads-up about
+ * the week, not an error. */
+.pp-wed-banner{
+  margin-bottom:14px; padding:10px 12px; border-radius:var(--radius-sm);
+  border:1px solid var(--gold-bright); color:var(--text); font-size:13px; line-height:1.45;
+  background: color-mix(in srgb, var(--gold-bright) 16%, var(--surface));
+}
+.pp-wed-banner strong{ color:var(--gold-bright); }
 .pp-ticket{
   display:flex; align-items:center; gap:12px; width:100%; text-align:left; cursor:pointer;
   margin-bottom:14px; padding:12px 14px; border-radius:var(--radius);

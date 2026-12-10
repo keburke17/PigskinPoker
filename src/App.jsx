@@ -42,7 +42,7 @@ import { RosterHubTab } from "./components/RosterHubTab.jsx";
 import { ScoreboardTab } from "./components/ScoreboardTab.jsx";
 import { RulesTab } from "./components/RulesTab.jsx";
 import { WelcomeOverlay } from "./components/WelcomeOverlay.jsx";
-import { isBrandNewLeague } from "./components/guidance.js";
+import { isBrandNewLeague, wednesdayBanner } from "./components/guidance.js";
 import { hasBeenWelcomed, hasSeenRecap, markRecapSeen, markWelcomed } from "./storage/firstRun.js";
 import { readColorScheme, saveColorScheme } from "./storage/colorScheme.js";
 import { RecapReminder, WeeklyRecap } from "./components/weeklyRecap.jsx";
@@ -794,6 +794,7 @@ export default function App() {
    * before recaps existed simply has none. */
   const recapBox = state._meta && state._meta.recaps;
   const myRecap = myTeam && recapBox ? recapBox.byTeam[myTeam.id] || null : null;
+  const wedBanner = wednesdayBanner(state);
   const recapKey = myRecap ? String(state._meta.seasonId) + ":" + recapBox.week : null;
   const showRecap = !!myRecap && !showWelcome && (
     recapReopened === recapKey ||
@@ -988,6 +989,13 @@ export default function App() {
           </div>
         ) : (
         <div style={{ paddingTop: 14 }}>
+          {/* OQ-40's banner (Scott, 2026-12-10): a Wednesday-game week, from the deal until
+            * schemes are processed, on every tab. See wednesdayBanner in guidance.js. */}
+          {wedBanner ? (
+            <div className="pp-wed-banner" role="status">
+              <strong>{wedBanner.headline}</strong> {wedBanner.detail}
+            </div>
+          ) : null}
           {/* Your scheme on every tab until it processes, and on My Team and Rosters a small
             * line saying what it did (Scott, 2026-10-16). The Week screen carries the full
             * answer in Around the league, so the strip is left off it on purpose. See

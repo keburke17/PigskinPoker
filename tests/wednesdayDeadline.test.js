@@ -100,3 +100,36 @@ describe("the clock", () => {
     expect(new Date(r.at).toISOString()).toBe("2026-11-25T08:00:00.000Z");
   });
 });
+
+/* The banner (Scott, 2026-12-10): across the league's pages in a Wednesday-game week,
+ * from the deal until schemes are processed. Lineups still lock player by player. */
+describe("the Wednesday banner", async () => {
+  const { wednesdayBanner } = await import("../src/components/guidance.js");
+  const league = (kickoffs, { phase = "dealt", dealtAt = TUESDAY_DEAL, auto = true, lock } = {}) => ({
+    currentPeriod: { type: "week", number: 12, phase },
+    _meta: { kickoffs, tz: ET, dealtAt, autoProcessSchemes: auto, ...(lock ? { lineupLock: lock } : {}) },
+  });
+
+  it("shows from the deal in a Wednesday-game week, and says lineups lock at kickoff", () => {
+    const b = wednesdayBanner(league(WED_WEEK));
+    expect(b.headline).toMatch(/^Wednesday game this week: schemes process Wednesday 3am/);
+    expect(b.detail).toBe("Wednesday-game players lock at kickoff, so set your lineup before then.");
+  });
+  it("goes once schemes are processed, and is not up before the deal", () => {
+    expect(wednesdayBanner(league(WED_WEEK, { phase: "schemes-processed" }))).toBeNull();
+    expect(wednesdayBanner(league(WED_WEEK, { phase: "stats" }))).toBeNull();
+    expect(wednesdayBanner(league(WED_WEEK, { phase: "pre-deal" }))).toBeNull();
+  });
+  it("never shows in an ordinary week", () => {
+    expect(wednesdayBanner(league(NORMAL_WEEK))).toBeNull();
+  });
+  it("not when the week was dealt late and falls back to Thursday", () => {
+    expect(wednesdayBanner(league(WED_WEEK, { dealtAt: "2026-11-25T15:00:00Z" }))).toBeNull();
+  });
+  it("not when schemes are not on the clock - nothing happens at 3am then", () => {
+    expect(wednesdayBanner(league(WED_WEEK, { auto: false }))).toBeNull();
+  });
+  it("tells a league that locks every lineup at the first kickoff exactly that", () => {
+    expect(wednesdayBanner(league(WED_WEEK, { lock: "weekly" })).detail).toMatch(/^Every lineup locks when the Wednesday game kicks off/);
+  });
+});
