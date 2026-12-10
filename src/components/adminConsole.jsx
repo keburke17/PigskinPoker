@@ -19,7 +19,7 @@ import { ScoreboardTab } from "./ScoreboardTab.jsx";
 import { RosterHubTab } from "./RosterHubTab.jsx";
 import { LeagueHomeTab } from "./LeagueHomeTab.jsx";
 import { ActivityPanel } from "./standings.jsx";
-import { LINEUP_LOCK, STARTER_SLOTS, STAT_CATEGORIES, computeStarterPoints, firstKickoff, formatKickoff, kickoffsFor, lineupLockMode, periodTeams, roundPoints } from "../engine/index.js";
+import { LINEUP_LOCK, STARTER_SLOTS, advanceDeadlineWords, standardSchemeDeadlineWords, STAT_CATEGORIES, computeStarterPoints, firstKickoff, formatKickoff, kickoffsFor, lineupLockMode, periodTeams, roundPoints } from "../engine/index.js";
 
 /* Times in the viewer's own clock, short: "Tue Nov 24, 6:02 AM". */
 const when = (iso) => {
@@ -409,6 +409,8 @@ function FixIt({ data, store, leagueId, onDone }) {
 
       <StatCorrection data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
+      <ClockTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
+
       <LineupLockTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
       <InjuryTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
@@ -597,6 +599,55 @@ function StatCorrection({ data, store, leagueId, onDone }) {
 }
 
 /* ------------------------------------------------------------- lineup lock -- */
+
+/* Scott, 2026-12-10 (OQ-41): every league runs on the clock and no commissioner can
+ * turn it off. He and Kyle keep the three switches here, to stop one league that has
+ * gone wrong or to put an older league onto the clock. Each saves the moment it is
+ * ticked, after a confirm. */
+function ClockTool({ data, store, leagueId, onDone }) {
+  const state = data.view;
+  const auto = data.league?.auto || {};
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  if (data.league?.mode === "lastdigit") return null;
+  const schemesAt = state ? standardSchemeDeadlineWords(state) : "Thursday 3am";
+  const advanceAt = state ? advanceDeadlineWords(state) : "Tuesday 6am";
+  const flip = async (key, next, label) => {
+    const words = next
+      ? "Turn ON for this league: " + label + "."
+      : "Turn OFF for this league: " + label + ".\n\nNothing will do it until somebody presses the button for it here.";
+    if (!globalThis.confirm?.(words + "\n\nThe league's activity log will say an admin changed it.")) return;
+    setBusy(true); setMsg(null);
+    const r = await store.adminSetClock(leagueId, { [key]: next });
+    setBusy(false);
+    setMsg(r?.ok ? { good: true, text: "Clock changed." } : { good: false, text: "Not changed: " + (r?.message || "unknown error") });
+    onDone();
+  };
+  const row = (key, label, body) => (
+    <label className="pp-field" style={{ display: "flex", gap: 8, alignItems: "flex-start", cursor: busy ? "wait" : "pointer" }}>
+      <input type="checkbox" checked={!!auto[key]} disabled={busy} style={{ marginTop: 4 }} onChange={(e) => flip(key, e.target.checked, label)} />
+      <span>
+        <strong>{label}</strong>
+        <span className="pp-sub" style={{ display: "block" }}>{body}</span>
+      </span>
+    </label>
+  );
+  const allOn = auto.processSchemes && auto.advanceWeek && auto.pullStats;
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Clock</h3>
+      <p className="pp-sub">
+        Commissioners cannot change these. {allOn
+          ? "This league runs on its own."
+          : <strong>Not all on - anything unticked waits for somebody to press its button.</strong>}
+      </p>
+      {row("processSchemes", "Process schemes at " + schemesAt, "Wednesday 3am in a week with a Wednesday game.")}
+      {row("advanceWeek", "Finalize and deal at " + advanceAt, "Waits until every game of the week is final.")}
+      {row("pullStats", "Pull stats every 3 hours", "Never overwrites a number corrected by hand.")}
+      {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")}>{msg.text}</p> : null}
+    </div>
+  );
+}
 
 /* Scott, 2026-12-10: every league locks each player at his own kickoff and no
  * commissioner can change it - but he and Kyle keep the switch here, to fix a specific

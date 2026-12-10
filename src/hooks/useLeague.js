@@ -489,27 +489,10 @@ export function useLeague(store) {
     [store, immediate]
   );
 
-  /* Let the schedule press Pull Stats instead of the commissioner. Off by default, and
-   * it grants nothing the button does not - same guards, same refusal to overwrite a
-   * line he typed. See server/autoPull.js. */
-  const setAutoPullStats = useCallback(
-    (enabled) => immediate("setAutoPullStats", () => store.setAutoPullStats(enabled)),
-    [store, immediate]
-  );
-
   /* OQ-42: live, unofficial in-game numbers on the Scoreboard and My Team. Off by
    * default, display only - see server/livePull.js and src/engine/live.js. */
   const setLiveStats = useCallback(
     (enabled) => immediate("setLiveStats", () => store.setLiveStats(enabled)),
-    [store, immediate]
-  );
-
-  /* Let the schedule press Deal and Process Schemes too (issue #52, OQ-14). Off by
-   * default, and unlike the pull these DO change how the league is played - the scheme
-   * deadline becomes a time, and a finalize can happen with nobody looking. The guards
-   * are in server/autoCycle.js. */
-  const setAutoCycle = useCallback(
-    (patch) => immediate("setAutoCycle", () => store.setAutoCycle(patch)),
     [store, immediate]
   );
 
@@ -623,9 +606,7 @@ export function useLeague(store) {
       pullStats,
       setNflWeek,
       setSeasonStart,
-      setAutoPullStats,
       setLiveStats,
-      setAutoCycle,
       setNotifyMembers,
       setTimeZone,
       setSeat,

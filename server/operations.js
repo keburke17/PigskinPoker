@@ -2912,38 +2912,9 @@ async function writeSeasonLines(db, { leagueId, rows, season, nflWeek, feed }) {
 }
 
 /**
- * Turn automatic stats pulls on or off for this league.
- *
- * Commissioner only, and NOT phase-gated: whether a robot may press his button is a
- * standing decision about his league, not a move inside a week, and there is no phase
- * in which he should be unable to change his mind about it. Turning it off takes
- * effect on the next run of the job - there is nothing to cancel, because a pull is a
- * single request rather than a thing that stays running.
- *
- * It grants no new power. Everything the scheduler does, the button already does, on
- * the same guards, and a manual line is never overwritten either way.
- */
-export async function setAutoPullStats(db, { leagueId, token, enabled }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  if (typeof enabled !== "boolean") return fail(400, "enabled must be true or false.");
-
-  const { error } = await db
-    .from("leagues")
-    .update({ auto_pull_stats: enabled })
-    .eq("id", leagueId);
-  if (error) return fail(500, error.message);
-
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
-}
-
-/**
  * OQ-42: live, unofficial in-game numbers on the Scoreboard and My Team - on or off.
  *
- * THE SAME SHAPE AS `setAutoPullStats`: commissioner-only, server-owned, never in the
+ * THE SAME SHAPE AS the clock switches once were: commissioner-only, server-owned, never in the
  * blob. Default off (the migration's default), so no league shows a provider's numbers
  * because we deployed something. Turning it on grants nothing: live numbers are display
  * only, never written to a stat line and never read by finalize. See server/livePull.js.
@@ -3302,55 +3273,6 @@ export async function scheduledInjuryPull(db, { feed: given, newsClient } = {}) 
     });
   }
   return good(summarize(outcomes));
-}
-
-/**
- * Turn the weekly cycle's clock on or off, and say which clock it is.
- *
- * THE SAME SHAPE AS `setAutoPullStats`, and for the same reasons: commissioner-only,
- * per league, default off, written by direct update rather than through the blob so an
- * ordinary save cannot flip it. What is different is what it grants, and that is worth
- * being plain about - unlike the stats pull, this one CHANGES HOW THE LEAGUE IS PLAYED:
- *
- *   - `processSchemes` on a clock makes 3am Thursday a real deadline. A manager who
- *     forgets loses his scheme for the week, where today the commissioner waits.
- *   - `advanceWeek` finalizes without a person looking at the numbers first. It refuses
- *     until every game of the mapped NFL week is final (server/autoCycle.js), but a
- *     finalize is still the one step in this app with no undo.
- *
- * Both are off until he says otherwise, and every button he has today still works and
- * still wins - the clock presses the same buttons, it does not replace them.
- *
- * Each field is optional: sending only `tz` changes only the timezone.
- */
-export async function setAutoCycle(db, { leagueId, token, processSchemes, advanceWeek, tz }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-
-  const patch = {};
-  for (const [key, value] of [
-    ["auto_process_schemes", processSchemes],
-    ["auto_advance_week", advanceWeek],
-  ]) {
-    if (value === undefined) continue;
-    if (typeof value !== "boolean") return fail(400, "Each switch must be true or false.");
-    patch[key] = value;
-  }
-  if (tz !== undefined) {
-    /* Refused at the door rather than three hours later inside a cron, where the only
-     * symptom would be a league that quietly stopped advancing. */
-    if (!isValidTimeZone(tz)) return fail(400, "That is not a timezone this app knows.");
-    patch.tz = tz;
-  }
-  if (!Object.keys(patch).length) return fail(400, "Nothing to change.");
-
-  const { error } = await db.from("leagues").update(patch).eq("id", leagueId);
-  if (error) return fail(500, error.message);
-
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
 
 /**
@@ -4163,6 +4085,77 @@ export async function adminSetLineupLock(db, { accountToken, leagueId, mode }) {
       action: "lineupLock:" + mode,
       ok: true,
       message: "Lineup lock - " + before + " -> " + mode,
+    });
+  }
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/**
+ * The league's three clock switches, as a site admin (Scott, 2026-12-10, OQ-41).
+ *
+ * Every league runs on the clock and no commissioner can turn it off: the switches came
+ * off his screen in this change, and they were never his to keep once the clock was the
+ * rule. They are NOT deleted - he and Kyle keep them here, per league, to stop one that
+ * has gone wrong, or to put an older league (made before start weeks, born with them
+ * off) onto the clock.
+ *
+ *   processSchemes - schemes processed at the deadline (Thursday 3am, Wednesday 3am in
+ *                    a week with a Wednesday game)
+ *   advanceWeek    - the week finalized and the next dealt on Tuesday morning
+ *   pullStats      - stats pulled from the feed every three hours
+ *
+ * Each is optional; only what is sent changes. The league's activity log says an admin
+ * changed it, and never which one - admin_actions records that.
+ */
+const CLOCK_SWITCHES = [
+  ["processSchemes", "auto_process_schemes", "process schemes at the deadline"],
+  ["advanceWeek", "auto_advance_week", "finalize and deal on Tuesday morning"],
+  ["pullStats", "auto_pull_stats", "pull stats every 3 hours"],
+];
+
+export async function adminSetClock(db, { accountToken, leagueId, ...wanted }) {
+  const admin = await verifySiteAdmin(db, accountToken);
+  if (!admin) return fail(AUTH_ERRORS.notSiteAdmin.status, AUTH_ERRORS.notSiteAdmin.error);
+  if (!leagueId || typeof leagueId !== "string") return fail(400, "Which league?");
+  let ctx;
+  try {
+    ctx = await systemContext(db, leagueId);
+  } catch (e) {
+    if (/uuid/i.test(e.message)) return fail(404, "League not found.");
+    throw e;
+  }
+  if (ctx.error) return ctx.error;
+  const league = ctx.rows.leagues[0];
+  if ((league.mode ?? "season") === "lastdigit") return fail(400, "Last Digit has no weekly clock.");
+
+  const patch = {};
+  const said = [];
+  for (const [key, column, words] of CLOCK_SWITCHES) {
+    const value = wanted[key];
+    if (value === undefined) continue;
+    if (typeof value !== "boolean") return fail(400, "Each switch must be true or false.");
+    if (Boolean(league[column]) === value) continue;
+    patch[column] = value;
+    said.push((value ? "on" : "off") + " - " + words);
+  }
+  if (said.length) {
+    const { error } = await db.from("leagues").update(patch).eq("id", leagueId);
+    if (error) return fail(500, error.message);
+    const season = ctx.rows.seasons[0];
+    if (season) {
+      await db.from("events").insert({
+        season_id: season.id,
+        period_id: ctx.period?.id ?? null,
+        type: "auto",
+        text: "A Pigskin Poker admin changed the league's clock: " + said.join("; ") + ".",
+      });
+    }
+    await recordAdminAction(db, {
+      league_id: leagueId,
+      admin_email: admin.email.trim().toLowerCase(),
+      action: "clock",
+      ok: true,
+      message: "Clock - " + said.join("; "),
     });
   }
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });

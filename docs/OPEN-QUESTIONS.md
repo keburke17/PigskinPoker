@@ -2856,6 +2856,12 @@ only an admin, or the feed's own correction.
   **Every control taken off commissioners goes to Tools, not away** (Scott, 2026-12-10).
   The admin console's Fix It tab is renamed Tools and each later removal moves its
   controls there in the same change.
+
+  **The clock switches went the same way** (2026-12-10): process schemes, finalize and
+  deal, and the three-hourly stats pull are off the commissioner's screen - the Weeks
+  card, the setup screen and the Stats tab's checkbox - and on Tools as a Clock card.
+  The columns are unchanged, so a league keeps whatever it had; an older league goes on
+  the clock when an admin ticks its three boxes.
 - **(e)** The commissioner either hand-picks teams or sets the game to deal them
   automatically. Anyone without a team at the start is given a random one.
 

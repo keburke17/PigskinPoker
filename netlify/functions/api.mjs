@@ -73,6 +73,10 @@ const ROUTES = {
   adminSetLineupLock: (db, p) => ops.adminSetLineupLock(db, {
     accountToken: p.accountToken, leagueId: p.leagueId, mode: p.mode,
   }),
+  adminSetClock: (db, p) => ops.adminSetClock(db, {
+    accountToken: p.accountToken, leagueId: p.leagueId,
+    processSchemes: p.processSchemes, advanceWeek: p.advanceWeek, pullStats: p.pullStats,
+  }),
   adminStatLine: (db, p) => ops.adminStatLine(db, {
     accountToken: p.accountToken, leagueId: p.leagueId, teamId: p.teamId, slot: p.slot,
     line: p.line ?? null, revert: !!p.revert,
@@ -99,11 +103,9 @@ const ROUTES = {
   refreshPlayerPool: (db, p) => ops.refreshPlayerPool(db, p),
   pullStats: (db, p) => ops.pullStats(db, p),
   setNflWeek: (db, p) => ops.setNflWeek(db, p),
-  setAutoPullStats: (db, p) => ops.setAutoPullStats(db, p),
   /* OQ-42: live, unofficial in-game numbers. Display only - see server/livePull.js. */
   setLiveStats: (db, p) => ops.setLiveStats(db, p),
   liveStats: (db, p) => ops.liveStats(db, p),
-  setAutoCycle: (db, p) => ops.setAutoCycle(db, p),
   setNotifyMembers: (db, p) => ops.setNotifyMembers(db, p),
   setTimeZone: (db, p) => ops.setTimeZone(db, p),
   /* Issue #75: sit out, come back, leave or rejoin a table. */

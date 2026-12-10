@@ -458,6 +458,7 @@ export function createSupabaseStore(config) {
     adminLeague: (leagueId) => callWithAccount("adminLeague", { leagueId }),
     adminRefreshInjuries: (leagueId) => callWithAccount("adminRefreshInjuries", { leagueId }),
     adminSetLineupLock: (leagueId, mode) => callWithAccount("adminSetLineupLock", { leagueId, mode }),
+    adminSetClock: (leagueId, patch) => callWithAccount("adminSetClock", { leagueId, ...patch }),
     adminStatLine: (leagueId, teamId, slot, opts = {}) =>
       callWithAccount("adminStatLine", { leagueId, teamId, slot, line: opts.line ?? null, revert: !!opts.revert }),
     adminStep: (leagueId, step, opts = {}) =>
@@ -510,24 +511,12 @@ export function createSupabaseStore(config) {
      * NFL week - see server/schedule.js. Null unmaps it. */
     setNflWeek: (nflWeek, expect) => call("setNflWeek", { nflWeek, expect }),
 
-    /* When lineups stop being changeable: 'gametime' (each player at his own kickoff)
-     * or 'weekly' (everybody at the week's first kickoff). A league rule, so it is the
-     * season row's version that guards it. See src/engine/lineupLock.js. */
-
-    /* Re-read this week's kickoff times, because flex scheduling moves games. */
-    /* OQ-29: read the NFL injury report onto this league now, instead of at the next
-     * scheduled pull. Display only. */
-    /* Whether the scheduled job may pull this league's stats. Off by default; the
-     * commissioner turns it on for his own league. See server/autoPull.js. */
-    setAutoPullStats: (enabled) => call("setAutoPullStats", { enabled }),
+    /* The lineup lock, kickoff and injury refreshes, and the three clock switches are
+     * the site admins' since 2026-12-10 (OQ-41) - see the admin* calls above. */
     /* OQ-42: live, unofficial in-game numbers. Off by default; display only - nothing is
      * scored from them. `liveStats` reads the server's shared snapshot, never the provider. */
     setLiveStats: (enabled) => call("setLiveStats", { enabled }),
     liveStats: () => call("liveStats", {}),
-    /* Issue #52: the weekly cycle on a clock. Each field is optional - sending only
-     * `tz` changes only the timezone - so the panel's three controls are three calls
-     * rather than one that has to know the other two's current values. */
-    setAutoCycle: (patch) => call("setAutoCycle", patch),
     setNotifyMembers: (enabled) => call("setNotifyMembers", { enabled }),
     setTimeZone: (tz) => call("setTimeZone", { tz }),
     /* Issue #75 / OQ-39: "seated", "waiting", "sitting_out" or "left", for your own seat -
