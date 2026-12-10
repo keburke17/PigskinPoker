@@ -456,6 +456,8 @@ export function createSupabaseStore(config) {
     setSeasonStart: (startWeek, maxTeams) => call("setSeasonStart", { startWeek, maxTeams }),
     adminAlerts: () => callWithAccount("adminAlerts", {}),
     adminLeague: (leagueId) => callWithAccount("adminLeague", { leagueId }),
+    adminRefreshInjuries: (leagueId) => callWithAccount("adminRefreshInjuries", { leagueId }),
+    adminSetLineupLock: (leagueId, mode) => callWithAccount("adminSetLineupLock", { leagueId, mode }),
     adminStatLine: (leagueId, teamId, slot, opts = {}) =>
       callWithAccount("adminStatLine", { leagueId, teamId, slot, line: opts.line ?? null, revert: !!opts.revert }),
     adminStep: (leagueId, step, opts = {}) =>
@@ -511,13 +513,10 @@ export function createSupabaseStore(config) {
     /* When lineups stop being changeable: 'gametime' (each player at his own kickoff)
      * or 'weekly' (everybody at the week's first kickoff). A league rule, so it is the
      * season row's version that guards it. See src/engine/lineupLock.js. */
-    setLineupLock: (mode, expect) => call("setLineupLock", { mode, expect }),
 
     /* Re-read this week's kickoff times, because flex scheduling moves games. */
-    refreshKickoffs: (expect) => call("refreshKickoffs", { expect }),
     /* OQ-29: read the NFL injury report onto this league now, instead of at the next
      * scheduled pull. Display only. */
-    refreshInjuries: () => call("refreshInjuries", {}),
     /* Whether the scheduled job may pull this league's stats. Off by default; the
      * commissioner turns it on for his own league. See server/autoPull.js. */
     setAutoPullStats: (enabled) => call("setAutoPullStats", { enabled }),

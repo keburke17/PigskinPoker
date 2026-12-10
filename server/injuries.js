@@ -1,7 +1,7 @@
 /* Deciding what an injury pull writes. OQ-29.
  *
  * Split out of operations.js and kept free of I/O for the same reason server/stats.js is:
- * the rule that matters is testable on its own, and this one runs every few hours with
+ * the rule that matters is testable on its own, and this one runs every hour with
  * nobody watching.
  *
  * DISPLAY ONLY. These rows are the pill and the notepad on a roster row. Nothing deals,

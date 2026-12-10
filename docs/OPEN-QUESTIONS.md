@@ -2846,7 +2846,16 @@ only an admin, or the feed's own correction.
   finalized, but a correction before Thursday 3am still changes its scores, places and
   standings if it changes anything.
 - **(c) Yes** - fewer than two teams at the start week pushes the start back a week by itself.
-- **(d) Yes** - lineups lock at each player's own kickoff.
+- **(d) Yes** - lineups lock at each player's own kickoff. **Built 2026-12-10:** the
+  commissioner's choice is gone. Every league plays per-player by default, and only the
+  site admins can switch one, from the admin console's Tools tab (Scott, 2026-12-10: "each
+  league automatic and no commissioner can change that", with the tool kept "in the event
+  I need to fix a specific league"). Scott confirmed both live leagues were already
+  per-player, so none of them moved.
+
+  **Every control taken off commissioners goes to Tools, not away** (Scott, 2026-12-10).
+  The admin console's Fix It tab is renamed Tools and each later removal moves its
+  controls there in the same change.
 - **(e)** The commissioner either hand-picks teams or sets the game to deal them
   automatically. Anyone without a team at the start is given a random one.
 

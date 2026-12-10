@@ -489,40 +489,6 @@ export function useLeague(store) {
     [store, immediate]
   );
 
-  /* When this league's lineups lock: each player at his own kickoff, or every lineup
-   * at the week's first one. A league rule rather than a weekly move - pressed once and
-   * then left alone. See src/engine/lineupLock.js. */
-  const setLineupLock = useCallback(
-    (mode) => immediate("setLineupLock", () => store.setLineupLock(mode, versions())),
-    [store, immediate]
-  );
-
-  /* Re-read this week's kickoff times. Flex scheduling moves Sunday games, and the lock
-   * is only as right as the times it fires on. Reports what it found, for the same
-   * reason the pool refresh does: pressing it and being told nothing is no use. */
-  const [kickoffReport, setKickoffReport] = useState(null);
-  const refreshKickoffs = useCallback(
-    () =>
-      immediate("refreshKickoffs", async () => {
-        const r = await store.refreshKickoffs(versions());
-        setKickoffReport(r && r.ok ? (r.report ?? null) : null);
-        return r;
-      }),
-    [store, immediate]
-  );
-
-  /* OQ-29: read the injury report now. Reports what it found, like the kickoff refresh. */
-  const [injuryReport, setInjuryReport] = useState(null);
-  const refreshInjuries = useCallback(
-    () =>
-      immediate("refreshInjuries", async () => {
-        const r = await store.refreshInjuries();
-        setInjuryReport(r && r.ok ? (r.report ?? null) : null);
-        return r;
-      }),
-    [store, immediate]
-  );
-
   /* Let the schedule press Pull Stats instead of the commissioner. Off by default, and
    * it grants nothing the button does not - same guards, same refusal to overwrite a
    * line he typed. See server/autoPull.js. */
@@ -625,8 +591,6 @@ export function useLeague(store) {
     submittedTeamIds,
     poolReport,
     statsReport,
-    kickoffReport,
-    injuryReport,
     identity,
     setIdentity,
     loading,
@@ -659,9 +623,6 @@ export function useLeague(store) {
       pullStats,
       setNflWeek,
       setSeasonStart,
-      setLineupLock,
-      refreshKickoffs,
-      refreshInjuries,
       setAutoPullStats,
       setLiveStats,
       setAutoCycle,
