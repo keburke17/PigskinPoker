@@ -104,6 +104,8 @@ import {
 import { planCoachUpdate, summarizeCoaches, NFL_TEAM_NAMES } from "./coaches.js";
 import { notifyLeague } from "./notify.js";
 import { repairSkippedWeek } from "./repairSkippedWeek.js";
+import { KICKOFF_OPEN_PHASES, kickoffRereadDue, mergeKickoffs } from "./kickoffRefresh.js";
+import { kickoffWords } from "./notifyFacts.js";
 import {
   CREATION_CLOSED, CUTOFF_MODES, earliestStartWeek, firstWeekVerdict, PUBLIC_START_LAST,
   publicCreationClosed, SEASON_START_LAST, SEASON_TEAMS_MIN, startWeekProblem,
@@ -299,8 +301,9 @@ async function mapNewPeriod(client, seasonId, current, { season, feed } = {}) {
  *
  * NEVER FAILS THE CALLER. A deal is not worth failing over a schedule file being slow:
  * no kickoffs means nothing locks on the clock, the commissioner's manual locks still
- * work exactly as they always have, and `refreshKickoffs` picks it up later. The one
- * caller that reports the outcome is the admin Tools step `refreshKickoffs`.
+ * work exactly as they always have, and the hourly re-read (scheduledKickoffRefresh,
+ * since 2026-12-10) picks it up a few hours later. The one caller that reports the
+ * outcome is the admin Tools step `refreshKickoffs`.
  *
  * @returns {{ ok: boolean, count: number, error?: string }}
  */
@@ -345,6 +348,85 @@ async function fetchKickoffsFor(periodRow, season, feed) {
    * with {} would silently unlock a league mid-Sunday. */
   if (count === 0) return { ok: false, count: 0, error: "the schedule has no times for that week yet" };
   return { ok: true, count, kickoffs };
+}
+
+/**
+ * Keep every week in play on the NFL's current kickoff times (Scott, 2026-12-10).
+ *
+ * Run hourly, after the weekly cycle, by netlify/functions/run-cycle-scheduled.mjs - for
+ * EVERY league with a week in play, not only those with the clock on, because a lineup
+ * lock is only as right as the time it fires on. A week is re-read once its times are a
+ * few hours old (server/kickoffRefresh.js holds the rules). The schedule file is
+ * downloaded once per run and shared by every league (server/feed/shared.js).
+ *
+ * A game already under way is never touched. A time that moved gets one line in that
+ * league's activity log, so nobody wonders why a player locked when he did.
+ */
+export async function scheduledKickoffRefresh(db, { now = Date.now(), feed: given } = {}) {
+  const feed = sharedFeed(given || (await selectFeed()));
+  const { data: periods, error } = await db
+    .from("periods")
+    .select("id, season_id, phase, nfl_week, kickoffs, kickoffs_read_at")
+    .in("phase", KICKOFF_OPEN_PHASES);
+  if (error) return fail(500, "Could not list the weeks in play: " + error.message);
+
+  const seasonIds = [...new Set((periods ?? []).map((p) => p.season_id))];
+  const { data: seasons } = seasonIds.length
+    ? await db.from("seasons").select("id, year, league_id").in("id", seasonIds)
+    : { data: [] };
+  const leagueIds = [...new Set((seasons ?? []).map((s) => s.league_id))];
+  const { data: leagues } = leagueIds.length
+    ? await db.from("leagues").select("id, name, mode, tz").in("id", leagueIds)
+    : { data: [] };
+  const seasonOf = new Map((seasons ?? []).map((s) => [s.id, s]));
+  const leagueOf = new Map((leagues ?? []).map((l) => [l.id, l]));
+
+  const outcomes = [];
+  for (const period of periods ?? []) {
+    const season = seasonOf.get(period.season_id);
+    const league = season ? leagueOf.get(season.league_id) : null;
+    if (!league || league.mode === LAST_DIGIT) continue;
+    const where = { league: league.name, leagueId: league.id };
+    const due = kickoffRereadDue(period, now);
+    if (!due.due) {
+      outcomes.push({ ...where, did: false, why: due.why });
+      continue;
+    }
+    try {
+      const fetched = await fetchKickoffsFor(period, season.year, feed);
+      if (!fetched.ok) {
+        outcomes.push({ ...where, did: false, why: fetched.error });
+        continue;
+      }
+      const { merged, moved } = mergeKickoffs(period.kickoffs, fetched.kickoffs, now);
+      const { error: writeError } = await db
+        .from("periods")
+        .update({ kickoffs: merged, kickoffs_read_at: new Date(now).toISOString() })
+        .eq("id", period.id);
+      if (writeError) {
+        outcomes.push({ ...where, did: false, failed: true, why: writeError.message });
+        continue;
+      }
+      for (const m of moved) {
+        await db.from("events").insert({
+          season_id: period.season_id,
+          period_id: period.id,
+          type: "auto",
+          text: "Kickoff time moved: " + m.team + " now kick off " +
+            (kickoffWords(m.to, zoneOf(league), now) || "at a time not yet known") +
+            (m.from ? " (was " + kickoffWords(m.from, zoneOf(league), now) + ")" : "") +
+            ". Their players lock at the new time.",
+        });
+      }
+      outcomes.push({ ...where, did: true, why: moved.length ? moved.length + " kickoff(s) moved" : "no change", moved: moved.map((m) => m.team) });
+    } catch (err) {
+      outcomes.push({ ...where, did: false, failed: true, why: "unexpected: " + (err?.message ?? String(err)) });
+    }
+  }
+  const failed = outcomes.filter((o) => o.failed).length;
+  return failed
+    ? fail(500, failed + " league(s) failed the kickoff re-read", { outcomes })
+    : good({ checked: outcomes.length, reread: outcomes.filter((o) => o.did).length, outcomes });
 }
 
 /* ----------------------------- accounts ---------------------------------- */

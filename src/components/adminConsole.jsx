@@ -607,7 +607,7 @@ function LineupLockTool({ data, store, leagueId, onDone }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   if (data.league?.mode === "lastdigit") return null;
-  /* The kickoff times the lock fires on. Read at every deal; re-read here only when a game
+  /* The kickoff times the lock fires on. Read at every deal and every 3 hours by the clock; re-read here only when a game
    * has moved since (moved off the commissioner's screen 2026-12-10). */
   const kickoffs = state ? kickoffsFor(state) : {};
   const teamsKnown = Object.keys(kickoffs).length;
@@ -659,7 +659,7 @@ function LineupLockTool({ data, store, leagueId, onDone }) {
         {teamsKnown === 0
           ? "none read for this week" + (nflWeek == null ? " (no NFL week set)" : "") + " - nothing locks on the clock."
           : teamsKnown + " teams for NFL week " + nflWeek + "." + (first ? " First kickoff " + formatKickoff(first) + "." : "") + (readAt ? " Read " + when(readAt) + "." : "")}
-        {" "}Read automatically at every deal; re-read only if a game has moved since.
+        {" "}Read at the deal and every 3 hours after; press this only if a moved game looks stuck.
       </p>
       <button className="pp-btn" disabled={busy} onClick={reread}>{busy ? "Reading..." : "Refresh Kickoff Times"}</button>
       {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")}>{msg.text}</p> : null}
