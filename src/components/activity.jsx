@@ -51,6 +51,9 @@ const CHIP = {
   champion: { label: "Champion", cls: "pp-chip-result" },
   auto: { label: "Clock", cls: "pp-chip-quiet" },
   correction: { label: "Stat fix", cls: "pp-chip-quiet" },
+  /* A commissioner setting another team's lineup or scheme (OQ-41 step #9, 2026-12-11) -
+   * the whole point of the line is that the league can see it, so it gets a chip. */
+  lineup: { label: "Commish", cls: "pp-chip-quiet" },
 };
 
 export function chipFor(type) {
@@ -73,6 +76,7 @@ export function iconFor(type) {
       champion: ICON.trophy,
       auto: ICON.clock,
       correction: ICON.warn,
+      lineup: ICON.crown,
     }[type] || "*"
   );
 }

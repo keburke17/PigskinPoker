@@ -100,6 +100,11 @@ const ROUTES = {
   adminSetNflWeek: (db, p) => ops.adminSetNflWeek(db, {
     accountToken: p.accountToken, leagueId: p.leagueId, nflWeek: p.nflWeek,
   }),
+  /* OQ-41, step #9 (2026-12-11): a team's lineup or scheme, from Tools. */
+  adminManageRoster: (db, p) => ops.adminManageRoster(db, {
+    accountToken: p.accountToken, leagueId: p.leagueId, teamId: p.teamId, kind: p.kind,
+    slot: p.slot, benchIndex: p.benchIndex, fromSlot: p.fromSlot, toSlot: p.toSlot, scheme: p.scheme,
+  }),
   adminPoolPlayer: (db, p) => ops.adminPoolPlayer(db, {
     accountToken: p.accountToken, leagueId: p.leagueId, action: p.action, playerId: p.playerId,
     name: p.name, position: p.position, team: p.team, status: p.status,

@@ -20,6 +20,7 @@ import { RosterHubTab } from "./RosterHubTab.jsx";
 import { LeagueHomeTab } from "./LeagueHomeTab.jsx";
 import { ActivityPanel } from "./standings.jsx";
 import { PlayerPoolEditor } from "./playerPool.jsx";
+import { MyTeamTab } from "./MyTeamTab.jsx";
 import { LINEUP_LOCK, STARTER_SLOTS, advanceDeadlineWords, standardSchemeDeadlineWords, STAT_CATEGORIES, computeStarterPoints, firstKickoff, formatKickoff, isPlayerLocked, kickoffsFor, lineupLockMode, periodTeams, periodTitle, roundPoints } from "../engine/index.js";
 
 /* Times in the viewer's own clock, short: "Tue Nov 24, 6:02 AM". */
@@ -412,6 +413,8 @@ function FixIt({ data, store, leagueId, onDone }) {
 
       <LocksTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
+      <ManageRosterTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
+
       <NflWeekTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
       <PlayerPoolTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
@@ -689,6 +692,61 @@ function PlayerPoolTool({ data, store, leagueId, onDone }) {
           />
         </div>
       )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------- manage a roster -- */
+
+/* One team's lineup and scheme, as a site admin (OQ-41 step #9, Scott 2026-12-11: "i
+ * still think admin needs this tool as well"). The same My Team screen the manager and
+ * the commissioner's Manage Rosters draw; each press goes to adminManageRoster, under
+ * every check the manager's own move makes. Closed until a team is picked. */
+function ManageRosterTool({ data, store, leagueId, onDone }) {
+  const state = data.view;
+  const [teamId, setTeamId] = useState("");
+  const [msg, setMsg] = useState(null);
+  if (data.league?.mode === "lastdigit" || !state) return null;
+  const teams = periodTeams(state);
+  const team = state.teams.find((t) => t.id === teamId) || null;
+  const send = async (change, done) => {
+    setMsg(null);
+    const r = await store.adminManageRoster(leagueId, { teamId, ...change });
+    setMsg(r?.ok ? { good: true, text: done } : { good: false, text: "Not changed: " + (r?.message || "unknown error") });
+    onDone();
+  };
+  const dealt = state.currentPeriod?.phase && state.currentPeriod.phase !== "pre-deal" && state.currentPeriod.phase !== "finalized";
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Manage a Roster</h3>
+      <p className="pp-sub">
+        Set any team's lineup or scheme for this week, for a manager who can't get in. Every
+        lock and rule the manager's own screen has still applies. The activity log says "a
+        Pigskin Poker admin" changed it; a scheme's line never says what it is.
+        A commissioner can do the same for his league, also in the open.
+      </p>
+      {!dealt ? <p className="pp-hint">Not now - there is no dealt week to change.</p> : (
+        <div className="pp-field" style={{ marginBottom: 0 }}>
+          <label className="pp-label" htmlFor="admin-roster-team">Team</label>
+          <select id="admin-roster-team" className="pp-select" value={teamId} onChange={(e) => { setTeamId(e.target.value); setMsg(null); }}>
+            <option value="">Pick a team...</option>
+            {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </div>
+      )}
+      {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: 8 }}>{msg.text}</p> : null}
+      {dealt && team ? (
+        <div style={{ marginTop: 10 }}>
+          <MyTeamTab
+            state={state}
+            team={team}
+            onSwap={(slot, benchIndex) => send({ kind: "swap", slot, benchIndex }, "Lineup changed.")}
+            onMoveStarter={(fromSlot, toSlot, benchIndex) => send({ kind: "move", fromSlot, toSlot, benchIndex: benchIndex ?? null }, "Lineup changed.")}
+            onSubmitScheme={(_teamId, scheme) => send({ kind: "scheme", scheme }, "Scheme submitted.")}
+            onGoTo={() => {}}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

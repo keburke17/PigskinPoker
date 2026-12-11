@@ -1599,6 +1599,31 @@ async function writeStatLine(db, ctx, leagueId, team, teamId, slot, fields) {
   return null;
 }
 
+/* A COMMISSIONER MAY STILL SET ANOTHER TEAM'S LINEUP AND SCHEME - IN THE OPEN (OQ-41 step
+ * #9, Scott 2026-12-11). Scott kept Manage Rosters for a commissioner helping a manager
+ * who cannot get in ("if for whatever reason ... they are having connectivity issues"),
+ * against the risk of a bad one. So every change a commissioner makes to a team that is
+ * not his own puts a line in the league's activity log, which every manager reads. A
+ * scheme's line says only that one was submitted - its contents stay secret until it
+ * resolves, the commissioner's included. A site admin does the same from Tools
+ * (adminManageRoster) and is logged as "a Pigskin Poker admin". */
+async function noteRosterHelp(db, ctx, team, out, kind) {
+  const { note, ...res } = out;
+  const s = ctx.session;
+  if (res.status !== 200 || !s || s.role !== "commissioner" || s.teamId === team.id) return res;
+  await db.from("events").insert({
+    season_id: ctx.rows.seasons[0].id,
+    period_id: ctx.period?.id ?? null,
+    type: "lineup",
+    text: kind === "scheme"
+      ? "The commissioner submitted " + team.name + "'s scheme."
+      : "The commissioner changed " + team.name + "'s lineup: " + note + ".",
+  });
+  return good({ view: hydrate(await fetchLeagueRows(db, ctx.rows.leagues[0].id)) });
+}
+
+const nameOfRow = (ctx, row) => ctx.rows.players.find((p) => p.id === row?.player_id)?.name ?? "nobody";
+
 export async function swapLineupSlot(db, { leagueId, token, teamId, slot, benchIndex, expect }) {
   const ctx = await context(db, leagueId, token);
   if (ctx.error) return ctx.error;
@@ -1607,6 +1632,12 @@ export async function swapLineupSlot(db, { leagueId, token, teamId, slot, benchI
   if (!canActForTeam(ctx.session, team.id)) {
     return fail(AUTH_ERRORS.notYourTeam.status, AUTH_ERRORS.notYourTeam.error);
   }
+  return noteRosterHelp(db, ctx, team, await swapLineupWith(db, leagueId, ctx, team, { teamId, slot, benchIndex, expect }), "lineup");
+}
+
+/* The swap once the caller may act for the team - a manager, his commissioner, or a site
+ * admin. Returns the response plus `note`, the move in words for the activity log. */
+async function swapLineupWith(db, leagueId, ctx, team, { teamId, slot, benchIndex, expect }) {
   const bad = guard(ctx, "swapLineupSlot", expect, [
     vkey.starterSlot(teamId, slot),
     vkey.benchSlot(teamId, benchIndex),
@@ -1669,7 +1700,10 @@ export async function swapLineupSlot(db, { leagueId, token, teamId, slot, benchI
       view: hydrate(await fetchLeagueRows(db, leagueId)),
     });
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return {
+    ...good({ view: hydrate(await fetchLeagueRows(db, leagueId)) }),
+    note: nameOfRow(ctx, bench) + " into " + slot + ", " + nameOfRow(ctx, starter) + " to the bench",
+  };
 }
 
 /* Two starters trading places, or the three-way TE-to-FLEX move (OQ-34, Scott
@@ -1691,6 +1725,10 @@ export async function swapStarterSlots(db, { leagueId, token, teamId, fromSlot, 
   if (!canActForTeam(ctx.session, team.id)) {
     return fail(AUTH_ERRORS.notYourTeam.status, AUTH_ERRORS.notYourTeam.error);
   }
+  return noteRosterHelp(db, ctx, team, await swapStartersWith(db, leagueId, ctx, team, { teamId, fromSlot, toSlot, benchIndex, expect }), "lineup");
+}
+
+async function swapStartersWith(db, leagueId, ctx, team, { teamId, fromSlot, toSlot, benchIndex = null, expect }) {
   if (fromSlot === toSlot) return fail(400, "Pick a different slot.");
   const keys = [vkey.starterSlot(teamId, fromSlot), vkey.starterSlot(teamId, toSlot)];
   if (benchIndex != null) keys.push(vkey.benchSlot(teamId, benchIndex));
@@ -1752,7 +1790,12 @@ export async function swapStarterSlots(db, { leagueId, token, teamId, fromSlot, 
     }
     done.push(row);
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return {
+    ...good({ view: hydrate(await fetchLeagueRows(db, leagueId)) }),
+    note: bench
+      ? nameOfRow(ctx, from) + " to " + toSlot + ", " + nameOfRow(ctx, bench) + " into " + fromSlot + ", " + nameOfRow(ctx, to) + " to the bench"
+      : nameOfRow(ctx, from) + " to " + toSlot + ", " + nameOfRow(ctx, to) + " to " + fromSlot,
+  };
 }
 
 export async function submitScheme(db, { leagueId, token, teamId, scheme, expect }) {
@@ -1763,6 +1806,11 @@ export async function submitScheme(db, { leagueId, token, teamId, scheme, expect
   if (!canActForTeam(ctx.session, team.id)) {
     return fail(AUTH_ERRORS.notYourTeam.status, AUTH_ERRORS.notYourTeam.error);
   }
+  return noteRosterHelp(db, ctx, team, await submitSchemeWith(db, leagueId, ctx, team, { teamId, scheme, expect }), "scheme");
+}
+
+async function submitSchemeWith(db, leagueId, ctx, team, { teamId, scheme, expect }) {
+  if (!scheme || typeof scheme !== "object") return fail(400, "Which scheme?");
   const bad = guard(ctx, "submitScheme", expect, [vkey.scheme(teamId)]);
   if (bad) return bad;
   if (ctx.period.roster_locked) return fail(409, "Schemes are locked.", { reason: "locked" });
@@ -4333,6 +4381,40 @@ export async function adminPoolPlayer(db, { accountToken, leagueId, action, play
     newPlayerSource: "manual",
   });
   await adminNote(db, { admin, ctx, leagueId, action: "pool:" + action, text });
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/**
+ * Set one team's lineup or scheme, as a site admin (OQ-41 step #9, 2026-12-11) - what a
+ * commissioner does from Manage Rosters, from the admin console's Tools tab. `kind`:
+ *   swap   - { slot, benchIndex }: a bench player into a starting slot
+ *   move   - { fromSlot, toSlot, benchIndex? }: two starters trade places, or the
+ *            three-way TE-to-FLEX move
+ *   scheme - { scheme }: the team's scheme for this week
+ * Every check the manager's own move makes - locks, kickoffs, positions, phase - is the
+ * same, because it is the same code (swapLineupWith, swapStartersWith, submitSchemeWith).
+ */
+export async function adminManageRoster(db, { accountToken, leagueId, teamId, kind, slot, benchIndex, fromSlot, toSlot, scheme }) {
+  const got = await adminLeagueContext(db, accountToken, leagueId, "Last Digit has no lineups.");
+  if (got.error) return got.error;
+  const { admin, ctx } = got;
+  if (!ctx.period) return fail(404, "This league has no current week.");
+  const team = teamRow(ctx.rows, teamId);
+  if (!team) return fail(404, "Unknown team.");
+  let out;
+  if (kind === "swap") out = await swapLineupWith(db, leagueId, ctx, team, { teamId, slot, benchIndex });
+  else if (kind === "move") out = await swapStartersWith(db, leagueId, ctx, team, { teamId, fromSlot, toSlot, benchIndex: benchIndex ?? null });
+  else if (kind === "scheme") out = await submitSchemeWith(db, leagueId, ctx, team, { teamId, scheme });
+  else return fail(400, "Unknown roster change.");
+  const { note, ...res } = out;
+  if (res.status !== 200) return res;
+  await adminNote(db, {
+    admin, ctx, leagueId,
+    action: "roster:" + kind,
+    text: kind === "scheme"
+      ? "A Pigskin Poker admin submitted " + team.name + "'s scheme."
+      : "A Pigskin Poker admin changed " + team.name + "'s lineup: " + note + ".",
+  });
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
 

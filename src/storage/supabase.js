@@ -468,6 +468,8 @@ export function createSupabaseStore(config) {
     /* OQ-41, step #8c (2026-12-11). `change` is { action, playerId, name, position, team, status }. */
     adminSetNflWeek: (leagueId, nflWeek) => callWithAccount("adminSetNflWeek", { leagueId, nflWeek }),
     adminPoolPlayer: (leagueId, change) => callWithAccount("adminPoolPlayer", { leagueId, ...change }),
+    /* OQ-41, step #9. `change` is { teamId, kind: swap | move | scheme, slot, benchIndex, fromSlot, toSlot, scheme }. */
+    adminManageRoster: (leagueId, change) => callWithAccount("adminManageRoster", { leagueId, ...change }),
     adminStep: (leagueId, step, opts = {}) =>
       callWithAccount("adminStep", { leagueId, step, expect: opts.expect ?? null, week: opts.week ?? null, apply: !!opts.apply }),
 
