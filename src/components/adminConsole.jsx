@@ -19,7 +19,7 @@ import { ScoreboardTab } from "./ScoreboardTab.jsx";
 import { RosterHubTab } from "./RosterHubTab.jsx";
 import { LeagueHomeTab } from "./LeagueHomeTab.jsx";
 import { ActivityPanel } from "./standings.jsx";
-import { LINEUP_LOCK, STARTER_SLOTS, advanceDeadlineWords, standardSchemeDeadlineWords, STAT_CATEGORIES, computeStarterPoints, firstKickoff, formatKickoff, kickoffsFor, lineupLockMode, periodTeams, roundPoints } from "../engine/index.js";
+import { LINEUP_LOCK, STARTER_SLOTS, advanceDeadlineWords, standardSchemeDeadlineWords, STAT_CATEGORIES, computeStarterPoints, firstKickoff, formatKickoff, isPlayerLocked, kickoffsFor, lineupLockMode, periodTeams, periodTitle, roundPoints } from "../engine/index.js";
 
 /* Times in the viewer's own clock, short: "Tue Nov 24, 6:02 AM". */
 const when = (iso) => {
@@ -409,7 +409,11 @@ function FixIt({ data, store, leagueId, onDone }) {
 
       <StatCorrection data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
+      <LocksTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
+
       <ClockTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
+
+      <LiveNumbersTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
       <LineupLockTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
@@ -594,6 +598,160 @@ function StatCorrection({ data, store, leagueId, onDone }) {
           {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: 8 }}>{msg.text}</p> : null}
         </>
       )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------ locks and live numbers -- */
+
+/* Off the commissioner's Enter Stats tab since 2026-12-11 (OQ-41, step #8b; Scott: "stats
+ * are auto, kyle and I if we need to adjust a stat have the power in our admin tools, the
+ * commissioners do not"). Neither lock is pressed in an ordinary week: processing schemes
+ * locks the rosters, and each player locks at his own kickoff. They are here to fix one
+ * league. */
+const ROSTER_LOCK_PHASES = ["dealt", "schemes-processed", "stats"];
+const PLAYER_LOCK_PHASES = ["schemes-processed", "stats"];
+
+function LocksTool({ data, store, leagueId, onDone }) {
+  const state = data.view;
+  const cur = state?.currentPeriod ?? null;
+  const teams = state ? periodTeams(state) : [];
+  const [teamId, setTeamId] = useState("");
+  const [playerId, setPlayerId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  if (data.league?.mode === "lastdigit" || !state) return null;
+
+  const rostersLocked = !!state.rosterLocked;
+  const canRosters = !!cur && ROSTER_LOCK_PHASES.includes(cur.phase);
+  const canPlayers = !!cur && PLAYER_LOCK_PHASES.includes(cur.phase);
+  const team = teams.find((t) => t.id === teamId) || null;
+  const onRoster = team?.roster
+    ? [...STARTER_SLOTS.map((s) => [s, team.roster.starters?.[s]]), ...(team.roster.bench || []).map((id, i) => ["Bench " + (i + 1), id])]
+        .filter(([, id]) => !!id)
+        .map(([where, id]) => ({ where, player: state.playerPool.find((p) => p.id === id) }))
+        .filter((x) => !!x.player)
+    : [];
+  const player = onRoster.find((x) => x.player.id === playerId)?.player ?? null;
+  const byHand = !!(player && (state.lockedPlayerIds || {})[player.id]);
+  const byKickoff = !!(player && !byHand && isPlayerLocked(state, player.id));
+
+  const flipRosters = async () => {
+    const next = !rostersLocked;
+    const words = next
+      ? "Lock the rosters for " + (cur ? periodTitle(state) : "this week") + "?\n\nScheme submission closes and stats can go in."
+      : "Unlock the rosters for " + (cur ? periodTitle(state) : "this week") + "?\n\nStats stop going in - the pull and Stat Correction both wait - until they are locked again.";
+    if (!globalThis.confirm?.(words + "\n\nThe league's activity log will say an admin did it.")) return;
+    setBusy(true); setMsg(null);
+    const r = await store.adminSetRosterLock(leagueId, next);
+    setBusy(false);
+    setMsg(r?.ok ? { good: true, text: next ? "Rosters locked." : "Rosters unlocked." } : { good: false, text: "Not changed: " + (r?.message || "unknown error") });
+    onDone();
+  };
+  const flipPlayer = async () => {
+    const next = !byHand;
+    if (!globalThis.confirm?.((next ? "Lock " : "Unlock ") + player.name + " on " + team.name + "?\n\n" + (next
+      ? "He cannot be swapped in or out of the lineup, even before his game kicks off."
+      : "He goes back to locking at his own kickoff.") + "\n\nThe league's activity log will say an admin did it.")) return;
+    setBusy(true); setMsg(null);
+    const r = await store.adminSetPlayerLock(leagueId, team.id, player.id, next);
+    setBusy(false);
+    setMsg(r?.ok ? { good: true, text: player.name + (next ? " locked." : " unlocked.") } : { good: false, text: "Not changed: " + (r?.message || "unknown error") });
+    onDone();
+  };
+
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Locks</h3>
+      <p className="pp-sub">
+        Commissioners cannot change these. Processing schemes locks the rosters by itself, and
+        each player locks at his own kickoff, so in an ordinary week there is nothing to press.
+      </p>
+      <p className="pp-sub" style={{ marginTop: 8 }}>
+        <strong>Rosters:</strong> {rostersLocked ? "locked" : "open"}{cur ? " for " + periodTitle(state) : ""}.
+        {" "}{rostersLocked ? "Schemes are closed and stats can go in." : "Schemes are open; stats wait until they lock."}
+      </p>
+      {canRosters ? (
+        <button className={"pp-btn " + (rostersLocked ? "" : "pp-btn-gold")} disabled={busy} onClick={flipRosters}>
+          {rostersLocked ? "Unlock Rosters" : "Lock Rosters"}
+        </button>
+      ) : <p className="pp-hint">Not now - {cur ? "the week is '" + cur.phase + "'" : "there is no week"}.</p>}
+
+      <p className="pp-sub" style={{ marginTop: 14 }}><strong>One player, by hand</strong></p>
+      {!canPlayers ? (
+        <p className="pp-hint">Not now - a player can be locked by hand once schemes have run, until the week is finalized.</p>
+      ) : (
+        <>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <div className="pp-field" style={{ marginBottom: 0 }}>
+              <label className="pp-label" htmlFor="lock-team">Team</label>
+              <select id="lock-team" className="pp-select" value={teamId} onChange={(e) => { setTeamId(e.target.value); setPlayerId(""); setMsg(null); }}>
+                <option value="">Pick a team...</option>
+                {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+            {team ? (
+              <div className="pp-field" style={{ marginBottom: 0 }}>
+                <label className="pp-label" htmlFor="lock-player">Player</label>
+                <select id="lock-player" className="pp-select" value={playerId} onChange={(e) => { setPlayerId(e.target.value); setMsg(null); }}>
+                  <option value="">Pick a player...</option>
+                  {onRoster.map(({ where, player: p }) => (
+                    <option key={p.id} value={p.id}>{where}: {p.name}{(state.lockedPlayerIds || {})[p.id] ? " (locked by hand)" : ""}</option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+          </div>
+          {player ? (
+            <div style={{ marginTop: 8 }}>
+              <p className="pp-sub" style={{ margin: 0 }}>
+                <strong>{player.name}</strong> is {byHand ? "locked by hand" : byKickoff ? "locked - his game has kicked off" : "not locked"}.
+              </p>
+              {byKickoff ? null : (
+                <button className="pp-btn" style={{ marginTop: 6 }} disabled={busy} onClick={flipPlayer}>
+                  {byHand ? "Unlock " + player.name : "Lock " + player.name}
+                </button>
+              )}
+            </div>
+          ) : null}
+        </>
+      )}
+      {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: 8 }}>{msg.text}</p> : null}
+    </div>
+  );
+}
+
+/* OQ-42's live, unofficial in-game numbers, per league. Display only: they show on the
+ * Scoreboard, My Team and Rosters marked LIVE and never count - the stats pull is what
+ * scores the week, and it replaces them as official numbers land. */
+function LiveNumbersTool({ data, store, leagueId, onDone }) {
+  const state = data.view;
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  if (data.league?.mode === "lastdigit" || !state) return null;
+  const on = !!state._meta?.liveStats;
+  const flip = async (next) => {
+    if (!globalThis.confirm?.((next ? "Show" : "Stop showing") + " live in-game numbers in this league?\n\nThey are display only - nothing scores from them.\n\nThe league's activity log will say an admin changed it.")) return;
+    setBusy(true); setMsg(null);
+    const r = await store.adminSetLiveStats(leagueId, next);
+    setBusy(false);
+    setMsg(r?.ok ? { good: true, text: next ? "Live numbers on." : "Live numbers off." } : { good: false, text: "Not changed: " + (r?.message || "unknown error") });
+    onDone();
+  };
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Live Numbers</h3>
+      <label className="pp-field" style={{ display: "flex", gap: 8, alignItems: "flex-start", cursor: busy ? "wait" : "pointer" }}>
+        <input type="checkbox" checked={on} disabled={busy} style={{ marginTop: 4 }} onChange={(e) => flip(e.target.checked)} />
+        <span>
+          <strong>Show live numbers during games (unofficial)</strong>
+          <span className="pp-sub" style={{ display: "block" }}>
+            Commissioners cannot change this. Marked LIVE on the Scoreboard, My Team and Rosters.
+            Nothing scores from them - the stats pull every 3 hours is what counts.
+          </span>
+        </span>
+      </label>
+      {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")}>{msg.text}</p> : null}
     </div>
   );
 }

@@ -81,7 +81,6 @@ export default function App() {
   const {
     view: state,
     poolReport,
-    statsReport,
     identity,
     setIdentity,
     loading,
@@ -375,10 +374,6 @@ export default function App() {
   const lastSavedAt = saveState.lastSavedAt;
   const saveErrorDetail = saveState.error;
 
-  /* Operation failures surface through the same banners the artifact used, so the
-   * screens below did not change: a phase violation or a rejected write reads as a
-   * deal/finalize error depending on which action raised it. */
-  const finalizeError = opError && opError.headline ? opError.headline : null;
 
   const onLogout = async () => {
     try {
@@ -419,28 +414,15 @@ export default function App() {
 
   /* ---- commissioner: the weekly cycle ---- */
   const onRefreshPool = () => ops.refreshPlayerPool();
-  const onPullStats = () => ops.pullStats();
   const onSetNflWeek = (week) => ops.setNflWeek(week);
   const onSetSeasonStart = (week, maxTeams) => ops.setSeasonStart(week, maxTeams);
   /* In the league's own time zone, so the soonest week matches what the server allows. */
   const loadStartWeeks = () => store.seasonStartOptions?.(undefined, leagueTimeZone(state));
-  const onSetLiveStats = (enabled) => ops.setLiveStats(enabled);
   const onSetNotifyMembers = (enabled) => ops.setNotifyMembers(enabled);
   const onSetTimeZone = (tz) => ops.setTimeZone(tz);
   const onSetSeat = (teamId, seat) => ops.setSeat(teamId, seat);
   /* OQ-39: the table's lobby. One object so the Dealer tab can hand it down whole. */
   const lobbyOps = { seats: ops.setTableSeats, fill: ops.setTableFill, reorder: ops.reorderLobby, flag: ops.setLobbyFlag, remove: ops.removeFromTable };
-  const onFinalize = () => ops.finalizePeriod();
-  const onToggleRosterLock = () => ops.toggleRosterLock();
-
-  /* Stat entry is the hot path: instant locally, coalesced and debounced on the wire. */
-  const onStatChange = (teamId, slot, value) => {
-    if (slot === "__togglelock__") {
-      ops.toggleSlotLock(teamId, value);
-      return;
-    }
-    ops.setStatLine(teamId, slot, value);
-  };
 
   /* ---- commissioner: teams ---- */
   const onAddTeam = (name) =>
@@ -1012,10 +994,6 @@ export default function App() {
           {tab === "comm" && isCommissioner && (
             <CommissionerTab
               state={state}
-              onStatChange={onStatChange} onToggleRosterLock={onToggleRosterLock}
-              onFinalize={onFinalize} finalizeError={finalizeError}
-              onPullStats={onPullStats} statsReport={statsReport}
-              onSetLiveStats={onSetLiveStats}
               onSetNotifyMembers={onSetNotifyMembers}
               onSetTimeZone={onSetTimeZone}
               onSetSeat={onSetSeat} lobbyOps={lobbyOps} myTeamId={myTeam ? myTeam.id : null}

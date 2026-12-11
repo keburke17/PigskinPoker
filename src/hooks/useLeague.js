@@ -40,17 +40,10 @@ export function useLeague(store) {
   const [conflict, setConflict] = useState(null);
   const [opError, setOpError] = useState(null);
 
-  /* Locally-typed stat values that have not been written yet. The input stays
-   * instant while the write is debounced; this overlay is what makes that safe. */
-  const [pendingStats, setPendingStats] = useState({});
-
   const viewRef = useRef(null);
   const loadAttempt = useRef(0);
   const loadRetryTimer = useRef(null);
   const queueRef = useRef(null);
-  /* The newest value typed into each stat box, whether or not it has been written.
-   * A write only clears the overlay if it wrote THIS value - see setStatLine. */
-  const latestStat = useRef({});
   /* A refresh arrived while our own writes were in flight and was set aside rather
    * than applied on top of them. Picked up once the queue drains. */
   const missedRefresh = useRef(false);
@@ -78,8 +71,6 @@ export function useLeague(store) {
       /* Still not "no league": there are several, and none of them was named. The
        * landing page is already showing them. */
       setNoLeague(next === null);
-      setPendingStats({});
-      latestStat.current = {};
       setLoading(false);
     } catch (e) {
       // Do NOT fall back to an empty league. Retry a few times, then block.
@@ -216,46 +207,6 @@ export function useLeague(store) {
 
   /* ------------------------------ operations ----------------------------- */
 
-  /** Stat entry: instant locally, coalesced and debounced on the wire. */
-  const setStatLine = useCallback(
-    (teamId, slot, line) => {
-      const k = teamId + ":" + slot;
-      latestStat.current[k] = line;
-      setPendingStats((prev) => ({ ...prev, [k]: line }));
-      queue.enqueue(vkey.statLine(teamId, slot), async () => {
-        const r = await store.setStatLine(teamId, slot, line, versions());
-        handle(r);
-        /* Clear the overlay ONLY if this write carried the newest thing typed.
-         *
-         * It used to clear unconditionally, and that is what ate the numbers: type
-         * "500", and the write for "5" comes back a second later carrying a server
-         * view that says 5. Dropping the overlay then showed the server's 5 in a box
-         * he had already finished typing 500 into - so the value visibly shortened,
-         * and moving to the TDs box mid-flight made it likelier by giving the round
-         * trip time to land. If a newer value is queued, the overlay stays up until
-         * THAT write returns. */
-        if (r.ok && latestStat.current[k] === line) {
-          delete latestStat.current[k];
-          setPendingStats((prev) => {
-            const next = { ...prev };
-            delete next[k];
-            return next;
-          });
-        }
-        return r;
-      });
-    },
-    [store, queue, handle]
-  );
-
-  const toggleSlotLock = useCallback(
-    (teamId, playerId) =>
-      immediate("lock:" + teamId + ":" + playerId, () =>
-        store.toggleSlotLock(teamId, playerId, versions())
-      ),
-    [store, immediate]
-  );
-
   /** Move the two players on screen NOW, then write it.
    *
    * A swap is a straight exchange of one starter and one bench player - the same
@@ -377,15 +328,6 @@ export function useLeague(store) {
     [store, immediate]
   );
 
-  const toggleRosterLock = useCallback(
-    () => immediate("rosterLock", () => store.toggleRosterLock(versions())),
-    [store, immediate]
-  );
-
-  const finalizePeriod = useCallback(
-    () => immediate("finalize", () => store.finalizePeriod(versions())),
-    [store, immediate]
-  );
   /* Rebuild the pool from the live depth charts. Returns the server's report of what it
    * changed so the screen can show it - the point of the button is not that the pool got
    * refreshed, it is seeing WHAT moved before dealing. */
@@ -404,22 +346,6 @@ export function useLeague(store) {
     [store, immediate]
   );
 
-  /* Fill the stat boxes from the feed. Returns the server's report for the same reason
-   * the pool refresh does: the point of the button is not that stats arrived, it is
-   * seeing WHICH slots it filled, which it left alone because they were typed by hand,
-   * and which it had nothing for. Captured inside the queued call - see the note on
-   * refreshPlayerPool above for why reading it from the outside returns undefined. */
-  const [statsReport, setStatsReport] = useState(null);
-  const pullStats = useCallback(
-    () =>
-      immediate("pullStats", async () => {
-        const r = await store.pullStats(versions());
-        setStatsReport(r && r.ok ? (r.report ?? null) : null);
-        return r;
-      }),
-    [store, immediate]
-  );
-
   /* Correct which NFL week this period plays. League week is not NFL week (see
    * server/schedule.js), and every later week counts forward from the correction, so
    * this is normally pressed once a season rather than weekly. */
@@ -432,13 +358,6 @@ export function useLeague(store) {
    * Week 1 is dealt. The server checks both. */
   const setSeasonStart = useCallback(
     (startWeek, maxTeams) => immediate("setSeasonStart", () => store.setSeasonStart(startWeek, maxTeams)),
-    [store, immediate]
-  );
-
-  /* OQ-42: live, unofficial in-game numbers on the Scoreboard and My Team. Off by
-   * default, display only - see server/livePull.js and src/engine/live.js. */
-  const setLiveStats = useCallback(
-    (enabled) => immediate("setLiveStats", () => store.setLiveStats(enabled)),
     [store, immediate]
   );
 
@@ -503,22 +422,9 @@ export function useLeague(store) {
     [store, immediate]
   );
 
-  /* ---------------------------- derived view ----------------------------- */
-  /* Overlay un-written stat values so typing is instant without lying about
-   * anything else. Everything outside statsEntry is the server's truth. */
-  let effectiveView = view;
-  if (view && Object.keys(pendingStats).length) {
-    effectiveView = { ...view, statsEntry: { ...view.statsEntry } };
-    for (const [k, line] of Object.entries(pendingStats)) {
-      const [teamId, slot] = k.split(":");
-      effectiveView.statsEntry[teamId] = { ...(effectiveView.statsEntry[teamId] || {}), [slot]: line };
-    }
-  }
-
   return {
-    view: effectiveView,
+    view,
     poolReport,
-    statsReport,
     identity,
     setIdentity,
     loading,
@@ -539,18 +445,13 @@ export function useLeague(store) {
     opError,
     dismissOpError: () => setOpError(null),
     ops: {
-      setStatLine,
-      toggleSlotLock,
       swapLineupSlot,
       swapStarterSlots,
       submitScheme,
       renameTeam,
-      toggleRosterLock,
       refreshPlayerPool,
-      pullStats,
       setNflWeek,
       setSeasonStart,
-      setLiveStats,
       setNotifyMembers,
       setTimeZone,
       setSeat,
@@ -561,7 +462,6 @@ export function useLeague(store) {
       removeFromTable,
       dealLastDigitTeams,
       setLastDigitTeam,
-      finalizePeriod,
         mutate,
     },
     store,

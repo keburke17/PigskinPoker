@@ -461,6 +461,10 @@ export function createSupabaseStore(config) {
     adminSetClock: (leagueId, patch) => callWithAccount("adminSetClock", { leagueId, ...patch }),
     adminStatLine: (leagueId, teamId, slot, opts = {}) =>
       callWithAccount("adminStatLine", { leagueId, teamId, slot, line: opts.line ?? null, revert: !!opts.revert }),
+    adminSetRosterLock: (leagueId, locked) => callWithAccount("adminSetRosterLock", { leagueId, locked }),
+    adminSetPlayerLock: (leagueId, teamId, playerId, locked) =>
+      callWithAccount("adminSetPlayerLock", { leagueId, teamId, playerId, locked }),
+    adminSetLiveStats: (leagueId, enabled) => callWithAccount("adminSetLiveStats", { leagueId, enabled }),
     adminStep: (leagueId, step, opts = {}) =>
       callWithAccount("adminStep", { leagueId, step, expect: opts.expect ?? null, week: opts.week ?? null, apply: !!opts.apply }),
 
@@ -478,7 +482,6 @@ export function createSupabaseStore(config) {
     deleteLeague: (confirmName) => call("deleteLeague", { confirmName }),
 
     /* ------------------------------- writes ------------------------------ */
-    setStatLine: (teamId, slot, line, expect) => call("setStatLine", { teamId, slot, line, expect }),
     swapLineupSlot: (teamId, slot, benchIndex, expect) =>
       call("swapLineupSlot", { teamId, slot, benchIndex, expect }),
     swapStarterSlots: (teamId, fromSlot, toSlot, benchIndex, expect) =>
@@ -490,14 +493,7 @@ export function createSupabaseStore(config) {
      * whole-blob write because a manager cannot make one of those. See renameTeam in
      * server/operations.js. No `expect`: last writer wins on a label. */
     renameTeam: (teamId, name) => call("renameTeam", { teamId, name }),
-    toggleSlotLock: (teamId, playerId) => call("toggleSlotLock", { teamId, playerId }),
-    toggleRosterLock: (expect) => call("toggleRosterLock", { expect }),
-    finalizePeriod: (expect) => call("finalizePeriod", { expect }),
     refreshPlayerPool: (expect) => call("refreshPlayerPool", { expect }),
-
-    /* Fill this week's stat lines from the feed. Manual entries are never overwritten -
-     * the server decides that, not this call. */
-    pullStats: (expect) => call("pullStats", { expect }),
 
     /* Which NFL week this league period plays. Correctable because league week is not
      * NFL week - see server/schedule.js. Null unmaps it. */
@@ -505,9 +501,9 @@ export function createSupabaseStore(config) {
 
     /* The lineup lock, kickoff and injury refreshes, and the three clock switches are
      * the site admins' since 2026-12-10 (OQ-41) - see the admin* calls above. */
-    /* OQ-42: live, unofficial in-game numbers. Off by default; display only - nothing is
-     * scored from them. `liveStats` reads the server's shared snapshot, never the provider. */
-    setLiveStats: (enabled) => call("setLiveStats", { enabled }),
+    /* OQ-42: live, unofficial in-game numbers - display only, nothing is scored from them.
+     * The switch is the site admins' since 2026-12-11 (adminSetLiveStats above).
+     * `liveStats` reads the server's shared snapshot, never the provider. */
     liveStats: () => call("liveStats", {}),
     setNotifyMembers: (enabled) => call("setNotifyMembers", { enabled }),
     setTimeZone: (tz) => call("setTimeZone", { tz }),

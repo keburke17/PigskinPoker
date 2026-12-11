@@ -42,9 +42,11 @@ describe("nextStep, as a commissioner", () => {
     expect(step.headline).toMatch(/Invite your league/i);
   });
 
-  it("asks for the deal once there are teams", () => {
+  /* No Deal button since 2026-12-10 (OQ-41, #8a): the hint says who deals it instead. */
+  it("says the week is dealt for him once there are teams", () => {
     const step = nextStep(stateWith(), "commissioner", null);
-    expect(step.headline).toMatch(/Deal Week 1/);
+    expect(step.headline).toMatch(/Week 1 is dealt for you/);
+    expect(step.detail).toMatch(/Pigskin Poker admin/);
   });
 
   it("names the round, not the week, in the playoffs", () => {
@@ -56,10 +58,18 @@ describe("nextStep, as a commissioner", () => {
     expect(step.headline).toMatch(/Round 2/);
   });
 
-  it("waits for schemes once dealt, and asks for stats once locked", () => {
+  /* Nothing to press since 2026-12-11 (OQ-41, #8b): no line sends him to a button. */
+  it("waits for schemes once dealt, and says the stats come from the feed once locked", () => {
     const dealt = stateWith({ currentPeriod: { type: "week", number: 1, phase: "dealt" } });
-    expect(nextStep(dealt, "commissioner", null).headline).toMatch(/process/i);
-    expect(nextStep({ ...dealt, rosterLocked: true }, "commissioner", null).headline).toMatch(/stats/i);
+    expect(nextStep(dealt, "commissioner", null).headline).toMatch(/picking schemes/i);
+    const locked = nextStep({ ...dealt, rosterLocked: true }, "commissioner", null);
+    expect(locked.headline).toMatch(/stats come in from the feed/i);
+    for (const phase of ["pre-deal", "dealt", "schemes-processed", "stats"]) {
+      for (const rosterLocked of [false, true]) {
+        const step = nextStep(stateWith({ rosterLocked, currentPeriod: { type: "week", number: 2, phase } }), "commissioner", null);
+        expect(step.headline + " " + step.detail).not.toMatch(/\b(Deal|Process|Finalize|Enter|Lock|Pull)\b/);
+      }
+    }
   });
 });
 
@@ -222,14 +232,14 @@ describe("nextStep, when the week runs on a clock", () => {
     expect(step.headline).toMatch(/process themselves at Thursday 3am/i);
   });
 
-  it("says the week finalizes itself, and warns that it cannot be undone", () => {
+  it("says the week finalizes itself, and that the feed fills the stats", () => {
     const state = clocked(
       { currentPeriod: { type: "week", number: 3, phase: "schemes-processed" } },
       { autoAdvanceWeek: true }
     );
     const step = nextStep(state, "commissioner", null);
     expect(step.headline).toMatch(/finalizes itself on Tuesday 6am/i);
-    expect(step.detail).toMatch(/no undo/i);
+    expect(step.detail).toMatch(/stats feed fills every starter's line/i);
   });
 
   /* THE CLOCK NEVER DEALS THE FIRST WEEK - there is no finished week behind it, so
@@ -239,8 +249,8 @@ describe("nextStep, when the week runs on a clock", () => {
     const state = clocked({}, { autoAdvanceWeek: true });
     state.weeklyResults = [];
     const step = nextStep(state, "commissioner", null);
-    expect(step.headline).toMatch(/Deal Week 1/);
-    expect(step.detail).toMatch(/never deals the first one/i);
+    expect(step.headline).not.toMatch(/at Tuesday/i);
+    expect(step.detail).toMatch(/Pigskin Poker admin deals this league's first week/i);
   });
 
   it("does promise one once a week has been played", () => {
