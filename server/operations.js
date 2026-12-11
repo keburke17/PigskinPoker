@@ -2114,70 +2114,15 @@ function poolRefreshNote(refresh) {
     : " Pool refreshed first - no changes.";
 }
 
-/**
- * Deal the week - refreshing the player pool from the live depth charts first.
- *
- * THE REFRESH RUNS BEFORE THE LIFECYCLE, and that ordering is the whole design.
- * `persistBlob` rewrites the entire `players` table from the blob it is handed, so a
- * refresh performed *inside* the lifecycle callback would be silently reverted: the blob
- * was built from a view read before the refresh, and upserting it puts every status back.
- * Running the refresh first, as its own committed operation, means the lifecycle then
- * reads the world fresh and deals from what the refresh just wrote.
- *
- * WHY IT IS HERE AT ALL. Scott, 2026-09-06: "when a deal is dealt, i want the rosters to
- * be live each time." Refreshing when the week *ends* does not deliver that - finalize
- * on Monday night and deal on Thursday and the pool is three days stale at the only
- * moment that matters. The deal is the moment, so the refresh belongs on the deal.
- *
- * This is a deliberate departure from "commissioner-pressed, never automatic" as written
- * in docs/PHASE-4-PLAN.md section 6. What that rule was protecting against is an
- * unattended refresh nobody sees; three things keep that protection:
- *
- *   1. It is still a commissioner pressing a button, in the same phase, doing the same
- *      operation. One press instead of two - not a schedule, and not a background job.
- *   2. It says what it did, in the activity log, every time. A pool that changes with
- *      nobody pressing anything must not change invisibly.
- *   3. `refreshPlayerPool` is untouched and still on its own button, for the times he
- *      wants to look at the pool and correct it before dealing.
- *
- * A FEED FAILURE MUST NOT STOP THE WEEK. If the feed is down, late or has changed shape,
- * the refresh returns 502, the pool is left exactly as it was, and the deal goes ahead on
- * the pool he has - saying so in the log. A week that cannot start because nflverse is
- * having a bad morning is a far worse failure than a slightly stale pool.
- *
- * ANY OTHER FAILURE DOES STOP IT, and is returned unchanged. A refused phase, a stale
- * version or somebody who is not the commissioner would fail the deal identically a
- * moment later, so there is one error rather than two. More importantly a write failure
- * mid-refresh (500) leaves the pool half-updated, and dealing out of a half-written pool
- * is exactly the silent damage the original rule existed to prevent.
- *
- * `feed` and `refresh` are injected by tests. `refresh: false` deals without touching the
- * pool, which is what the parity and engine fixtures want.
- */
-export async function dealPeriod(db, { leagueId, token, expect, feed, refresh }) {
-  /** @type {{ok: true, report: object} | {ok: false, why: string} | null} */
-  let poolRefresh = null;
-
-  if (refresh !== false) {
-    const outcome = await refreshPlayerPool(db, { leagueId, token, expect, feed });
-    if (outcome.status === 200) {
-      poolRefresh = { ok: true, report: outcome.body.report };
-    } else if (outcome.status === 502) {
-      // The feed's fault. Note it, deal anyway.
-      poolRefresh = { ok: false, why: outcome.body?.error ?? "the stats feed was unreachable" };
-    } else {
-      return outcome;
-    }
-  }
-
-  return commissionerLifecycle(
-    db, leagueId, token, "dealPeriod", expect,
-    applyDeal({ poolRefresh, feed })
-  );
-}
+/* THE COMMISSIONER'S DEAL BUTTON IS GONE (OQ-41, Scott 2026-12-10: "no commish needs
+ * these buttons since it is all automatic"). A week is dealt by the clock (dealIfDue)
+ * or by a site admin from the console's Tools tab (adminStep), and both refresh the pool
+ * first, for the reason Scott gave on 2026-09-06: "when a deal is dealt, i want the
+ * rosters to be live each time." A feed outage is noted and the deal goes ahead; any
+ * other failure stops it - see adminStep. */
 
 /**
- * The deal itself, shared by the button and by the clock (issue #52).
+ * The deal itself, shared by the admin's button and by the clock (issue #52).
  *
  * `by` is the only thing that differs between the two, and it changes one word in the
  * activity log. THAT WORD MATTERS: a roster that appeared overnight with nobody
@@ -2294,12 +2239,11 @@ function applyDeal({ poolRefresh, feed, by = "commissioner", now = null }) {
   };
 }
 
-export async function processSchemes(db, { leagueId, token, expect }) {
-  return commissionerLifecycle(db, leagueId, token, "processSchemes", expect, applyProcessSchemes());
-}
+/* No commissioner's Process Schemes button since 2026-12-10 (OQ-41): the clock runs it at
+ * the deadline, and a site admin can press it from the console's Tools tab (adminStep). */
 
 /**
- * Scheme resolution, shared by the button and by the clock (issue #52).
+ * Scheme resolution, shared by the admin's button and by the clock (issue #52).
  *
  * Note what this does beyond resolving schemes: it sets `rosterLocked = true`, matching
  * the artifact (legacy line 2305). So automating the Thursday step also OPENS THE STATS
@@ -4293,7 +4237,7 @@ const periodWords = (p) => (p ? (p.type === "playoff" ? "Playoff Round " : "Week
  * @param {number} [p.week]     repairWeek only
  * @param {boolean} [p.apply]   repairWeek only: false (the default) is a dry run
  */
-export async function adminStep(db, { accountToken, leagueId, step, expect, feed, week, apply = false, now }) {
+export async function adminStep(db, { accountToken, leagueId, step, expect, feed, week, apply = false, now, refresh }) {
   const admin = await verifySiteAdmin(db, accountToken);
   if (!admin) return fail(AUTH_ERRORS.notSiteAdmin.status, AUTH_ERRORS.notSiteAdmin.error);
   if (!ADMIN_STEPS.includes(step)) return fail(400, "Unknown step.");
@@ -4317,11 +4261,16 @@ export async function adminStep(db, { accountToken, leagueId, step, expect, feed
     const bad = guard(ctx, "dealPeriod", expect, [vkey.period()]);
     if (bad) out = bad;
     else {
-      /* The pool first, exactly as the commissioner's Deal does it (see dealPeriod): a
-       * feed outage is noted and the deal goes ahead; anything else stops it. */
+      /* The pool first, so the rosters are dealt from live depth charts: a feed outage is
+       * noted and the deal goes ahead; anything else stops it. `refresh: false` is for
+       * tests only - it deals from the pool as it stands - and the HTTP route cannot
+       * send it (netlify/functions/api.mjs). */
       let poolRefresh = null;
-      const refreshed = await refreshPoolWith(db, leagueId, ctx, expect, feed);
-      if (refreshed.status === 200) poolRefresh = { ok: true, report: refreshed.body.report };
+      const refreshed = refresh === false
+        ? null
+        : await refreshPoolWith(db, leagueId, ctx, expect, feed);
+      if (!refreshed) poolRefresh = null;
+      else if (refreshed.status === 200) poolRefresh = { ok: true, report: refreshed.body.report };
       else if (refreshed.status === 502) poolRefresh = { ok: false, why: refreshed.body?.error ?? "the stats feed was unreachable" };
       else out = refreshed;
       if (!out) {

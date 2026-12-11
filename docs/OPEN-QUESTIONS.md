@@ -2862,6 +2862,16 @@ only an admin, or the feed's own correction.
   card, the setup screen and the Stats tab's checkbox - and on Tools as a Clock card.
   The columns are unchanged, so a league keeps whatever it had; an older league goes on
   the clock when an admin ticks its three boxes.
+
+  **Deal and Process Schemes went next** (2026-12-10, step #8a; Scott: "no commish needs
+  these buttons since it is all automatic"). The week card is gone from the Weeks tab and
+  from the foot of the setup screen, with the scheme count it carried, and the
+  `dealPeriod` and `processSchemes` routes are gone with it. The clock deals and runs the
+  schemes; a site admin presses either from Tools (`adminStep`, already there). A league
+  with no start week - made before 2026-11-30 - has its first week dealt by an admin.
+  Scott, the same day: every new league is born on all three clock switches and stays on
+  them unless an admin turns one off - which the create screen already does, since it
+  always names a start week.
 - **(e)** The commissioner either hand-picks teams or sets the game to deal them
   automatically. Anyone without a team at the start is given a random one.
 

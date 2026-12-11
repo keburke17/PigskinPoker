@@ -162,6 +162,7 @@ async function clearOutbox() {
 afterAll(async () => {
   if (!available) return;
   await clearOutbox();
+  await db.from("site_admins").delete().eq("email", STEP_ADMIN);
   while (createdUserIds.length) {
     const id = createdUserIds.pop();
     await db.auth.admin.deleteUser(id).catch(() => {});
@@ -328,11 +329,25 @@ async function commissionerToken() {
   return data.session.access_token;
 }
 
-/** Finalize the seeded week and deal the next one, the way a commissioner would. */
+/* No commissioner's Deal or Process Schemes since 2026-12-10 (OQ-41): a site admin
+ * presses them from the console's Tools tab, and so does this file. */
+const STEP_ADMIN = "notify-admin@example.test";
+async function adminToken() {
+  await accountFor(STEP_ADMIN);
+  await db.from("site_admins").upsert({ email: STEP_ADMIN, note: "test" }, { onConflict: "email" });
+  const browser = createClient(dbUrl, dbPublishable, { auth: { persistSession: false } });
+  const { data, error } = await browser.auth.signInWithPassword({ email: STEP_ADMIN, password: "test-password-123" });
+  if (error) throw new Error("could not sign in the test admin: " + error.message);
+  return data.session.access_token;
+}
+const deal = async () =>
+  ops.adminStep(db, { accountToken: await adminToken(), leagueId, step: "deal", refresh: false });
+
+/** Finalize the seeded week and deal the next one. */
 async function finalizeAndDeal(token) {
   const fin = await ops.finalizePeriod(db, { leagueId, token });
   expect(fin.status).toBe(200);
-  const dealt = await ops.dealPeriod(db, { leagueId, token, refresh: false });
+  const dealt = await deal();
   expect(dealt.status).toBe(200);
   return dealt;
 }
@@ -411,8 +426,8 @@ gate()("dealing a week tells the league", () => {
     expect(fin.status).toBe(200);
 
     const both = await Promise.all([
-      ops.dealPeriod(db, { leagueId, token, refresh: false }),
-      ops.dealPeriod(db, { leagueId, token, refresh: false }),
+      deal(),
+      deal(),
     ]);
     expect(both.filter((r) => r.status === 200)).toHaveLength(1);
     expect(both.filter((r) => r.status === 409)).toHaveLength(1);
@@ -455,7 +470,7 @@ gate()("dealing a week tells the league", () => {
     await finalizeAndDeal(token);
     await clearOutbox();
 
-    const processed = await ops.processSchemes(db, { leagueId, token });
+    const processed = await ops.adminStep(db, { accountToken: await adminToken(), leagueId, step: "processSchemes" });
     expect(processed.status).toBe(200);
 
     const { data } = await db

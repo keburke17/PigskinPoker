@@ -59,6 +59,7 @@ if (env?.url && env.secret) {
 afterAll(async () => {
   if (!available) return;
   await db.from("leagues").delete().eq("name", LEAGUE_NAME);
+  await db.from("site_admins").delete().eq("email", BOOT_ADMIN);
   // Delete only the users this file made - the other suites are creating their own.
   while (createdUserIds.length) {
     const id = createdUserIds.pop();
@@ -69,6 +70,7 @@ afterAll(async () => {
 const gate = () => (available ? describe : describe.skip);
 
 const LEAGUE_NAME = "Bootstrap Test League";
+const BOOT_ADMIN = "bootstrap-admin@example.test";
 
 /* Accounts this file makes, so cleanup is exact - rls.test.js and server.test.js create
  * their own, and deleting everything would delete theirs. */
@@ -149,7 +151,10 @@ gate()("a blank league", () => {
   });
 
   it("refuses to deal with no teams", async () => {
-    const r = await ops.dealPeriod(db, { leagueId, token, refresh: false });
+    /* Dealt by a site admin since 2026-12-10 (OQ-41): no commissioner's Deal. */
+    const admin = await makeAccount(BOOT_ADMIN);
+    await db.from("site_admins").upsert({ email: BOOT_ADMIN, note: "test" }, { onConflict: "email" });
+    const r = await ops.adminStep(db, { accountToken: admin.token, leagueId, step: "deal", refresh: false });
     expect(r.status).toBe(400);
     expect(r.body.error).toMatch(/at least one team/i);
   });

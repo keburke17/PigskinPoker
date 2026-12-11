@@ -95,8 +95,8 @@ const ROUTES = {
   toggleSlotLock: (db, p) => ops.toggleSlotLock(db, p),
   toggleRosterLock: (db, p) => ops.toggleRosterLock(db, p),
 
-  dealPeriod: (db, p) => ops.dealPeriod(db, p),
-  processSchemes: (db, p) => ops.processSchemes(db, p),
+  /* No dealPeriod or processSchemes since 2026-12-10 (OQ-41): the clock deals and runs
+   * the schemes, and a site admin presses either from Tools (adminStep). */
   finalizePeriod: (db, p) => ops.finalizePeriod(db, p),
 
   replaceLeague: (db, p) => ops.replaceLeague(db, p),

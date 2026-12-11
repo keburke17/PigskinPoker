@@ -477,12 +477,6 @@ export function createSupabaseStore(config) {
      * happens. See deleteLeague in server/operations.js. */
     deleteLeague: (confirmName) => call("deleteLeague", { confirmName }),
 
-    /* Which teams have a scheme in this week. A SERVER call rather than a read,
-     * because an unresolved scheme is invisible to every browser read by design -
-     * see the note on schemeStatus in server/operations.js. Commissioner only;
-     * anyone else gets a 403 from the server rather than a filtered answer. */
-    schemeStatus: () => call("schemeStatus", {}),
-
     /* ------------------------------- writes ------------------------------ */
     setStatLine: (teamId, slot, line, expect) => call("setStatLine", { teamId, slot, line, expect }),
     swapLineupSlot: (teamId, slot, benchIndex, expect) =>
@@ -498,8 +492,6 @@ export function createSupabaseStore(config) {
     renameTeam: (teamId, name) => call("renameTeam", { teamId, name }),
     toggleSlotLock: (teamId, playerId) => call("toggleSlotLock", { teamId, playerId }),
     toggleRosterLock: (expect) => call("toggleRosterLock", { expect }),
-    dealPeriod: (expect) => call("dealPeriod", { expect }),
-    processSchemes: (expect) => call("processSchemes", { expect }),
     finalizePeriod: (expect) => call("finalizePeriod", { expect }),
     refreshPlayerPool: (expect) => call("refreshPlayerPool", { expect }),
 
