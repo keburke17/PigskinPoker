@@ -2883,6 +2883,13 @@ only an admin, or the feed's own correction.
   correction. The live numbers stay display only - the pull is what scores. The
   commissioner's and dealer's "Next" hints and the dealer's welcome card now say what
   happens by itself rather than naming a button.
+
+  **Live numbers are on for every new league** (Scott, 2026-12-11: "live numbers once
+  again should always be checked. along with all of the other automatic check boxes.
+  admin may uncheck this for a particular league to work on it, but it will always be on
+  for every new league created"). A Full Season league or Weekly table is born with
+  `live_stats` on beside the three clock switches; Last Digit has no players to show.
+  Leagues made before this keep whatever they had until an admin ticks the box.
 - **(e)** The commissioner either hand-picks teams or sets the game to deal them
   automatically. Anyone without a team at the start is given a random one.
 

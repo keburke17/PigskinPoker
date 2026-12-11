@@ -632,6 +632,15 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
     await db.from("leagues").delete().eq("id", leagueId);
     return fail(500, visError.message);
   }
+  /* LIVE NUMBERS ON FROM BIRTH, like the clock (Scott, 2026-12-11: "it will always be on
+   * for every new league created"; an admin may switch it off on Tools). Display only -
+   * nothing scores from them. A write of its own, and a failure is NOT fatal: a database
+   * that has not had 20261202000000_live_stats.sql has no column to set, and a league
+   * without live numbers is still a whole league. Last Digit has no players to show. */
+  if (!lastDigit) {
+    const { error: liveError } = await db.from("leagues").update({ live_stats: true }).eq("id", leagueId);
+    if (liveError) console.warn("createLeague: live numbers left off - " + liveError.message);
+  }
 
   /* THE DEALER PLAYS. A table is a home game, and the person who set it up takes a seat
    * at it like everybody else - and can sit out a hand like everybody else. Their

@@ -4741,13 +4741,14 @@ gate()("a season that starts itself", () => {
     expect(r.body.error).toMatch(/earliest .* NFL week 4/);
   });
 
-  it("is born with its start week, its team limit and the whole clock on", async () => {
+  it("is born with its start week, its team limit, the whole clock and live numbers on", async () => {
     const { r, leagueId } = await make();
     expect(r.status).toBe(200);
     const l = await leagueRow(leagueId);
+    /* live_stats since 2026-12-11 (Scott): on for every new league, off only by an admin. */
     expect(l).toMatchObject({
       season_start_week: 4, max_teams: 3,
-      auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true,
+      auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true, live_stats: true,
     });
     expect(await week1(leagueId)).toMatchObject({ number: 4, nfl_week: 4 });
     const view = hydrate(await fetchLeagueRows(db, leagueId));
@@ -4820,7 +4821,7 @@ gate()("a season that starts itself", () => {
     expect(r.status).toBe(200);
     expect(await leagueRow(leagueId)).toMatchObject({
       mode: "table", season_start_week: 4, table_seats: 4,
-      auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true,
+      auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true, live_stats: true,
     });
     expect(await week1(leagueId)).toMatchObject({ number: 4, nfl_week: 4, phase: "pre-deal" });
     expect(hydrate(await fetchLeagueRows(db, leagueId))._meta).toMatchObject({ mode: "table", seasonStartWeek: 4 });
