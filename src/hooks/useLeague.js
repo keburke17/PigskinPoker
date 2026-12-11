@@ -328,31 +328,8 @@ export function useLeague(store) {
     [store, immediate]
   );
 
-  /* Rebuild the pool from the live depth charts. Returns the server's report of what it
-   * changed so the screen can show it - the point of the button is not that the pool got
-   * refreshed, it is seeing WHAT moved before dealing. */
-  const [poolReport, setPoolReport] = useState(null);
-  const refreshPlayerPool = useCallback(
-    () =>
-      /* The report is captured INSIDE the queued call, not from what `immediate`
-       * resolves to: the write queue's flush() returns nothing per entry, so reading the
-       * response from the outside always got undefined and the screen stayed blank while
-       * the refresh had in fact worked. Found in the running app on 2026-08-28. */
-      immediate("refreshPool", async () => {
-        const r = await store.refreshPlayerPool(versions());
-        setPoolReport(r && r.ok ? (r.report ?? null) : null);
-        return r;
-      }),
-    [store, immediate]
-  );
-
-  /* Correct which NFL week this period plays. League week is not NFL week (see
-   * server/schedule.js), and every later week counts forward from the correction, so
-   * this is normally pressed once a season rather than weekly. */
-  const setNflWeek = useCallback(
-    (nflWeek) => immediate("setNflWeek", () => store.setNflWeek(nflWeek, versions())),
-    [store, immediate]
-  );
+  /* No pool refresh or NFL week here since 2026-12-11 (OQ-41, #8c): the clock refreshes
+   * the pool before every deal, and both are a site admin's from Tools. */
 
   /* OQ-41: move a season's start later, or change how many teams it takes - only until
    * Week 1 is dealt. The server checks both. */
@@ -424,7 +401,6 @@ export function useLeague(store) {
 
   return {
     view,
-    poolReport,
     identity,
     setIdentity,
     loading,
@@ -449,8 +425,6 @@ export function useLeague(store) {
       swapStarterSlots,
       submitScheme,
       renameTeam,
-      refreshPlayerPool,
-      setNflWeek,
       setSeasonStart,
       setNotifyMembers,
       setTimeZone,

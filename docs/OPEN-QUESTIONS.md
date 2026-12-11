@@ -2890,6 +2890,18 @@ only an admin, or the feed's own correction.
   for every new league created"). A Full Season league or Weekly table is born with
   `live_stats` on beside the three clock switches; Last Digit has no players to show.
   Leagues made before this keep whatever they had until an admin ticks the box.
+
+  **The player pool and the NFL week went last** (2026-12-11, step #8c; Scott: "the
+  commissioner should also not have access to create players or mark them as out or IR.
+  that is also an auto run job and admin only tool. no commissioner should be able to do
+  that. adding in their own random players may cause the the live stat feed to not
+  register the player anyway causing problems"). The commissioner's Player Pool tab
+  (Refresh, Add Custom Player, the status picker, Edit, Restore, Delete) and NFL Week
+  card are gone, with their routes. The clock refreshes the pool before every deal; on
+  Tools an admin has Refresh Pool, an NFL Week card and the whole pool editor. A
+  commissioner's whole-league save can no longer change a player: the server writes its
+  own pool whatever the save carries. A player an admin adds is still not in the stats
+  feed, so his numbers are a Stat Correction.
 - **(e)** The commissioner either hand-picks teams or sets the game to deal them
   automatically. Anyone without a team at the start is given a random one.
 

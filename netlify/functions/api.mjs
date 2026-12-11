@@ -96,6 +96,14 @@ const ROUTES = {
   adminSetLiveStats: (db, p) => ops.adminSetLiveStats(db, {
     accountToken: p.accountToken, leagueId: p.leagueId, enabled: p.enabled,
   }),
+  /* OQ-41, step #8c (2026-12-11): the NFL week and the player pool, off the commissioner. */
+  adminSetNflWeek: (db, p) => ops.adminSetNflWeek(db, {
+    accountToken: p.accountToken, leagueId: p.leagueId, nflWeek: p.nflWeek,
+  }),
+  adminPoolPlayer: (db, p) => ops.adminPoolPlayer(db, {
+    accountToken: p.accountToken, leagueId: p.leagueId, action: p.action, playerId: p.playerId,
+    name: p.name, position: p.position, team: p.team, status: p.status,
+  }),
 
   /* No setStatLine, toggleSlotLock, toggleRosterLock, finalizePeriod, pullStats or
    * setLiveStats since 2026-12-11 (OQ-41, step #8b): stats come from the feed, the clock
@@ -110,8 +118,8 @@ const ROUTES = {
    * the schemes, and a site admin presses either from Tools (adminStep). */
 
   replaceLeague: (db, p) => ops.replaceLeague(db, p),
-  refreshPlayerPool: (db, p) => ops.refreshPlayerPool(db, p),
-  setNflWeek: (db, p) => ops.setNflWeek(db, p),
+  /* No refreshPlayerPool or setNflWeek since 2026-12-11 (OQ-41, #8c): adminStep
+   * "refreshPool" and adminSetNflWeek above. */
   /* OQ-42: live, unofficial in-game numbers. Display only - see server/livePull.js. */
   liveStats: (db, p) => ops.liveStats(db, p),
   setNotifyMembers: (db, p) => ops.setNotifyMembers(db, p),

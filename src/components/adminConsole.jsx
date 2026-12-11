@@ -19,6 +19,7 @@ import { ScoreboardTab } from "./ScoreboardTab.jsx";
 import { RosterHubTab } from "./RosterHubTab.jsx";
 import { LeagueHomeTab } from "./LeagueHomeTab.jsx";
 import { ActivityPanel } from "./standings.jsx";
+import { PlayerPoolEditor } from "./playerPool.jsx";
 import { LINEUP_LOCK, STARTER_SLOTS, advanceDeadlineWords, standardSchemeDeadlineWords, STAT_CATEGORIES, computeStarterPoints, firstKickoff, formatKickoff, isPlayerLocked, kickoffsFor, lineupLockMode, periodTeams, periodTitle, roundPoints } from "../engine/index.js";
 
 /* Times in the viewer's own clock, short: "Tue Nov 24, 6:02 AM". */
@@ -411,6 +412,10 @@ function FixIt({ data, store, leagueId, onDone }) {
 
       <LocksTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
+      <NflWeekTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
+
+      <PlayerPoolTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
+
       <ClockTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
       <LiveNumbersTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
@@ -598,6 +603,94 @@ function StatCorrection({ data, store, leagueId, onDone }) {
           {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: 8 }}>{msg.text}</p> : null}
         </>
       )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------- NFL week and player pool -- */
+
+/* Both off the commissioner's screen since 2026-12-11 (OQ-41, step #8c). */
+
+/** Which NFL week this league's current week plays. A correction, never routine. */
+function NflWeekTool({ data, store, leagueId, onDone }) {
+  const state = data.view;
+  const current = state?._meta?.nflWeek ?? null;
+  const [draft, setDraft] = useState(current == null ? "" : String(current));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { setDraft(current == null ? "" : String(current)); }, [current]);
+  if (data.league?.mode === "lastdigit" || !state) return null;
+  const trimmed = draft.trim();
+  const parsed = trimmed === "" ? null : Number(trimmed);
+  const valid = parsed === null || (Number.isInteger(parsed) && parsed >= 1 && parsed <= 23);
+  const changed = parsed !== current;
+  const save = async () => {
+    if (!globalThis.confirm?.("Set " + periodTitle(state) + " to " + (parsed == null ? "no NFL week" : "NFL week " + parsed) + "?\n\nThe stats pull and the kickoff locks read this, and every week after counts on from it.\n\nThe league's activity log will say an admin changed it.")) return;
+    setBusy(true); setMsg(null);
+    const r = await store.adminSetNflWeek(leagueId, parsed);
+    setBusy(false);
+    setMsg(r?.ok ? { good: true, text: "Saved." } : { good: false, text: "Not saved: " + (r?.message || "unknown error") });
+    onDone();
+  };
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">NFL Week</h3>
+      <p className="pp-sub">
+        Commissioners cannot change this. {current == null
+          ? <><strong>Not set</strong> - the stats pull has no week to read and nothing locks on the clock. Set it before dealing this league's first week.</>
+          : <>{periodTitle(state)} plays <strong>NFL week {current}</strong>. Every week after counts on from it by itself, so this is only for a league that is out of step.</>}
+      </p>
+      <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div className="pp-field" style={{ marginBottom: 0 }}>
+          <label className="pp-label" htmlFor="admin-nfl-week">NFL week (1-23, blank to unset)</label>
+          <input id="admin-nfl-week" className="pp-input" inputMode="numeric" style={{ width: 120 }} value={draft} disabled={busy} onChange={(e) => { setDraft(e.target.value); setMsg(null); }} />
+        </div>
+        <button className="pp-btn pp-btn-gold" disabled={!valid || !changed || busy} onClick={save}>{busy ? "Saving..." : "Save NFL Week"}</button>
+      </div>
+      {!valid ? <p className="pp-hint pp-hint-bad">An NFL week is a whole number from 1 to 23.</p> : null}
+      {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")}>{msg.text}</p> : null}
+    </div>
+  );
+}
+
+/** The league's player pool: add, status, rename, restore, delete. Closed until opened - it is long. */
+function PlayerPoolTool({ data, store, leagueId, onDone }) {
+  const state = data.view;
+  const [open, setOpen] = useState(false);
+  const [msg, setMsg] = useState(null);
+  if (data.league?.mode === "lastdigit" || !state) return null;
+  const change = async (c, done) => {
+    setMsg(null);
+    const r = await store.adminPoolPlayer(leagueId, c);
+    setMsg(r?.ok ? { good: true, text: done } : { good: false, text: "Not changed: " + (r?.message || "unknown error") });
+    onDone();
+  };
+  const nameOf = (id) => state.playerPool.find((p) => p.id === id)?.name ?? "That player";
+  const inPool = state.playerPool.filter((p) => !p.retired).length;
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Player Pool</h3>
+      <p className="pp-sub">
+        Commissioners cannot change this. The clock refreshes the pool from the depth charts
+        before every deal (Refresh Pool above does it now). Here you can add a player, mark
+        one OUT, IR or BYE, correct a name, put back a retired player or delete one.
+        A player you add is not in the stats feed, so his numbers need a Stat Correction.
+        {" "}{inPool} players in the pool.
+      </p>
+      <button className="pp-btn" onClick={() => setOpen((v) => !v)}>{open ? "Hide the player pool" : "Show the player pool"}</button>
+      {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: 8 }}>{msg.text}</p> : null}
+      {open ? (
+        <div style={{ marginTop: 10 }}>
+          <PlayerPoolEditor
+            state={state}
+            onAddPlayer={(name, position, team) => change({ action: "add", name, position, team }, name + " added.")}
+            onSetStatus={(playerId, status) => change({ action: "status", playerId, status }, nameOf(playerId) + " is " + status + ".")}
+            onRenamePlayer={(playerId, name, team) => change({ action: "rename", playerId, name, team }, "Saved.")}
+            onRestorePlayer={(playerId) => change({ action: "restore", playerId }, nameOf(playerId) + " is back in the pool.")}
+            onDeletePlayer={(playerId) => change({ action: "delete", playerId }, nameOf(playerId) + " deleted.")}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

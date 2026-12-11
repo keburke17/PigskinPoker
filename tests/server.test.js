@@ -181,6 +181,11 @@ const pull = async (id, opts = {}) =>
   ops.adminStep(db, { accountToken: await stepAdmin(), leagueId: id, step: "pullStats", ...opts });
 const setRosters = async (id, locked) =>
   ops.adminSetRosterLock(db, { accountToken: await stepAdmin(), leagueId: id, locked });
+/* And the pool refresh and NFL week, off the commissioner since 2026-12-11 (OQ-41, #8c). */
+const refreshPool = async (dbc, id, opts = {}) =>
+  ops.adminStep(dbc, { accountToken: await stepAdmin(), leagueId: id, step: "refreshPool", ...opts });
+const setNflWeek = async (id, nflWeek, opts = {}) =>
+  ops.adminSetNflWeek(db, { accountToken: await stepAdmin(), leagueId: id, nflWeek, ...opts });
 /** A line set by hand: an admin's correction, which needs the rosters locked (OQ-E). */
 const statLine = async (id, teamId, slot, line) => {
   await setRosters(id, true);
@@ -714,11 +719,11 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
     expect(await countIn("roster_slots", week2)).toBe(slotsBefore);
   });
 
-  /* The other side of the same fix: scoping the delete pass must not quietly turn it
-   * into a no-op that leaves orphans behind. A player the blob genuinely dropped still
-   * goes - `players` is a table the blob really is authoritative for, and the pool is
-   * carried whole. */
-  it("still deletes a player the blob dropped", async () => {
+  /* Until 2026-12-11 this asserted the opposite: a player the commissioner's blob dropped
+   * was deleted. The pool is not his since then (OQ-41, #8c) - the server writes its own
+   * pool whatever the blob carries - and a site admin deletes a player with
+   * adminPoolPlayer (the "player pool belongs to the site admins" suite). */
+  it("does NOT delete a player the commissioner's blob dropped", async () => {
     const token = await asCommissioner();
     const week2 = await weekPeriod(2);
     const statsBefore = await countIn("stat_lines", week2);
@@ -744,7 +749,7 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
 
     const { data: still } = await db
       .from("players").select("id").eq("league_id", leagueId).eq("legacy_id", free.id);
-    expect(still.length).toBe(0);
+    expect(still.length).toBe(1);
     // ...and the week's detail is still not collateral.
     expect(await countIn("stat_lines", week2)).toBe(statsBefore);
   });
@@ -754,6 +759,87 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
 
 
 
+
+/* OQ-41, step #8c (Scott, 2026-12-11): "the commissioner should also not have access to
+ * create players or mark them as out or IR. that is also an auto run job and admin only
+ * tool." The pool refresh, adding, status, rename, restore and delete are a site admin's. */
+gate()("the player pool belongs to the site admins", () => {
+  beforeEach(() => resetDemo());
+
+  const pool = async () => hydrate(await fetchLeagueRows(db, leagueId)).playerPool;
+
+  it("ignores every pool change a commissioner's whole-league save carries", async () => {
+    expect(ops.refreshPlayerPool).toBeUndefined();
+    const token = await asCommissioner();
+    const before = await pool();
+    const blob = hydrate(await fetchLeagueRows(db, leagueId));
+    delete blob._meta;
+    blob.schemes = {};
+    const [a, b] = blob.playerPool.filter((p) => !p.retired && p.position === "WR");
+    a.status = "OUT";
+    b.name = "Somebody Else";
+    blob.playerPool.push({ id: "pl_madeup", name: "Made Up", position: "QB", team: "ZZZ", status: "Active" });
+    blob.teams.find((t) => t.id === T1).name = "Still Saves";
+
+    const r = await ops.replaceLeague(db, { leagueId, token, blob });
+    expect(r.status).toBe(200);
+    expect(r.body.view.teams.find((t) => t.id === T1).name).toBe("Still Saves");
+    const after = await pool();
+    expect(after.find((p) => p.id === a.id).status).toBe(before.find((p) => p.id === a.id).status);
+    expect(after.find((p) => p.id === b.id).name).toBe(before.find((p) => p.id === b.id).name);
+    expect(after.some((p) => p.id === "pl_madeup")).toBe(false);
+    expect(after.length).toBe(before.length);
+  });
+
+  it("lets a site admin add, mark, rename, retire-restore and delete a player - and nobody else", async () => {
+    const accountToken = await stepAdmin();
+    const change = (c) => ops.adminPoolPlayer(db, { accountToken, leagueId, ...c });
+
+    for (const who of [await asCommissioner(), await asManager(T1), undefined]) {
+      expect((await ops.adminPoolPlayer(db, { accountToken: who, leagueId, action: "add", name: "X", position: "QB", team: "BUF" })).status).toBe(403);
+    }
+
+    const added = await change({ action: "add", name: "New Guy", position: "WR", team: "buf" });
+    expect(added.status).toBe(200);
+    const guy = added.body.view.playerPool.find((p) => p.name === "New Guy");
+    expect(guy).toMatchObject({ position: "WR", team: "BUF", status: "Active" });
+    const { data: row } = await db.from("players").select("source").eq("league_id", leagueId).eq("legacy_id", guy.id).single();
+    expect(row.source).toBe("manual");
+    expect(added.body.view.activityLog.some((e) => e.text === "A Pigskin Poker admin added New Guy (WR, BUF) to the player pool.")).toBe(true);
+
+    const marked = await change({ action: "status", playerId: guy.id, status: "IR" });
+    expect(marked.body.view.playerPool.find((p) => p.id === guy.id).status).toBe("IR");
+    const { data: st } = await db.from("players").select("status_source").eq("league_id", leagueId).eq("legacy_id", guy.id).single();
+    expect(st.status_source).toBe("manual");
+    expect((await change({ action: "status", playerId: guy.id, status: "Hurt" })).status).toBe(400);
+
+    const renamed = await change({ action: "rename", playerId: guy.id, name: "Newer Guy", team: "MIA" });
+    expect(renamed.body.view.playerPool.find((p) => p.id === guy.id)).toMatchObject({ name: "Newer Guy", team: "MIA" });
+
+    await db.from("players").update({ retired: true }).eq("league_id", leagueId).eq("legacy_id", guy.id);
+    const restored = await change({ action: "restore", playerId: guy.id });
+    expect(restored.body.view.playerPool.find((p) => p.id === guy.id)).toMatchObject({ retired: false, status: "Active" });
+
+    const gone = await change({ action: "delete", playerId: guy.id });
+    expect(gone.status).toBe(200);
+    expect(gone.body.view.playerPool.some((p) => p.id === guy.id)).toBe(false);
+    expect((await change({ action: "delete", playerId: guy.id })).status).toBe(404);
+
+    const { data: pressed } = await db.from("admin_actions").select("action, admin_email").eq("league_id", leagueId);
+    for (const a of ["pool:add", "pool:status", "pool:rename", "pool:restore", "pool:delete"]) {
+      expect(pressed.some((p) => p.action === a && p.admin_email === STEP_ADMIN)).toBe(true);
+    }
+  });
+
+  it("deletes a rostered player off the roster with him", async () => {
+    const view = hydrate(await fetchLeagueRows(db, leagueId));
+    const team = view.teams.find((t) => t.id === T1);
+    const benchId = team.roster.bench.find(Boolean);
+    const r = await ops.adminPoolPlayer(db, { accountToken: await stepAdmin(), leagueId, action: "delete", playerId: benchId });
+    expect(r.status).toBe(200);
+    expect(r.body.view.teams.find((t) => t.id === T1).roster.bench).not.toContain(benchId);
+  });
+});
 
 gate()("OQ-E: stats cannot be entered while the roster is unlocked", () => {
   beforeEach(() => resetDemo());
@@ -1520,7 +1606,7 @@ gate()("the pool refresh writes in batches", () => {
     const claimed = players.slice(0, 100); // the rest are no longer starters
 
     const wrapped = counting(db);
-    const r = await ops.refreshPlayerPool(wrapped, { leagueId, token, feed: feedOf(claimed) });
+    const r = await refreshPool(wrapped, leagueId, { feed: feedOf(claimed) });
     expect(r.status).toBe(200);
 
     const playerWrites = wrapped.calls.filter((t) => t === "players").length;
@@ -1553,7 +1639,7 @@ gate()("the pool refresh writes in batches", () => {
     await db.from("players").update({ source: "manual" }).eq("id", hisOwn.id);
 
     const claimed = players.slice(0, 100);
-    const r = await ops.refreshPlayerPool(db, { leagueId, token, feed: feedOf(claimed) });
+    const r = await refreshPool(db, leagueId, { feed: feedOf(claimed) });
     expect(r.status).toBe(200);
 
     const { data: after } = await db.from("players").select("*").eq("league_id", leagueId);
@@ -1623,7 +1709,7 @@ gate()("the pool refresh, against the recorded fixture", () => {
     const token = await asCommissioner();
     await preDeal();
 
-    const first = await ops.refreshPlayerPool(db, { leagueId, token, feed });
+    const first = await refreshPool(db, leagueId, { feed });
     expect(first.status).toBe(200);
     const r1 = first.body.report;
     expect(r1.gaps).toEqual([]);
@@ -1633,7 +1719,7 @@ gate()("the pool refresh, against the recorded fixture", () => {
     /* Idempotent: everything the feed wanted is now in place, so a second press adds
      * nothing and retires nothing. Against the live feed this could only ever be
      * "probably". */
-    const second = await ops.refreshPlayerPool(db, { leagueId, token, feed });
+    const second = await refreshPool(db, leagueId, { feed });
     expect(second.status).toBe(200);
     expect(second.body.report.added).toEqual([]);
     expect(second.body.report.retired).toBe(0);
@@ -1646,7 +1732,7 @@ gate()("the pool refresh, against the recorded fixture", () => {
     const token = await asCommissioner();
     await preDeal();
 
-    const r = await ops.refreshPlayerPool(db, { leagueId, token, feed });
+    const r = await refreshPool(db, leagueId, { feed });
     const untouched = r.body.report.untouched.map((u) => u.name);
     expect(untouched).toContain(sidelined.name);
     expect(untouched).toContain(hisOwn.name);
@@ -1668,7 +1754,7 @@ gate()("the pool refresh, against the recorded fixture", () => {
     const token = await asCommissioner();
     await preDeal();
 
-    const r = await ops.refreshPlayerPool(db, { leagueId, token, feed });
+    const r = await refreshPool(db, leagueId, { feed });
     expect(r.body.report.untouched.map((u) => u.name)).not.toContain(alreadyOut.name);
 
     const after = (await players()).find((p) => p.id === alreadyOut.id);
@@ -1877,7 +1963,7 @@ gate()("the NFL week mapping", () => {
     /* The reason the default counts from the existing mapping rather than from the
      * league's week number: correct it once and the rest of the season follows. */
     const token = await asCommissioner();
-    const set = await ops.setNflWeek(db, { leagueId, token, nflWeek: 7 });
+    const set = await setNflWeek(leagueId, 7);
     expect(set.status).toBe(200);
     expect(set.body.view._meta.nflWeek).toBe(7);
 
@@ -1907,16 +1993,18 @@ gate()("the NFL week mapping", () => {
     expect(week3.nfl_week).toBe(3);
   });
 
-  it("lets the commissioner unmap a week, and nobody else touch it at all", async () => {
-    const token = await asCommissioner();
-    const cleared = await ops.setNflWeek(db, { leagueId, token, nflWeek: null });
+  /* A site admin's since 2026-12-11 (OQ-41, #8c): no commissioner or manager sets it. */
+  it("lets a site admin unmap a week, and nobody else touch it at all", async () => {
+    expect(ops.setNflWeek).toBeUndefined();
+    const cleared = await setNflWeek(leagueId, null);
     expect(cleared.status).toBe(200);
     expect(cleared.body.view._meta.nflWeek).toBe(null);
     expect((await current()).nfl_week).toBe(null);
+    expect(cleared.body.view.activityLog.some((e) => e.text === "A Pigskin Poker admin set Week 2 to no NFL week (it was NFL week 2).")).toBe(true);
 
-    const mgr = await asManager(T1);
-    const refused = await ops.setNflWeek(db, { leagueId, token: mgr, nflWeek: 4 });
-    expect(refused.status).toBe(403);
+    for (const accountToken of [await asCommissioner(), await asManager(T1), undefined]) {
+      expect((await ops.adminSetNflWeek(db, { accountToken, leagueId, nflWeek: 4 })).status).toBe(403);
+    }
     expect((await current()).nfl_week).toBe(null);
   });
 
@@ -1925,7 +2013,7 @@ gate()("the NFL week mapping", () => {
      * unreadable SQL on the commissioner's screen. */
     const token = await asCommissioner();
     for (const bad of [0, 24, 2.5, "soon"]) {
-      const r = await ops.setNflWeek(db, { leagueId, token, nflWeek: bad });
+      const r = await setNflWeek(leagueId, bad);
       expect(r.status).toBe(400);
       expect(r.body.error).toMatch(/1 to 23/);
     }
@@ -2407,7 +2495,7 @@ gate()("the lineup lock", () => {
   it("refuses to read them for a week nobody has mapped, and changes nothing", async () => {
     const feed = await import("../server/feed/fixture.js");
     const token = await asCommissioner();
-    await ops.setNflWeek(db, { leagueId, token, nflWeek: null, feed });
+    await setNflWeek(leagueId, null, { feed });
 
     const r = await rereadKickoffs(feed);
     expect(r.status).toBe(409);
@@ -2425,7 +2513,7 @@ gate()("the lineup lock", () => {
     await rereadKickoffs(feed);
     const before = (await currentPeriod()).kickoffs;
 
-    const set = await ops.setNflWeek(db, { leagueId, token, nflWeek: 5, feed });
+    const set = await setNflWeek(leagueId, 5, { feed });
     expect(set.status).toBe(200);
     const after = (await currentPeriod()).kickoffs;
     /* Week 5 has byes in it, so this is deliberately not "32" - a team that is not
