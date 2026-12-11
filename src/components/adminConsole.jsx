@@ -653,10 +653,9 @@ function NflWeekTool({ data, store, leagueId, onDone }) {
   );
 }
 
-/** The league's player pool: add, status, rename, restore, delete. Closed until opened - it is long. */
+/** The league's player pool: add, status, rename, restore, delete. Each position folds; a search finds anyone. */
 function PlayerPoolTool({ data, store, leagueId, onDone }) {
   const state = data.view;
-  const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState(null);
   if (data.league?.mode === "lastdigit" || !state) return null;
   const change = async (c, done) => {
@@ -677,9 +676,8 @@ function PlayerPoolTool({ data, store, leagueId, onDone }) {
         A player you add is not in the stats feed, so his numbers need a Stat Correction.
         {" "}{inPool} players in the pool.
       </p>
-      <button className="pp-btn" onClick={() => setOpen((v) => !v)}>{open ? "Hide the player pool" : "Show the player pool"}</button>
       {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: 8 }}>{msg.text}</p> : null}
-      {open ? (
+      {(
         <div style={{ marginTop: 10 }}>
           <PlayerPoolEditor
             state={state}
@@ -690,7 +688,7 @@ function PlayerPoolTool({ data, store, leagueId, onDone }) {
             onDeletePlayer={(playerId) => change({ action: "delete", playerId }, nameOf(playerId) + " deleted.")}
           />
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

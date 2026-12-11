@@ -9,7 +9,18 @@
  */
 
 import { useState } from "react";
-import { POSITIONS } from "../engine/index.js";
+import { CP, POSITIONS } from "../engine/index.js";
+
+/* Folded and open, for each position's header (CP, not a literal: the source is ASCII). */
+const FOLDED = CP(0x25B8);
+const OPENED = CP(0x25BE);
+const FOLD_BUTTON = {
+  background: "none", border: "none", color: "inherit", font: "inherit", padding: 0, width: "100%",
+  display: "flex", alignItems: "center", gap: 8, textAlign: "left", cursor: "pointer",
+};
+
+/** Does a player match the search? Name or NFL team, any case. */
+const matches = (p, q) => !q || p.name.toLowerCase().includes(q) || String(p.team || "").toLowerCase().includes(q);
 import { ConfirmButton, SuitBadge } from "./atoms.jsx";
 
 /* One player in the pool, with the correction the refresh cannot make for you.
@@ -73,6 +84,14 @@ export function PlayerPoolEditor({ state, onAddPlayer, onSetStatus, onDeletePlay
   const [position, setPosition] = useState("QB");
   const [team, setTeam] = useState("");
   const [showRetired, setShowRetired] = useState(false);
+  /* Scott, 2026-12-11: "make the player pool including coaches have a drop down menu
+   * though, and give it a search bar ... so i can find players and coaches quickly". Every
+   * position starts folded; a search opens each one with a match and hides the rest, and
+   * finds retired players too, since looking one up is how you would restore him. */
+  const [query, setQuery] = useState("");
+  const [openPos, setOpenPos] = useState({});
+  const [adding, setAdding] = useState(false);
+  const q = query.trim().toLowerCase();
   /* THREE GROUPS, NOT ONE LIST. Retiring a player never deletes him - a deleted player
    * would break the rosters and results that already reference him - so the pool keeps
    * every mistake the hand-typed list ever had. Listing those beside the live players is
@@ -94,14 +113,25 @@ export function PlayerPoolEditor({ state, onAddPlayer, onSetStatus, onDeletePlay
       sidelined: all.filter((p) => !p.retired && p.status !== "Active").sort(byName),
       retired: all.filter((p) => p.retired).sort(byName),
     };
+    acc[pos].found = q ? all.filter((p) => matches(p, q)).length : 0;
     return acc;
   }, {});
   const retiredTotal = POSITIONS.reduce((n, pos) => n + grouped[pos].retired.length, 0);
   return (
     <div>
+      <div className="pp-field">
+        <label className="pp-label" htmlFor="pool-search">Find a player or coach</label>
+        <input id="pool-search" className="pp-input" type="search" placeholder="Name or NFL team" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </div>
+      {q && POSITIONS.every((pos) => grouped[pos].found === 0) ? <p className="pp-sub">Nobody in this league's pool matches "{query.trim()}".</p> : null}
+
       <div className="pp-card">
-        <h3 className="pp-h3">Add Custom Player</h3>
-        <div className="pp-grid-2">
+        <button style={FOLD_BUTTON} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+          <span>{adding ? OPENED : FOLDED}</span>
+          <h3 className="pp-h3" style={{ margin: 0 }}>Add Custom Player</h3>
+        </button>
+        {adding ? <>
+        <div className="pp-grid-2" style={{ marginTop: 10 }}>
           <div className="pp-field"><label className="pp-label">Name</label><input className="pp-input" value={name} onChange={(e) => setName(e.target.value)} /></div>
           <div className="pp-field">
             <label className="pp-label">Position</label>
@@ -112,6 +142,7 @@ export function PlayerPoolEditor({ state, onAddPlayer, onSetStatus, onDeletePlay
         </div>
         <div className="pp-field"><label className="pp-label">NFL Team</label><input className="pp-input" value={team} onChange={(e) => setTeam(e.target.value)} /></div>
         <button className="pp-btn pp-btn-gold" disabled={!name.trim() || !team.trim()} onClick={() => { onAddPlayer(name.trim(), position, team.trim()); setName(""); setTeam(""); }}>Add Player</button>
+        </> : null}
       </div>
       {retiredTotal > 0 && (
         <div className="pp-card pp-card-tight">
@@ -129,30 +160,40 @@ export function PlayerPoolEditor({ state, onAddPlayer, onSetStatus, onDeletePlay
         </div>
       )}
 
-      {POSITIONS.map((pos) => (
+      {POSITIONS.map((pos) => {
+        if (q && grouped[pos].found === 0) return null;
+        const open = q ? true : !!openPos[pos];
+        const shown = (list) => list.filter((p) => matches(p, q));
+        const retiredShown = q ? shown(grouped[pos].retired) : (showRetired ? grouped[pos].retired : []);
+        return (
         <div key={pos} className="pp-card">
-          <h3 className="pp-h3">
-            {pos}{" "}
-            <span style={{ color: "var(--text-faint)", fontWeight: 400 }}>
-              ({grouped[pos].dealable.length} in the deal
-              {grouped[pos].sidelined.length ? ", " + grouped[pos].sidelined.length + " sidelined" : ""}
-              {grouped[pos].retired.length ? ", " + grouped[pos].retired.length + " retired" : ""})
-            </span>
-          </h3>
-          {grouped[pos].dealable.map((p) => (
+          <button style={FOLD_BUTTON} aria-expanded={open} disabled={!!q} onClick={() => setOpenPos((o) => ({ ...o, [pos]: !o[pos] }))}>
+            <span>{open ? OPENED : FOLDED}</span>
+            <h3 className="pp-h3" style={{ margin: 0 }}>
+              {pos === "Coach" ? "Coaches" : pos}{" "}
+              <span style={{ color: "var(--text-faint)", fontWeight: 400 }}>
+                {q ? "(" + grouped[pos].found + " found)" : <>
+                ({grouped[pos].dealable.length} in the deal
+                {grouped[pos].sidelined.length ? ", " + grouped[pos].sidelined.length + " sidelined" : ""}
+                {grouped[pos].retired.length ? ", " + grouped[pos].retired.length + " retired" : ""})</>}
+              </span>
+            </h3>
+          </button>
+          {open ? <div style={{ marginTop: 8 }}>
+          {shown(grouped[pos].dealable).map((p) => (
             <PoolPlayerRow key={p.id} player={p} onSetStatus={onSetStatus} onDeletePlayer={onDeletePlayer} onRenamePlayer={onRenamePlayer} />
           ))}
           {/* Sidelined players stay in the main list: they are in the pool, the managers
             * can see them on Free Agents, and hiding them here would be a lie. */}
-          {grouped[pos].sidelined.map((p) => (
+          {shown(grouped[pos].sidelined).map((p) => (
             <PoolPlayerRow key={p.id} player={p} onSetStatus={onSetStatus} onDeletePlayer={onDeletePlayer} onRenamePlayer={onRenamePlayer} />
           ))}
-          {showRetired && grouped[pos].retired.length > 0 && (
+          {retiredShown.length > 0 && (
             <>
               <p className="pp-sub" style={{ margin: "12px 0 4px" }}>
                 <strong>Retired</strong> - not in the pool, and not shown to the managers.
               </p>
-              {grouped[pos].retired.map((p) => (
+              {retiredShown.map((p) => (
                 <PoolPlayerRow
                   key={p.id}
                   player={p}
@@ -165,8 +206,10 @@ export function PlayerPoolEditor({ state, onAddPlayer, onSetStatus, onDeletePlay
               ))}
             </>
           )}
+          </div> : null}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
