@@ -32,7 +32,6 @@ import {
   leagueTimeZone,
   uid,
   withLiveStats,
-  POSITIONS,
 } from "./engine/index.js";
 import { AccountBar, EmptyState, ErrorBanner, SaveStatusBar } from "./components/atoms.jsx";
 import { LoginScreen } from "./components/LoginScreen.jsx";
@@ -80,7 +79,6 @@ export default function App() {
 
   const {
     view: state,
-    poolReport,
     identity,
     setIdentity,
     loading,
@@ -413,8 +411,6 @@ export default function App() {
   };
 
   /* ---- commissioner: the weekly cycle ---- */
-  const onRefreshPool = () => ops.refreshPlayerPool();
-  const onSetNflWeek = (week) => ops.setNflWeek(week);
   const onSetSeasonStart = (week, maxTeams) => ops.setSeasonStart(week, maxTeams);
   /* In the league's own time zone, so the soonest week matches what the server allows. */
   const loadStartWeeks = () => store.seasonStartOptions?.(undefined, leagueTimeZone(state));
@@ -444,54 +440,10 @@ export default function App() {
       s.playoffConfig.activeTeamIds = s.playoffConfig.activeTeamIds.filter((tid) => tid !== id);
     });
 
-  /* ---- commissioner: player pool ---- */
-  const onAddPlayer = (name, position, team) =>
-    ops.mutate("addPlayer", (s) => {
-      s.playerPool.push({ id: uid("pl"), name, position, team, status: "Active" });
-    });
-  const onSetStatus = (playerId, status) =>
-    ops.mutate("playerStatus:" + playerId, (s) => {
-      const p = s.playerPool.find((x) => x.id === playerId);
-      if (p) p.status = status;
-    });
-  /* Correcting a name or an NFL team. Head coaches are the commissioner's outright since
-   * 2026-09-04, and the free coach data had them wrong, so he needs to be able to fix one
-   * without deleting and re-adding him. Goes through the ordinary blob write, which
-   * carries `source` and the provider ids forward - see src/storage/decompose.js. */
-  const onRenamePlayer = (playerId, name, team) =>
-    ops.mutate("renamePlayer:" + playerId, (s) => {
-      const p = s.playerPool.find((x) => x.id === playerId);
-      if (p) {
-        p.name = name;
-        p.team = team;
-      }
-    });
-  /* Putting a retired player back in the pool. The undo for a refresh that dropped
-   * somebody it should not have - he becomes visible to the managers again and dealable
-   * from the next deal. Marked Active by hand, so `status_source` records that the
-   * decision was yours and the next refresh will not quietly retire him again. */
-  const onRestorePlayer = (playerId) =>
-    ops.mutate("restorePlayer:" + playerId, (s) => {
-      const p = s.playerPool.find((x) => x.id === playerId);
-      if (p) {
-        p.retired = false;
-        p.status = "Active";
-      }
-    });
-  const onDeletePlayer = (playerId) =>
-    ops.mutate("deletePlayer:" + playerId, (s) => {
-      s.playerPool = s.playerPool.filter((p) => p.id !== playerId);
-      s.teams.forEach((t) => {
-        if (!t.roster) return;
-        POSITIONS.concat(["FLEX"]).forEach((slot) => {
-          if (t.roster.starters[slot] === playerId) t.roster.starters[slot] = null;
-        });
-        t.roster.bench = t.roster.bench.map((id) => (id === playerId ? null : id));
-      });
-      Object.keys(s.schemes).forEach((teamId) => {
-        if (s.schemes[teamId] && s.schemes[teamId].playerId === playerId) delete s.schemes[teamId];
-      });
-    });
+  /* No player pool handlers since 2026-12-11 (OQ-41, step #8c; Scott: "the commissioner
+   * should also not have access to create players or mark them as out or IR"). Adding,
+   * status, rename, restore and delete are a site admin's, from Tools (adminPoolPlayer),
+   * and the server sets aside any pool a whole-league save carries. */
 
   /* ---- commissioner: scoring / standings / playoffs / delete ---- */
   const onSaveScoring = (cfg) => ops.mutate("scoring", (s) => { s.scoringConfig = cfg; });
@@ -1000,9 +952,6 @@ export default function App() {
               onAddTeam={onAddTeam} onRenameTeam={onRenameTeam} onRemoveTeam={onRemoveTeam}
               invites={invites} onCreateInvite={onCreateInvite} onRevokeInvite={onRevokeInvite}
               onSwap={onSwap} onMoveStarter={onMoveStarter} onSubmitScheme={onSubmitScheme}
-              onAddPlayer={onAddPlayer} onSetStatus={onSetStatus} onDeletePlayer={onDeletePlayer} onRenamePlayer={onRenamePlayer} onRestorePlayer={onRestorePlayer}
-              onRefreshPool={onRefreshPool} poolReport={poolReport}
-              onSetNflWeek={onSetNflWeek}
               onSetSeasonStart={onSetSeasonStart} loadStartWeeks={loadStartWeeks}
               
               onSaveScoring={onSaveScoring}

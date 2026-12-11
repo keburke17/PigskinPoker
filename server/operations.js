@@ -20,6 +20,7 @@
 
 import { randomBytes } from "node:crypto";
 import { STARTER_SLOTS, computeStarterPoints, createDefaultState, isSeasonOpening, roundPoints } from "../src/engine/index.js";
+import { uid } from "../src/engine/helpers.js";
 import { recapsApply, schemeMoves, writeWeekRecaps } from "../src/recap/index.js";
 import { decomposeLeague } from "../src/storage/decompose.js";
 import { FEED_COLUMN, SPLIT_COLUMN, SPLIT_STAT_FIELDS, splitColumnsFor } from "../src/storage/statLine.js";
@@ -231,7 +232,7 @@ const playerRow = (rows, legacyId) =>
  * When each NFL week of this season starts, or null if the schedule cannot be read.
  *
  * BEST EFFORT ON PURPOSE. This only improves a DEFAULT that the commissioner can
- * already override with `setNflWeek`, so a feed that is down, slow or reshaped must not
+ * already override (adminSetNflWeek, since 2026-12-11 a site admin's), so a feed that is down, slow or reshaped must not
  * fail the finalize or the league creation that asked for it - it falls back to the
  * behaviour that shipped before issue #45.
  */
@@ -524,7 +525,7 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
    * SINCE ISSUE #45 IT ASKS THE CALENDAR rather than assuming opening weekend. A league
    * created in October now starts on the NFL week October is playing; it used to start
    * on week 1, which fetched the wrong stats and locked rosters against a schedule from
-   * a month earlier. Still correctable with setNflWeek, and a schedule that cannot be
+   * a month earlier. Still correctable with adminSetNflWeek, and a schedule that cannot be
    * read falls back to the old answer. */
   const weekStarts = await readWeekStarts(seasonYear, feed);
 
@@ -2365,13 +2366,12 @@ async function saveWeekRecaps(client, ctx, { recaps, deck }) {
  * Passing null unmaps the period, which makes a pull refuse rather than fetch a week
  * nobody vouched for.
  */
-export async function setNflWeek(db, { leagueId, token, nflWeek, expect, feed }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  const bad = guard(ctx, "setNflWeek", expect, [vkey.period()]);
+/* A site admin's since 2026-12-11 (OQ-41, step #8c). Every league made with a start week
+ * sets it at creation and each week after counts on from it (server/schedule.js), so
+ * this is only ever a correction - and a wrong number pulls the wrong week's stats, which
+ * is why it is not a commissioner's. The admin console's Tools tab, adminSetNflWeek. */
+async function setNflWeekWith(db, leagueId, ctx, nflWeek, expect, feed) {
+  const bad = guard(ctx, "setNflWeek", expect, expect ? [vkey.period()] : []);
   if (bad) return bad;
   if (!ctx.period) return fail(404, "This league has no current week.");
 
@@ -2421,24 +2421,18 @@ export async function setNflWeek(db, { leagueId, token, nflWeek, expect, feed })
  * said on 2026-09-04, did not recognise half of it, and made coaches his (OQ-4d). The
  * league still holds 224 rows; the refresh is responsible for 192 of them.
  *
- * Commissioner-pressed, pre-deal only, never automatic and never mid-week. It writes
+ * Pre-deal only, never mid-week: run by the clock before each deal, or by a site admin
+ * from Tools (the commissioner's button went 2026-12-11). It writes
  * over its own work and never over a person's: see server/pool.js for that rule, which
  * is where it is tested.
  *
  * Retiring means status OUT, not deletion - a deleted player would break the rosters,
  * stat lines and results that already reference him.
  */
-export async function refreshPlayerPool(db, { leagueId, token, expect, feed }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  return refreshPoolWith(db, leagueId, ctx, expect, feed);
-}
-
-/* The button's body once the caller is authorized - the commissioner's, or a site
- * admin's from the console (adminStep). */
+/* NO COMMISSIONER BUTTON since 2026-12-11 (OQ-41, step #8c; Scott: "no commissioner
+ * should have the ability to alter stats or player pools in their leagues"). The clock
+ * refreshes the pool before every deal, and a site admin presses it from Tools
+ * (adminStep "refreshPool"). This is that press once the caller is authorized. */
 async function refreshPoolWith(db, leagueId, ctx, expect, feed) {
   const bad = guard(ctx, "refreshPlayerPool", expect, []);
   if (bad) return bad;
@@ -3661,13 +3655,21 @@ export async function replaceLeague(db, { leagueId, token, blob }) {
   if (!isTable(ctx.view) && after > cap && after > before) {
     return fail(400, "This league takes at most " + cap + " teams.");
   }
-  const toWrite = isTable(ctx.view) ? { ...blob, _meta: ctx.view._meta } : blob;
+  /* THE PLAYER POOL IS NOT THE COMMISSIONER'S since 2026-12-11 (OQ-41, step #8c; Scott:
+   * "the commissioner should also not have access to create players or mark them as out
+   * or IR ... adding in their own random players may cause the live stat feed to not
+   * register the player"). Whatever pool the blob carries is set aside for the server's
+   * own, so no save - however it was built - adds, retires, renames, re-statuses or
+   * deletes a player. Set aside rather than refused: a commissioner renaming a team on a
+   * screen loaded before the clock refreshed the pool would otherwise be told no for a
+   * change he never made. Rosters and schemes are his to save as before; a player a
+   * roster names is in the server's pool, because nobody can delete one here now.
+   * A site admin edits the pool from Tools (adminPoolPlayer). */
+  const keepPool = { ...blob, playerPool: ctx.view.playerPool };
+  const toWrite = isTable(ctx.view) ? { ...keepPool, _meta: ctx.view._meta } : keepPool;
   await persistBlob(db, ctx.rows, toWrite, {
     leagueKey: ctx.rows.leagues[0].name === "Pigskin Poker (Demo League)" ? "demo" : leagueId,
     year: ctx.rows.seasons[0].year,
-    /* A player appearing through this path was added by the commissioner on his own
-     * screen, so the pool refresh must never touch him. See server/pool.js. */
-    newPlayerSource: "manual",
   });
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
@@ -4228,6 +4230,109 @@ export async function adminSetLiveStats(db, { accountToken, leagueId, enabled })
       text: "A Pigskin Poker admin turned live in-game numbers " + (enabled ? "on" : "off") + ".",
     });
   }
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/**
+ * Correct which NFL week this league's current week plays, as a site admin (OQ-41, #8c).
+ * Blank (null) unmaps it. The kickoff times come with it - see setNflWeekWith.
+ */
+export async function adminSetNflWeek(db, { accountToken, leagueId, nflWeek, feed }) {
+  const got = await adminLeagueContext(db, accountToken, leagueId, "Last Digit has no NFL week to set here - it runs from its start week.");
+  if (got.error) return got.error;
+  const { admin, ctx } = got;
+  if (!ctx.period) return fail(404, "This league has no current week.");
+  const before = ctx.period.nfl_week ?? null;
+  const out = await setNflWeekWith(db, leagueId, ctx, nflWeek, null, feed);
+  if (out.status === 200) {
+    const after = out.body.view?._meta?.nflWeek ?? null;
+    if (after !== before) {
+      await adminNote(db, {
+        admin, ctx, leagueId,
+        action: "nflWeek",
+        text: "A Pigskin Poker admin set " + periodWords(ctx.period) + " to " +
+          (after == null ? "no NFL week" : "NFL week " + after) + (before == null ? "." : " (it was NFL week " + before + ")."),
+      });
+      return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+    }
+  }
+  return out;
+}
+
+const POOL_POSITIONS = ["QB", "RB", "WR", "TE", "Coach"];
+const POOL_STATUSES = ["Active", "OUT", "IR", "BYE"];
+
+/**
+ * Change one league's player pool, as a site admin. The commissioner's Player Pool tab,
+ * moved to Tools on 2026-12-11 (OQ-41, step #8c). `action` is one of:
+ *   add     - { name, position, team }: a player the feed does not have. Saved as source
+ *             'manual', so the pool refresh never retires him; the stats pull will not
+ *             find him either, so his numbers are a Stat Correction.
+ *   status  - { playerId, status }: Active, OUT, IR or BYE. Marked as set by hand, so the
+ *             refresh leaves it.
+ *   rename  - { playerId, name, team }
+ *   restore - { playerId }: a player a refresh retired, back in the pool and Active.
+ *   delete  - { playerId }: gone, and off every roster and scheme that named him.
+ * Each is the same edit the commissioner's screen made through the whole-league save,
+ * written the same way, so the pool's provenance rules (server/pool.js) are unchanged.
+ */
+export async function adminPoolPlayer(db, { accountToken, leagueId, action, playerId, name, position, team, status }) {
+  const got = await adminLeagueContext(db, accountToken, leagueId, "Last Digit has no player pool.");
+  if (got.error) return got.error;
+  const { admin, ctx } = got;
+  const blob = JSON.parse(JSON.stringify(ctx.view));
+  const clean = (s) => (typeof s === "string" ? s.trim() : "");
+  let player = null;
+  if (action !== "add") {
+    player = blob.playerPool.find((p) => p.id === playerId);
+    if (!player) return fail(404, "That player isn't in this league's pool.");
+  }
+  let text;
+  if (action === "add") {
+    if (!clean(name) || !clean(team)) return fail(400, "A player needs a name and an NFL team.");
+    if (!POOL_POSITIONS.includes(position)) return fail(400, "Position is QB, RB, WR, TE or Coach.");
+    const id = uid("pl");
+    blob.playerPool.push({ id, name: clean(name), position, team: clean(team).toUpperCase(), status: "Active" });
+    text = "A Pigskin Poker admin added " + clean(name) + " (" + position + ", " + clean(team).toUpperCase() + ") to the player pool.";
+  } else if (action === "status") {
+    if (!POOL_STATUSES.includes(status)) return fail(400, "Status is Active, OUT, IR or BYE.");
+    if (player.status === status) return good({ view: ctx.view });
+    player.status = status;
+    text = "A Pigskin Poker admin marked " + player.name + " " + status + ".";
+  } else if (action === "rename") {
+    if (!clean(name) || !clean(team)) return fail(400, "A player needs a name and an NFL team.");
+    const was = player.name + " (" + player.team + ")";
+    player.name = clean(name);
+    player.team = clean(team).toUpperCase();
+    text = "A Pigskin Poker admin changed " + was + " to " + player.name + " (" + player.team + ").";
+  } else if (action === "restore") {
+    if (!player.retired) return fail(400, player.name + " is not retired.");
+    player.retired = false;
+    player.status = "Active";
+    text = "A Pigskin Poker admin put " + player.name + " back in the player pool.";
+  } else if (action === "delete") {
+    blob.playerPool = blob.playerPool.filter((p) => p.id !== playerId);
+    for (const t of blob.teams) {
+      if (!t.roster) continue;
+      for (const slot of Object.keys(t.roster.starters || {})) {
+        if (t.roster.starters[slot] === playerId) t.roster.starters[slot] = null;
+      }
+      t.roster.bench = (t.roster.bench || []).map((id) => (id === playerId ? null : id));
+    }
+    for (const teamId of Object.keys(blob.schemes || {})) {
+      if (blob.schemes[teamId] && blob.schemes[teamId].playerId === playerId) delete blob.schemes[teamId];
+    }
+    text = "A Pigskin Poker admin deleted " + player.name + " from the player pool.";
+  } else {
+    return fail(400, "Unknown player pool change.");
+  }
+  await persistBlob(db, ctx.rows, blob, {
+    leagueKey: ctx.rows.leagues[0].name === "Pigskin Poker (Demo League)" ? "demo" : leagueId,
+    year: ctx.rows.seasons[0].year,
+    /* Added by hand, so the pool refresh must never touch him. See server/pool.js. */
+    newPlayerSource: "manual",
+  });
+  await adminNote(db, { admin, ctx, leagueId, action: "pool:" + action, text });
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
 

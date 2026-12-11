@@ -19,7 +19,6 @@ import {
   seatOf,
   seatsTaken,
   tableSeats,
-  POSITIONS,
   deepClone,
   defaultAdvancement,
   playoffWeekSpan,
@@ -35,7 +34,7 @@ import {
   ARROW,
 } from "../engine/index.js";
 import { MyTeamTab } from "./MyTeamTab.jsx";
-import { ConfirmButton, EmptyState, SuitBadge, Tag, TypedConfirm } from "./atoms.jsx";
+import { ConfirmButton, EmptyState, Tag, TypedConfirm } from "./atoms.jsx";
 
 export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam }) {
   const [newName, setNewName] = useState("");
@@ -98,66 +97,9 @@ export function CommTeamRow({ team, onRenameTeam, onRemoveTeam }) {
   );
 }
 
-/* Which week of NFL football this league week plays.
- *
- * League week is not NFL week: `currentPeriod.number` counts the weeks THIS LEAGUE has
- * played, and the stats feed only publishes by NFL week. They match for a league that
- * opened on opening weekend and not for one that started late, played through a bye, or
- * came back the next season - so the mapping is stored and this is where it is fixed.
- * Every week created after a correction counts forward from it, which is why this is
- * normally touched once a season rather than every Sunday. See server/schedule.js.
- */
-export function CommNflWeekPanel({ state, onSetNflWeek }) {
-  const current = (state._meta && state._meta.nflWeek) ?? null;
-  const [draft, setDraft] = useState(current == null ? "" : String(current));
-  const [saved, setSaved] = useState(false);
-  useEffect(() => {
-    setDraft(current == null ? "" : String(current));
-    setSaved(false);
-  }, [current]);
-
-  const trimmed = draft.trim();
-  const parsed = trimmed === "" ? null : Number(trimmed);
-  const valid = parsed === null || (Number.isInteger(parsed) && parsed >= 1 && parsed <= 23);
-  const changed = (parsed == null ? null : parsed) !== current;
-
-  return (
-    <div className="pp-card">
-      <h3 className="pp-h3">NFL Week</h3>
-      <p className="pp-sub">
-        {current == null ? (
-          <><strong>Not set.</strong> Stats cannot be pulled for a week nobody has said is
-          a week - set it and every week after this one follows on by itself.</>
-        ) : (
-          <>{isTable(state) ? "This week" : periodLabel(state.currentPeriod)} plays <strong>NFL week {current}</strong>.
-          Weeks created after this one count on from it, so you should not need to come
-          back here.</>
-        )}
-      </p>
-      <div className="pp-field">
-        <label className="pp-label">NFL week (1-23, blank to unset)</label>
-        <input
-          className="pp-input"
-          inputMode="numeric"
-          value={draft}
-          onChange={(e) => { setDraft(e.target.value); setSaved(false); }}
-        />
-      </div>
-      {!valid ? <p className="pp-sub">An NFL week is a whole number from 1 to 23.</p> : null}
-      <button
-        className="pp-btn pp-btn-gold"
-        disabled={!valid || !changed}
-        onClick={async () => {
-          await onSetNflWeek(parsed);
-          setSaved(true);
-        }}
-      >
-        Save NFL Week
-      </button>
-      {saved && !changed ? <p className="pp-sub">Saved.</p> : null}
-    </div>
-  );
-}
+/* No NFL Week card since 2026-12-11 (OQ-41, step #8c): every league made with a start week
+ * sets it at creation and each week counts on from it, and a correction is a site admin's,
+ * from Tools (adminSetNflWeek). A wrong number pulls the wrong week's stats. */
 
 
 /* No Lineup Lock card here since 2026-12-10 (Scott): not the commissioner's to change
@@ -282,10 +224,9 @@ export function CommNotifyPanel({ state, onSetNotifyMembers }) {
 /* No week card since 2026-12-10 (OQ-41, Scott: "no commish needs these buttons since it
  * is all automatic"). The clock deals and runs the schemes; a site admin can press either
  * from the admin console's Tools tab. */
-export function CommWeeksPanel({ state, onSetNflWeek, onSetNotifyMembers, onSetTimeZone }) {
+export function CommWeeksPanel({ state, onSetNotifyMembers, onSetTimeZone }) {
   return (
     <>
-      <CommNflWeekPanel state={state} onSetNflWeek={onSetNflWeek} />
       <CommTimeZonePanel state={state} onSetTimeZone={onSetTimeZone} />
       <CommNotifyPanel state={state} onSetNotifyMembers={onSetNotifyMembers} />
     </>
@@ -310,300 +251,12 @@ export function CommManageRostersPanel({ state, onSwap, onMoveStarter, onSubmitS
   );
 }
 
-/* What the last refresh did.
- *
- * The button's value is not that the pool got refreshed - it is seeing WHAT moved before
- * dealing. Corrections are named, not counted, because "3 renamed" tells the commissioner
- * nothing and "Kalil Shakir is Khalil Shakir" tells him the pool was wrong. */
-export function PoolRefreshReport({ report }) {
-  if (!report) return null;
-  const {
-    added = [], renamed = [], retired = 0, updated = 0, untouched = [], gaps = [],
-    sidelined = [], injuries = null, coachesKept = 0,
-  } = report;
-  const when = report.at ? String(report.at).replace("T", " ").replace("Z", " UTC") : "just now";
-  return (
-    <div className="pp-card pp-card-tight">
-      <h3 className="pp-h3">What the refresh changed</h3>
-      <p className="pp-sub">Depth charts as of {when}.</p>
-      <ul className="pp-rule-list">
-        <li>{updated} player{updated === 1 ? "" : "s"} confirmed or corrected.</li>
-        <li>{added.length} added, {retired} retired from the deal.</li>
-        {coachesKept > 0 && (
-          <li>{coachesKept} head coach{coachesKept === 1 ? "" : "es"} left exactly as you have {coachesKept === 1 ? "it" : "them"}.</li>
-        )}
-        {/* Whether the injury half ran is worth saying either way: a refresh that
-          * quietly skipped it looks identical to one that found nobody hurt. */}
-        {injuries && injuries.ok && <li>Injury statuses read from week {injuries.week}.</li>}
-        {injuries && !injuries.ok && (
-          <li>
-            <strong>Injury statuses could not be read</strong> ({injuries.reason}). The pool
-            is still current on depth-chart order, which is usually a day or two behind an
-            injury. Refreshing again later will pick them up.
-          </li>
-        )}
-      </ul>
-      {sidelined.length > 0 && (
-        <>
-          <p className="pp-sub" style={{ marginBottom: 4 }}><strong>Listed as starters but hurt - skipped, next man up</strong></p>
-          <ul className="pp-rule-list">
-            {sidelined.slice(0, 12).map((s, i) => (
-              <li key={i}>{s.name} - {s.position}{s.depthRank ? String(s.depthRank) : ""}, {s.team} <span style={{ color: "var(--text-faint)" }}>({s.status})</span></li>
-            ))}
-            {sidelined.length > 12 ? <li>...and {sidelined.length - 12} more.</li> : null}
-          </ul>
-        </>
-      )}
-      {renamed.length > 0 && (
-        <>
-          <p className="pp-sub" style={{ marginBottom: 4 }}><strong>Names corrected</strong></p>
-          <ul className="pp-rule-list">
-            {renamed.slice(0, 12).map((r, i) => (
-              <li key={i}>{r.from} {ARROW_R} {r.to} <span style={{ color: "var(--text-faint)" }}>({r.position}, {r.team})</span></li>
-            ))}
-            {renamed.length > 12 ? <li>...and {renamed.length - 12} more.</li> : null}
-          </ul>
-        </>
-      )}
-      {added.length > 0 && (
-        <>
-          <p className="pp-sub" style={{ marginBottom: 4 }}><strong>New to the pool</strong></p>
-          <ul className="pp-rule-list">
-            {added.slice(0, 12).map((r, i) => <li key={i}>{r.name} - {r.position}, {r.team}</li>)}
-            {added.length > 12 ? <li>...and {added.length - 12} more.</li> : null}
-          </ul>
-        </>
-      )}
-      {untouched.length > 0 && (
-        <>
-          <p className="pp-sub" style={{ marginBottom: 4 }}><strong>Left alone - yours, not the feed's</strong></p>
-          <ul className="pp-rule-list">
-            {untouched.slice(0, 12).map((r, i) => <li key={i}>{r.name} ({r.position}) - {r.why}.</li>)}
-            {untouched.length > 12 ? <li>...and {untouched.length - 12} more.</li> : null}
-          </ul>
-        </>
-      )}
-      {gaps.length > 0 && (
-        <>
-          <p className="pp-sub" style={{ marginBottom: 4 }}><strong>The feed could not fill these</strong></p>
-          <ul className="pp-rule-list">
-            {gaps.slice(0, 12).map((g, i) => (
-              <li key={i}>{g.team} - {g.position} #{g.wantedRank}: {g.reason}. Add someone by hand if you want the slot covered.</li>
-            ))}
-            {gaps.length > 12 ? <li>...and {gaps.length - 12} more.</li> : null}
-          </ul>
-        </>
-      )}
-    </div>
-  );
-}
+/* No Player Pool tab since 2026-12-11 (OQ-41, step #8c; Scott: "the commissioner should
+ * also not have access to create players or mark them as out or IR ... adding in their own
+ * random players may cause the live stat feed to not register the player"). The clock
+ * refreshes the pool before every deal; adding, status, rename, restore and delete are a
+ * site admin's, from Tools - the editor itself is src/components/playerPool.jsx. */
 
-const ARROW_R = String.fromCodePoint(0x2192);
-
-/* One player in the pool, with the correction the refresh cannot make for you.
- *
- * Renaming exists because head coaches became yours on 2026-09-04. A list nobody may
- * edit is not a list you maintain, and delete-then-add-again is a poor way to fix a
- * spelling. Renaming a player the feed owns is fine too - the next refresh matches him
- * by his provider id and puts its own spelling back, which is the feed correcting its
- * own work exactly as it should.
- *
- * The coaches moved on again on 2026-09-07 (issue #40): one shared list, kept by the
- * game's admins on /admin, because a coach is one fact about the NFL rather than a
- * decision each league makes. Editing one here still works and is still local to this
- * league - the admins' next push overwrites it, and neither can change a point. */
-function PoolPlayerRow({ player, dimmed, onSetStatus, onDeletePlayer, onRenamePlayer, onRestorePlayer }) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(player.name);
-  const [team, setTeam] = useState(player.team);
-  const save = () => {
-    const n = name.trim();
-    const t = team.trim();
-    if (n && t && (n !== player.name || t !== player.team)) onRenamePlayer(player.id, n, t);
-    setEditing(false);
-  };
-  return (
-    <div className="pp-roster-slot" style={{ flexWrap: "wrap", opacity: dimmed ? 0.55 : 1 }}>
-      <SuitBadge position={player.position} />
-      {editing ? (
-        <div style={{ flex: 1, minWidth: 180, display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <input className="pp-input" style={{ flex: 2, minWidth: 120 }} value={name} onChange={(e) => setName(e.target.value)} />
-          <input className="pp-input" style={{ flex: 2, minWidth: 120 }} value={team} onChange={(e) => setTeam(e.target.value)} />
-          <button className="pp-btn pp-btn-gold" onClick={save}>Save</button>
-          <button className="pp-btn" onClick={() => { setName(player.name); setTeam(player.team); setEditing(false); }}>Cancel</button>
-        </div>
-      ) : (
-        <>
-          <div style={{ flex: 1, minWidth: 120 }}>
-            <div className="pp-roster-slot-name">{player.name}</div>
-            <div className="pp-roster-slot-meta">{player.team}</div>
-          </div>
-          <button className="pp-btn" onClick={() => setEditing(true)}>Edit</button>
-        </>
-      )}
-      {onRestorePlayer ? (
-        <button className="pp-btn" onClick={() => onRestorePlayer(player.id)}>Restore</button>
-      ) : (
-        <select className="pp-select" style={{ width: 100 }} value={player.status} onChange={(e) => onSetStatus(player.id, e.target.value)}>
-          <option value="Active">Active</option>
-          <option value="OUT">OUT</option>
-          <option value="IR">IR</option>
-          <option value="BYE">BYE</option>
-        </select>
-      )}
-      <ConfirmButton label="Delete" confirmLabel="Yes, delete" danger onConfirm={() => onDeletePlayer(player.id)} />
-    </div>
-  );
-}
-
-export function CommPlayerPoolPanel({ state, onAddPlayer, onSetStatus, onDeletePlayer, onRenamePlayer, onRestorePlayer, onRefreshPool, poolReport, phase }) {
-  const [name, setName] = useState("");
-  const [position, setPosition] = useState("QB");
-  const [team, setTeam] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [showRetired, setShowRetired] = useState(false);
-  const canRefresh = phase === "pre-deal";
-  /* THREE GROUPS, NOT ONE LIST. Retiring a player never deletes him - a deleted player
-   * would break the rosters and results that already reference him - so the pool keeps
-   * every mistake the hand-typed list ever had. Listing those beside the live players is
-   * what made a working refresh look broken on 2026-09-04: the WR card said 75 when only
-   * 64 could be dealt, and "Derek Henry (OUT)" sat one line from "Derrick Henry".
-   *
-   * `sidelined` and `retired` are deliberately different things, and only this screen
-   * shows the second one:
-   *   sidelined - in the pool, not playing this week. OUT / IR / BYE. Every manager sees
-   *               these on the Free Agents screen, and should.
-   *   retired   - dropped from the pool by a refresh. Nobody but the commissioner sees
-   *               them; showing "James Cook" to a league whose rosters have "James Cook
-   *               III" in them reads as a duplicate or a bug. */
-  const grouped = POSITIONS.reduce((acc, pos) => {
-    const all = state.playerPool.filter((p) => p.position === pos);
-    const byName = (a, b) => a.name.localeCompare(b.name);
-    acc[pos] = {
-      dealable: all.filter((p) => !p.retired && p.status === "Active").sort(byName),
-      sidelined: all.filter((p) => !p.retired && p.status !== "Active").sort(byName),
-      retired: all.filter((p) => p.retired).sort(byName),
-    };
-    return acc;
-  }, {});
-  const retiredTotal = POSITIONS.reduce((n, pos) => n + grouped[pos].retired.length, 0);
-  return (
-    <div>
-      <div className="pp-card">
-        <h3 className="pp-h3">Refresh From Live Rosters</h3>
-        <p className="pp-sub">
-          Pulls every team's current starters - 1 QB, 2 RB, 2 WR and 1 TE - from the live
-          depth charts, so injuries and depth-chart moves are in before you deal. A
-          starter who is on injured reserve is marked IR and the next healthy man takes
-          his place, so every NFL team still contributes a full set. It never changes a
-          player you added or a status you set by hand, and it never touches a roster that
-          has already been dealt.
-        </p>
-        <p className="pp-sub">
-          <strong>Head coaches are not the feed's, and not yours either.</strong> The
-          refresh never adds, renames or retires one, and since 2026-09-07 the 32 names
-          are one list the game's admins keep - correcting a coach for everybody at once
-          rather than league by league. You can still Edit one below if you want a
-          different name on the card in your league; the next time the admins push the
-          list, theirs wins. It cannot affect scoring either way: the Coach card scores
-          its NFL team's Win, Tie or Loss, and the name on it is decoration.
-        </p>
-        {!canRefresh ? (
-          <p className="pp-sub">
-            <strong>Available before you deal.</strong> This week is already under way
-            ({String(phase).replace("-", " ")}), so the pool stays as it is - rosters are
-            out and a player who stops being a starter finishes his week. Refresh once
-            this week is finalized and before you deal the next one.
-          </p>
-        ) : null}
-        <button
-          className="pp-btn pp-btn-gold"
-          disabled={!canRefresh || busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await onRefreshPool();
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {busy ? "Reading depth charts..." : "Refresh Player Pool"}
-        </button>
-      </div>
-      <PoolRefreshReport report={poolReport} />
-
-      <div className="pp-card">
-        <h3 className="pp-h3">Add Custom Player</h3>
-        <div className="pp-grid-2">
-          <div className="pp-field"><label className="pp-label">Name</label><input className="pp-input" value={name} onChange={(e) => setName(e.target.value)} /></div>
-          <div className="pp-field">
-            <label className="pp-label">Position</label>
-            <select className="pp-select" value={position} onChange={(e) => setPosition(e.target.value)}>
-              {POSITIONS.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-          </div>
-        </div>
-        <div className="pp-field"><label className="pp-label">NFL Team</label><input className="pp-input" value={team} onChange={(e) => setTeam(e.target.value)} /></div>
-        <button className="pp-btn pp-btn-gold" disabled={!name.trim() || !team.trim()} onClick={() => { onAddPlayer(name.trim(), position, team.trim()); setName(""); setTeam(""); }}>Add Player</button>
-      </div>
-      {retiredTotal > 0 && (
-        <div className="pp-card pp-card-tight">
-          <p className="pp-sub" style={{ marginBottom: 8 }}>
-            <strong>{retiredTotal} retired player{retiredTotal === 1 ? "" : "s"} - only you can see {retiredTotal === 1 ? "him" : "them"}.</strong>
-            {" "}A refresh dropped {retiredTotal === 1 ? "him" : "them"}: no longer a listed
-            starter, or a misspelling the feed replaced with the real man. They are kept
-            rather than deleted so the weeks they already played still make sense, and
-            they are hidden from your managers so a retired name never turns up beside the
-            player who replaced him. <strong>Restore</strong> puts one back in the pool.
-          </p>
-          <button className="pp-btn" onClick={() => setShowRetired((v) => !v)}>
-            {showRetired ? "Hide retired players" : "Show retired players"}
-          </button>
-        </div>
-      )}
-
-      {POSITIONS.map((pos) => (
-        <div key={pos} className="pp-card">
-          <h3 className="pp-h3">
-            {pos}{" "}
-            <span style={{ color: "var(--text-faint)", fontWeight: 400 }}>
-              ({grouped[pos].dealable.length} in the deal
-              {grouped[pos].sidelined.length ? ", " + grouped[pos].sidelined.length + " sidelined" : ""}
-              {grouped[pos].retired.length ? ", " + grouped[pos].retired.length + " retired" : ""})
-            </span>
-          </h3>
-          {grouped[pos].dealable.map((p) => (
-            <PoolPlayerRow key={p.id} player={p} onSetStatus={onSetStatus} onDeletePlayer={onDeletePlayer} onRenamePlayer={onRenamePlayer} />
-          ))}
-          {/* Sidelined players stay in the main list: they are in the pool, your managers
-            * can see them on Free Agents, and hiding them from you would be a lie. */}
-          {grouped[pos].sidelined.map((p) => (
-            <PoolPlayerRow key={p.id} player={p} onSetStatus={onSetStatus} onDeletePlayer={onDeletePlayer} onRenamePlayer={onRenamePlayer} />
-          ))}
-          {showRetired && grouped[pos].retired.length > 0 && (
-            <>
-              <p className="pp-sub" style={{ margin: "12px 0 4px" }}>
-                <strong>Retired</strong> - not in the pool, and not shown to your managers.
-              </p>
-              {grouped[pos].retired.map((p) => (
-                <PoolPlayerRow
-                  key={p.id}
-                  player={p}
-                  dimmed
-                  onSetStatus={onSetStatus}
-                  onDeletePlayer={onDeletePlayer}
-                  onRenamePlayer={onRenamePlayer}
-                  onRestorePlayer={onRestorePlayer}
-                />
-              ))}
-            </>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /**
  * How a week turns into standings points, stated rather than configured.
@@ -1204,11 +857,8 @@ export function CommSetupChecklist({ state }) {
     /* OQ-35: the commissioner's own team is there from the start, so "done" is a second
      * team - somebody came in through the link. */
     { done: state.teams.length > 1, label: "Invite your league", note: "Send one invite link - everyone who opens it names their own team, up to " + SEASON_TEAMS_MAX + "." },
-    /* _meta, not currentPeriod. The NFL week is a server-owned column kept OUT of the
-     * state proper because parity depends on the artifact's shape - see the note in
-     * src/storage/hydrate.js. Read off currentPeriod it is always undefined, and the
-     * step would sit unticked forever. */
-    { done: !!(state._meta && state._meta.nflWeek), label: "Set the NFL week", note: "Optional - it is what the stats pull reads from." },
+    /* No "Set the NFL week" step since 2026-12-11 (OQ-41, #8c): a site admin sets it, from
+     * Tools, before dealing this league's first week. */
     /* A REAL STEP, not a nicety. Since OQ-16 there is no Start Playoffs button: a league
      * that never nominates a week plays regular weeks until the schedule runs out and
      * never reaches a champion. Unticked here is the only warning before December. */
@@ -1223,7 +873,7 @@ export function CommSetupChecklist({ state }) {
   ];
   const intro = start
     ? "Three steps, in the order they appear below. This league runs itself from the first deal on - this disappears once Week " + start + " is dealt."
-    : "Four steps to a running league, in the order they appear below. Scroll down and fill them in - this disappears once the first week is dealt.";
+    : "Three steps to a running league, in the order they appear below. Scroll down and fill them in - this disappears once the first week is dealt.";
   return (
     <div className="pp-card">
       <h3 className="pp-h3">Setting up</h3>
@@ -1347,7 +997,7 @@ export function CommSetupScreen(props) {
       ) : null}
       {seasonStartOf(props.state)
         ? <CommSeasonStartPanel state={props.state} onSave={props.onSetSeasonStart} loadStartWeeks={props.loadStartWeeks} />
-        : <CommNflWeekPanel state={props.state} onSetNflWeek={props.onSetNflWeek} />}
+        : null}
       <div className="pp-card">
         <h3 className="pp-h3">League settings</h3>
         <p className="pp-sub">
@@ -1375,24 +1025,24 @@ export function CommissionerTab(props) {
   /* Only before the very first deal. A league in week 6 sitting at pre-deal is a
    * commissioner between weeks, not a commissioner setting up. */
   const setupPhase = !midWeek && isSeasonOpening(props.state);
-  /* While the setup screen is up it IS the page (OQ-23), so the sub-tabs are only the two
-   * panels it does NOT hold. Teams, Invite, Weeks, Scoring and Playoffs are all above,
+  /* While the setup screen is up it IS the page (OQ-23), so the sub-tabs are only the
+   * panel it does NOT hold (Player Pool was the other, until 2026-12-11). Teams, Invite, Weeks, Scoring and Playoffs are all above,
    * and listing them here would render each of them on the page twice. */
   /* A table (issue #75) has Seats where a season has Teams - people sit down rather than
    * being typed in - and no Playoffs. */
   const table = isTable(props.state);
   const subs = setupPhase
-    ? ["pool", "delete"]
+    ? ["delete"]
     : table
-      ? ["seats", "weeks", "roster-mgmt", "pool", "scoring", "invite", "delete"]
-      : ["teams", "weeks", "roster-mgmt", "pool", "scoring", "playoffs", "invite", "delete"];
+      ? ["seats", "weeks", "roster-mgmt", "scoring", "invite", "delete"]
+      : ["teams", "weeks", "roster-mgmt", "scoring", "playoffs", "invite", "delete"];
   /* No Enter Stats tab since 2026-12-11 (OQ-41, step #8b; Scott: "stats are auto, kyle and
    * I if we need to adjust a stat have the power in our admin tools, the commissioners do
    * not"). The feed fills the stats, the clock finalizes, and the locks, Pull Stats,
    * Finalize and the live-numbers switch are on the admin console's Tools tab. The
    * commissioner reads the week's numbers on the Week tab like everybody else. */
   const openSub = sub || (setupPhase ? null : (table ? "seats" : "teams"));
-  const labels = { teams: "Teams", seats: "Lobby", weeks: "Weeks", "roster-mgmt": "Manage Rosters", pool: "Player Pool", scoring: "Scoring", playoffs: "Playoffs", invite: "Invite", delete: table ? "Delete Table" : "Delete League" };
+  const labels = { teams: "Teams", seats: "Lobby", weeks: "Weeks", "roster-mgmt": "Manage Rosters", scoring: "Scoring", playoffs: "Playoffs", invite: "Invite", delete: table ? "Delete Table" : "Delete League" };
   return (
     <div>
       {setupPhase ? (
@@ -1406,7 +1056,6 @@ export function CommissionerTab(props) {
           invites={props.invites}
           onCreateInvite={props.onCreateInvite}
           onRevokeInvite={props.onRevokeInvite}
-          onSetNflWeek={props.onSetNflWeek}
           onSavePlayoffSettings={props.onSavePlayoffSettings}
           onSaveScoring={props.onSaveScoring}
           onSetNotifyMembers={props.onSetNotifyMembers}
@@ -1421,9 +1070,8 @@ export function CommissionerTab(props) {
       </div>
       {openSub === "seats" && <TableSeatsPanel state={props.state} onSetSeat={props.onSetSeat} onRenameTeam={props.onRenameTeam} lobbyOps={props.lobbyOps} myTeamId={props.myTeamId} />}
       {openSub === "teams" && <CommTeamsPanel state={props.state} onAddTeam={props.onAddTeam} onRenameTeam={props.onRenameTeam} onRemoveTeam={props.onRemoveTeam} />}
-      {openSub === "weeks" && <CommWeeksPanel state={props.state} onSetNflWeek={props.onSetNflWeek} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
+      {openSub === "weeks" && <CommWeeksPanel state={props.state} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
       {openSub === "roster-mgmt" && <CommManageRostersPanel state={props.state} onSwap={props.onSwap} onMoveStarter={props.onMoveStarter} onSubmitScheme={props.onSubmitScheme} />}
-      {openSub === "pool" && <CommPlayerPoolPanel state={props.state} onAddPlayer={props.onAddPlayer} onSetStatus={props.onSetStatus} onDeletePlayer={props.onDeletePlayer} onRenamePlayer={props.onRenamePlayer} onRestorePlayer={props.onRestorePlayer} onRefreshPool={props.onRefreshPool} poolReport={props.poolReport} phase={props.state.currentPeriod.phase} />}
       {openSub === "scoring" && <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />}
       {openSub === "playoffs" && <CommPlayoffsPanel state={props.state} onSave={props.onSavePlayoffSettings} />}
       {openSub === "invite" && <CommInvitePanel state={props.state} invites={props.invites} onCreateInvite={props.onCreateInvite} onRevokeInvite={props.onRevokeInvite} />}

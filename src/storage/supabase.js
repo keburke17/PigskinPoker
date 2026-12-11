@@ -465,6 +465,9 @@ export function createSupabaseStore(config) {
     adminSetPlayerLock: (leagueId, teamId, playerId, locked) =>
       callWithAccount("adminSetPlayerLock", { leagueId, teamId, playerId, locked }),
     adminSetLiveStats: (leagueId, enabled) => callWithAccount("adminSetLiveStats", { leagueId, enabled }),
+    /* OQ-41, step #8c (2026-12-11). `change` is { action, playerId, name, position, team, status }. */
+    adminSetNflWeek: (leagueId, nflWeek) => callWithAccount("adminSetNflWeek", { leagueId, nflWeek }),
+    adminPoolPlayer: (leagueId, change) => callWithAccount("adminPoolPlayer", { leagueId, ...change }),
     adminStep: (leagueId, step, opts = {}) =>
       callWithAccount("adminStep", { leagueId, step, expect: opts.expect ?? null, week: opts.week ?? null, apply: !!opts.apply }),
 
@@ -493,11 +496,8 @@ export function createSupabaseStore(config) {
      * whole-blob write because a manager cannot make one of those. See renameTeam in
      * server/operations.js. No `expect`: last writer wins on a label. */
     renameTeam: (teamId, name) => call("renameTeam", { teamId, name }),
-    refreshPlayerPool: (expect) => call("refreshPlayerPool", { expect }),
-
-    /* Which NFL week this league period plays. Correctable because league week is not
-     * NFL week - see server/schedule.js. Null unmaps it. */
-    setNflWeek: (nflWeek, expect) => call("setNflWeek", { nflWeek, expect }),
+    /* No refreshPlayerPool or setNflWeek since 2026-12-11 (OQ-41, #8c) - both are the
+     * site admins', above. */
 
     /* The lineup lock, kickoff and injury refreshes, and the three clock switches are
      * the site admins' since 2026-12-10 (OQ-41) - see the admin* calls above. */
