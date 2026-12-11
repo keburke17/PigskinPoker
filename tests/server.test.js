@@ -841,6 +841,88 @@ gate()("the player pool belongs to the site admins", () => {
   });
 });
 
+/* OQ-41 step #9 (Scott, 2026-12-11): Manage Rosters STAYS with the commissioner, for
+ * helping a manager who cannot get in - but in the open. Every change to a team that is
+ * not his own is a line in the activity log, a scheme's line never says what it is, and a
+ * site admin has the same from Tools. */
+gate()("managing another team's roster is done in the open", () => {
+  beforeEach(() => resetDemo());
+
+  /* Week 2 back to 'dealt', rosters open, no kickoff times and no manual locks, so the
+   * only thing under test is who may move and what the log says. */
+  const openWeek = async () => {
+    const { data: p } = await db.from("periods").select("id").eq("type", "week").eq("number", 2).single();
+    await db.from("periods").update({ phase: "dealt", roster_locked: false, kickoffs: {} }).eq("id", p.id);
+    await db.from("roster_slots").update({ locked: false }).eq("period_id", p.id);
+    await db.from("schemes").delete().eq("period_id", p.id);
+    return hydrate(await fetchLeagueRows(db, leagueId));
+  };
+  /** A bench player who fits a starting slot, for a legal swap. */
+  const swapFor = (view, teamId) => {
+    const team = view.teams.find((t) => t.id === teamId);
+    for (let i = 0; i < team.roster.bench.length; i++) {
+      const p = view.playerPool.find((x) => x.id === team.roster.bench[i]);
+      if (p && team.roster.starters[p.position]) return { team, slot: p.position, benchIndex: i, incoming: p };
+    }
+    throw new Error("no legal swap on " + teamId);
+  };
+  const lines = (view) => view.activityLog.map((e) => e.text);
+
+  it("logs a commissioner's lineup change and scheme for another team, and not a manager's own", async () => {
+    const view = await openWeek();
+    const commish = await asCommissioner();
+
+    const a = swapFor(view, T1);
+    const outgoing = view.playerPool.find((p) => p.id === a.team.roster.starters[a.slot]);
+    const r = await ops.swapLineupSlot(db, { leagueId, token: commish, teamId: T1, slot: a.slot, benchIndex: a.benchIndex });
+    expect(r.status).toBe(200);
+    expect(lines(r.body.view)).toContain(
+      "The commissioner changed " + a.team.name + "'s lineup: " + a.incoming.name + " into " + a.slot + ", " + outgoing.name + " to the bench."
+    );
+
+    const s = await ops.submitScheme(db, { leagueId, token: commish, teamId: T2, scheme: { type: "noaction" } });
+    expect(s.status).toBe(200);
+    const t2 = view.teams.find((t) => t.id === T2).name;
+    expect(lines(s.body.view)).toContain("The commissioner submitted " + t2 + "'s scheme.");
+
+    const before = lines(s.body.view).length;
+    const b = swapFor(s.body.view, "demo_team_3");
+    const own = await ops.swapLineupSlot(db, { leagueId, token: await asManager("demo_team_3"), teamId: "demo_team_3", slot: b.slot, benchIndex: b.benchIndex });
+    expect(own.status).toBe(200);
+    expect(lines(own.body.view).length).toBe(before);
+  });
+
+  it("lets a site admin set a team's lineup and scheme from Tools - and nobody else", async () => {
+    const view = await openWeek();
+    expect(ops.adminManageRoster).toBeTypeOf("function");
+    const a = swapFor(view, T1);
+    for (const who of [await asCommissioner(), await asManager(T1), undefined]) {
+      const r = await ops.adminManageRoster(db, { accountToken: who, leagueId, teamId: T1, kind: "swap", slot: a.slot, benchIndex: a.benchIndex });
+      expect(r.status).toBe(403);
+    }
+    const accountToken = await stepAdmin();
+    const r = await ops.adminManageRoster(db, { accountToken, leagueId, teamId: T1, kind: "swap", slot: a.slot, benchIndex: a.benchIndex });
+    expect(r.status).toBe(200);
+    expect(r.body.view.teams.find((t) => t.id === T1).roster.starters[a.slot]).toBe(a.incoming.id);
+    expect(lines(r.body.view).some((l) => l.startsWith("A Pigskin Poker admin changed " + a.team.name + "'s lineup: " + a.incoming.name + " into " + a.slot))).toBe(true);
+
+    const s = await ops.adminManageRoster(db, { accountToken, leagueId, teamId: T1, kind: "scheme", scheme: { type: "noaction" } });
+    expect(s.status).toBe(200);
+    expect(lines(s.body.view)).toContain("A Pigskin Poker admin submitted " + a.team.name + "'s scheme.");
+
+    /* The manager's own rules hold: a locked player does not move for an admin either. */
+    const { data: p } = await db.from("periods").select("id").eq("type", "week").eq("number", 2).single();
+    await db.from("roster_slots").update({ locked: true }).eq("period_id", p.id);
+    const back = swapFor(r.body.view, T1);
+    const locked = await ops.adminManageRoster(db, { accountToken, leagueId, teamId: T1, kind: "swap", slot: back.slot, benchIndex: back.benchIndex });
+    expect(locked.status).toBe(409);
+
+    const { data: pressed } = await db.from("admin_actions").select("action, admin_email").eq("league_id", leagueId);
+    expect(pressed.some((x) => x.action === "roster:swap" && x.admin_email === STEP_ADMIN)).toBe(true);
+    expect(pressed.some((x) => x.action === "roster:scheme" && x.admin_email === STEP_ADMIN)).toBe(true);
+  });
+});
+
 gate()("OQ-E: stats cannot be entered while the roster is unlocked", () => {
   beforeEach(() => resetDemo());
 

@@ -2902,6 +2902,17 @@ only an admin, or the feed's own correction.
   commissioner's whole-league save can no longer change a player: the server writes its
   own pool whatever the save carries. A player an admin adds is still not in the stats
   feed, so his numbers are a Stat Correction.
+
+  **Manage Rosters stays with the commissioner, in the open** (2026-12-11, step #9;
+  Scott: "manage rosters i feel is one that can maaaaybe stay ... if for whatever reason
+  the commish needs to manage someones roster for whatever reason they are having
+  connectivity issues, the commish may be able to help ... i still think admin needs
+  this tool as well"). The one commissioner power that helps a person rather than runs
+  the league. Kept, with every change he makes to a team that is not his own written to
+  the league's activity log - "The commissioner changed Pocket Aces' lineup: ..." - and a
+  scheme's line saying only that one was submitted, never what. Tools gains Manage a
+  Roster, the same screen, logged as "a Pigskin Poker admin". Until this nothing recorded
+  a commissioner's change to another team at all.
 - **(e)** The commissioner either hand-picks teams or sets the game to deal them
   automatically. Anyone without a team at the start is given a random one.
 
