@@ -117,9 +117,10 @@ const PHASE_RULES = {
   swapLineupSlot: ["dealt", "schemes-processed"],
   swapStarterSlots: ["dealt", "schemes-processed"],
   processSchemes: ["dealt"],
-  setStatLine: ["schemes-processed", "stats"],
-  toggleSlotLock: ["schemes-processed", "stats"],
-  toggleRosterLock: ["dealt", "schemes-processed", "stats"],
+  /* The admin's locks (adminSetPlayerLock, adminSetRosterLock) - the commissioner's
+   * until 2026-12-11, same phases. */
+  setPlayerLock: ["schemes-processed", "stats"],
+  setRosterLock: ["dealt", "schemes-processed", "stats"],
   finalizePeriod: ["schemes-processed", "stats"],
   /* Pre-deal only, and that is the whole safety argument. In pre-deal no rosters exist
    * for the week - finalize deletes them - so a refresh cannot move a player who is on
@@ -630,6 +631,15 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
      * undo as the two failures below. */
     await db.from("leagues").delete().eq("id", leagueId);
     return fail(500, visError.message);
+  }
+  /* LIVE NUMBERS ON FROM BIRTH, like the clock (Scott, 2026-12-11: "it will always be on
+   * for every new league created"; an admin may switch it off on Tools). Display only -
+   * nothing scores from them. A write of its own, and a failure is NOT fatal: a database
+   * that has not had 20261202000000_live_stats.sql has no column to set, and a league
+   * without live numbers is still a whole league. Last Digit has no players to show. */
+  if (!lastDigit) {
+    const { error: liveError } = await db.from("leagues").update({ live_stats: true }).eq("id", leagueId);
+    if (liveError) console.warn("createLeague: live numbers left off - " + liveError.message);
   }
 
   /* THE DEALER PLAYS. A table is a home game, and the person who set it up takes a seat
@@ -1537,58 +1547,14 @@ export async function deleteLeague(db, { leagueId, token, confirmName }) {
 
 /* -------------------- fine-grained writes: the hot path ------------------- */
 
-export async function setStatLine(db, { leagueId, token, teamId, slot, line, expect }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  const bad = guard(ctx, "setStatLine", expect, [vkey.statLine(teamId, slot)]);
-  if (bad) return bad;
-
-  /* OQ-E: stats are keyed by SLOT, not by player. If a lineup swap lands after a stat
-   * line is entered, the numbers stay attached to the slot and silently apply to
-   * whoever now occupies it - the points move to a different player with nothing in the
-   * UI to show it happened.
-   *
-   * The rule is preserved (slot-keyed is the designer's behaviour, and changing it
-   * would move real scores). What is closed is the window in which it can bite: the
-   * roster is already locked throughout the stats phase in normal play, so this rejects
-   * only requests the UI could never have produced. Nobody following the weekly flow
-   * will ever see this message.
-   *
-   * Provisionally confirmed, on the same footing as OQ-B above; it is the designer's
-   * rule and is on his confirmation list. */
-  if (!ctx.period.roster_locked) {
-    return fail(409, "Lock the rosters before entering stats - otherwise a lineup change would move these numbers to a different player.", {
-      reason: "unlocked",
-      view: ctx.view,
-    });
-  }
-
-  const team = teamRow(ctx.rows, teamId);
-  if (!team) return fail(404, "Unknown team.");
-
-  const num = (x) => (x === "" || x == null ? null : Number(x));
-  const written = await writeStatLine(db, ctx, leagueId, team, teamId, slot, {
-    /* The six per-category columns, from the 2026-08-28 split (OQ-4c). The combined
-     * pair below is written as whatever the caller sent, which for anything entered
-     * through the stats screen is null - the entry UI drops the combined keys the
-     * moment a category is typed. Old rows keep the values they were entered with;
-     * nothing here converts them, because a total does not say how much was passing. */
-    ...splitColumnsFor(line),
-    yards: num(line.yards),
-    tds: num(line.tds),
-    coach_result: line.result ?? null,
-    source: "manual",
-  });
-  if (written) return written;
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
-}
+/* No commissioner's stat typing since 2026-12-11 (OQ-41, step #8b; Scott: "stats are auto,
+ * kyle and I if we need to adjust a stat have the power in our admin tools, the
+ * commissioners do not"). The feed fills every line (runStatsPull); a site admin corrects
+ * one from Tools (adminStatLine). */
 
 /**
  * Write one stat line of the week being played, compare-and-swap on its version.
- * Shared by the commissioner's typing and the admin's correction, so both save the same
+ * Used by the admin's correction (and by the commissioner's typing until 2026-12-11), so it saves the same
  * way. Returns null on success, or the failure to return.
  */
 async function writeStatLine(db, ctx, leagueId, team, teamId, slot, fields) {
@@ -1930,57 +1896,12 @@ export async function schemeStatus(db, { leagueId, token }) {
   return good({ submittedTeamIds });
 }
 
-export async function toggleSlotLock(db, { leagueId, token, teamId, playerId }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  const bad = guard(ctx, "toggleSlotLock", null, []);
-  if (bad) return bad;
-  const team = teamRow(ctx.rows, teamId);
-  const player = playerRow(ctx.rows, playerId);
-  const row = ctx.rows.roster_slots.find(
-    (r) => r.period_id === ctx.period.id && r.team_id === team?.id && r.player_id === player?.id
-  );
-  if (!row) return fail(404, "That player isn't on that roster.");
-  const { error } = await db
-    .from("roster_slots")
-    .update({ locked: !row.locked, version: row.version + 1 })
-    .eq("id", row.id);
-  if (error) return fail(500, error.message);
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
-}
-
-export async function toggleRosterLock(db, { leagueId, token, expect }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  const bad = guard(ctx, "toggleRosterLock", expect, [vkey.period()]);
-  if (bad) return bad;
-  const { error } = await db
-    .from("periods")
-    .update({ roster_locked: !ctx.period.roster_locked, version: ctx.period.version + 1 })
-    .eq("id", ctx.period.id)
-    .eq("version", ctx.period.version);
-  if (error) return fail(500, error.message);
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
-}
+/* The roster lock and the manual player lock are the site admins' since 2026-12-11
+ * (OQ-41, step #8b): adminSetRosterLock and adminSetPlayerLock, below adminStatLine.
+ * Processing schemes locks the rosters by itself, and each player locks at his own
+ * kickoff, so neither is pressed in an ordinary week. */
 
 /* ----------------- coarse: lifecycle, commissioner only ------------------ */
-
-async function commissionerLifecycle(db, leagueId, token, opName, expect, apply) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  const bad = guard(ctx, opName, expect, [vkey.period()]);
-  if (bad) return bad;
-  return runLifecycle(db, leagueId, ctx, apply);
-}
 
 /**
  * A lifecycle step, with no opinion about who asked for it.
@@ -2313,9 +2234,8 @@ function applyProcessSchemes({ by = "commissioner" } = {}) {
   };
 }
 
-export async function finalizePeriod(db, { leagueId, token, expect, feed }) {
-  return commissionerLifecycle(db, leagueId, token, "finalizePeriod", expect, applyFinalize({ feed }));
-}
+/* No commissioner's Finalize since 2026-12-11 (OQ-41, step #8b): the clock finalizes on
+ * Tuesday morning once every game is final, and a site admin can press it from Tools. */
 
 /**
  * Finalize, shared by the button and by the clock (issue #52).
@@ -2649,35 +2569,24 @@ async function runPoolRefresh(db, { leagueId, rows, feed }) {
 }
 
 /**
- * Fill this week's stat lines in from the feed.
+ * Fill this week's stat lines in from the feed - pressed by a site admin from Tools
+ * (adminStep); the clock runs the same pull every three hours (runStatsPull). No
+ * commissioner's Pull Stats since 2026-12-11 (OQ-41, step #8b).
  *
- * The Sunday-night payoff of Phase 4, and the promise it has to keep is the one the
- * pool refresh already keeps: it writes its own work and never a person's. What the
- * commissioner typed stays exactly as he typed it and the feed's opinion is recorded
- * beside it. server/stats.js holds that rule and is where it is tested.
- *
- * Commissioner-pressed. Nothing here finalizes anything - the week still ends when he
- * says it does, which is the whole point of section 6 of the plan.
+ * The promise it has to keep is the one the pool refresh already keeps: it writes its own
+ * work and never a person's. A line corrected by hand (an admin's, or a commissioner's
+ * from before 2026-12-11) stays exactly as it was and the feed's opinion is recorded
+ * beside it. server/stats.js holds that rule and is where it is tested. Nothing here
+ * finalizes anything.
  *
  * THREE REFUSALS, all of which leave the week exactly as it was:
  *   - an unmapped period, because a pull needs a week of football to ask for and
  *     guessing one would write another week's numbers into this one;
- *   - unlocked rosters, for the same reason `setStatLine` refuses (OQ-E): stats are
- *     keyed by slot, so a lineup change after a pull would move these numbers to a
- *     different player with nothing on screen to say so;
+ *   - unlocked rosters (OQ-E): stats are keyed by slot, so a lineup change after a pull
+ *     would move these numbers to a different player with nothing on screen to say so;
  *   - a feed that is down, late, or 404 - which before the season's first game is the
  *     ordinary state of affairs rather than a fault.
  */
-export async function pullStats(db, { leagueId, token, expect, feed }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  return pullStatsWith(db, leagueId, ctx, expect, feed);
-}
-
-/* The button's body once the caller is authorized (see refreshPoolWith). */
 async function pullStatsWith(db, leagueId, ctx, expect, feed) {
   const bad = guard(ctx, "pullStats", expect, []);
   if (bad) return bad;
@@ -2855,27 +2764,8 @@ async function writeSeasonLines(db, { leagueId, rows, season, nflWeek, feed }) {
   }
 }
 
-/**
- * OQ-42: live, unofficial in-game numbers on the Scoreboard and My Team - on or off.
- *
- * THE SAME SHAPE AS the clock switches once were: commissioner-only, server-owned, never in the
- * blob. Default off (the migration's default), so no league shows a provider's numbers
- * because we deployed something. Turning it on grants nothing: live numbers are display
- * only, never written to a stat line and never read by finalize. See server/livePull.js.
- */
-export async function setLiveStats(db, { leagueId, token, enabled }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  if (typeof enabled !== "boolean") return fail(400, "enabled must be true or false.");
-
-  const { error } = await db.from("leagues").update({ live_stats: enabled }).eq("id", leagueId);
-  if (error) return fail(500, error.message);
-
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
-}
+/* The live-numbers switch is the site admins' since 2026-12-11 (OQ-41, step #8b):
+ * adminSetLiveStats, below adminStatLine. */
 
 /**
  * OQ-42: the live numbers for this league's current week. READ ONLY - any member.
@@ -4203,6 +4093,142 @@ export async function adminStatLine(db, { accountToken, leagueId, teamId, slot, 
     message: text,
   });
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)), before, after, text });
+}
+
+/* ----------------------- locks and live numbers (#8b) ----------------------- */
+
+/* Off the commissioner's screen since 2026-12-11 (OQ-41, step #8b; Scott: "stats are auto,
+ * kyle and I if we need to adjust a stat have the power in our admin tools, the
+ * commissioners do not"). None of the three is pressed in an ordinary week: processing
+ * schemes locks the rosters, each player locks at his own kickoff, and the live numbers
+ * are a per-league display switch. They are here to fix a league. Like every admin
+ * switch, the league's activity log says "a Pigskin Poker admin" and admin_actions says
+ * which one. */
+
+/** The checks every one-league admin switch starts with. */
+async function adminLeagueContext(db, accountToken, leagueId, lastDigitWords) {
+  const admin = await verifySiteAdmin(db, accountToken);
+  if (!admin) return { error: fail(AUTH_ERRORS.notSiteAdmin.status, AUTH_ERRORS.notSiteAdmin.error) };
+  if (!leagueId || typeof leagueId !== "string") return { error: fail(400, "Which league?") };
+  let ctx;
+  try {
+    ctx = await systemContext(db, leagueId);
+  } catch (e) {
+    if (/uuid/i.test(e.message)) return { error: fail(404, "League not found.") };
+    throw e;
+  }
+  if (ctx.error) return { error: ctx.error };
+  if ((ctx.rows.leagues[0].mode ?? "season") === "lastdigit") return { error: fail(400, lastDigitWords) };
+  return { admin, ctx };
+}
+
+/** One line in the league's activity log, and who it was in admin_actions. */
+async function adminNote(db, { admin, ctx, leagueId, action, text }) {
+  const season = ctx.rows.seasons[0];
+  if (season) {
+    await db.from("events").insert({
+      season_id: season.id,
+      period_id: ctx.period?.id ?? null,
+      type: "auto",
+      text,
+    });
+  }
+  await recordAdminAction(db, {
+    league_id: leagueId,
+    admin_email: admin.email.trim().toLowerCase(),
+    action,
+    ok: true,
+    message: text,
+  });
+}
+
+/**
+ * Lock or unlock the week's rosters, as a site admin. `locked` says which - not a toggle,
+ * so a second press of a stale screen cannot undo the first.
+ *
+ * Locked is what lets stats in (OQ-E: stats are keyed by slot, so a lineup change after a
+ * number lands would move it to a different player). Processing schemes locks them by
+ * itself; unlocking is for putting a lineup right before the stats go in.
+ */
+export async function adminSetRosterLock(db, { accountToken, leagueId, locked }) {
+  const got = await adminLeagueContext(db, accountToken, leagueId, "Last Digit has no rosters to lock.");
+  if (got.error) return got.error;
+  const { admin, ctx } = got;
+  if (typeof locked !== "boolean") return fail(400, "locked must be true or false.");
+  if (!ctx.period) return fail(404, "This league has no current week.");
+  const bad = guard(ctx, "setRosterLock", null, []);
+  if (bad) return bad;
+  if (Boolean(ctx.period.roster_locked) !== locked) {
+    const { data, error } = await db
+      .from("periods")
+      .update({ roster_locked: locked, version: ctx.period.version + 1 })
+      .eq("id", ctx.period.id)
+      .eq("version", ctx.period.version)
+      .select("id");
+    if (error) return fail(500, error.message);
+    if (!data?.length) return fail(409, "Someone else just updated the league - reloaded.", { reason: "stale" });
+    await adminNote(db, {
+      admin, ctx, leagueId,
+      action: locked ? "rosterLock" : "rosterUnlock",
+      text: "A Pigskin Poker admin " + (locked ? "locked" : "unlocked") + " the rosters for " + periodWords(ctx.period) + ".",
+    });
+  }
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/**
+ * Lock or unlock one player on one roster by hand, as a site admin. The manual half of the
+ * lineup lock: a player locks at his own kickoff whatever this says, and a manual lock
+ * holds him before it. `locked` says which.
+ */
+export async function adminSetPlayerLock(db, { accountToken, leagueId, teamId, playerId, locked }) {
+  const got = await adminLeagueContext(db, accountToken, leagueId, "Last Digit has no lineups.");
+  if (got.error) return got.error;
+  const { admin, ctx } = got;
+  if (typeof locked !== "boolean") return fail(400, "locked must be true or false.");
+  if (!ctx.period) return fail(404, "This league has no current week.");
+  const bad = guard(ctx, "setPlayerLock", null, []);
+  if (bad) return bad;
+  const team = teamRow(ctx.rows, teamId);
+  const player = playerRow(ctx.rows, playerId);
+  const row = ctx.rows.roster_slots.find(
+    (r) => r.period_id === ctx.period.id && r.team_id === team?.id && r.player_id === player?.id
+  );
+  if (!row) return fail(404, "That player isn't on that roster.");
+  if (Boolean(row.locked) !== locked) {
+    const { error } = await db
+      .from("roster_slots")
+      .update({ locked, version: row.version + 1 })
+      .eq("id", row.id);
+    if (error) return fail(500, error.message);
+    await adminNote(db, {
+      admin, ctx, leagueId,
+      action: locked ? "playerLock" : "playerUnlock",
+      text: "A Pigskin Poker admin " + (locked ? "locked " : "unlocked ") + player.name + " on " + team.name + ".",
+    });
+  }
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/**
+ * OQ-42's live, unofficial in-game numbers, on or off for one league, as a site admin.
+ * Display only - nothing scores from them (see server/liveStats.js).
+ */
+export async function adminSetLiveStats(db, { accountToken, leagueId, enabled }) {
+  const got = await adminLeagueContext(db, accountToken, leagueId, "Last Digit has no live numbers.");
+  if (got.error) return got.error;
+  const { admin, ctx } = got;
+  if (typeof enabled !== "boolean") return fail(400, "enabled must be true or false.");
+  if (Boolean(ctx.rows.leagues[0].live_stats) !== enabled) {
+    const { error } = await db.from("leagues").update({ live_stats: enabled }).eq("id", leagueId);
+    if (error) return fail(500, error.message);
+    await adminNote(db, {
+      admin, ctx, leagueId,
+      action: enabled ? "liveStatsOn" : "liveStatsOff",
+      text: "A Pigskin Poker admin turned live in-game numbers " + (enabled ? "on" : "off") + ".",
+    });
+  }
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
 
 const ADMIN_STEP_WORDS = {

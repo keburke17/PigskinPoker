@@ -173,6 +173,19 @@ const deal = async (id, opts = {}) =>
   ops.adminStep(db, { accountToken: await stepAdmin(), leagueId: id, step: "deal", ...opts });
 const runSchemes = async (id) =>
   ops.adminStep(db, { accountToken: await stepAdmin(), leagueId: id, step: "processSchemes" });
+/* The same for the Enter Stats tab's buttons, gone 2026-12-11 (OQ-41, #8b): Finalize,
+ * Pull Stats, the roster lock and stat typing are the admin's step, lock and correction. */
+const finalize = async (id, opts = {}) =>
+  ops.adminStep(db, { accountToken: await stepAdmin(), leagueId: id, step: "finalize", ...opts });
+const pull = async (id, opts = {}) =>
+  ops.adminStep(db, { accountToken: await stepAdmin(), leagueId: id, step: "pullStats", ...opts });
+const setRosters = async (id, locked) =>
+  ops.adminSetRosterLock(db, { accountToken: await stepAdmin(), leagueId: id, locked });
+/** A line set by hand: an admin's correction, which needs the rosters locked (OQ-E). */
+const statLine = async (id, teamId, slot, line) => {
+  await setRosters(id, true);
+  return ops.adminStatLine(db, { accountToken: await stepAdmin(), leagueId: id, teamId, slot, line });
+};
 afterAll(async () => {
   try { await db.from("site_admins").delete().eq("email", STEP_ADMIN); } catch { /* no stack */ }
 });
@@ -205,32 +218,39 @@ const countIn = async (table, periodId) => {
 
 gate()("authorization (fixes P2)", () => {
   it("refuses a privileged write with no session at all", async () => {
-    const r = await ops.setStatLine(db, {
-      leagueId, token: null, teamId: T1, slot: "QB", line: { yards: "1", tds: "0" },
-    });
+    const r = await ops.swapLineupSlot(db, { leagueId, token: null, teamId: T1, slot: "QB", benchIndex: 1 });
     expect(r.status).toBe(401);
   });
 
   it("refuses a privileged write with a forged token", async () => {
-    const r = await ops.setStatLine(db, {
-      leagueId, token: "f".repeat(64), teamId: T1, slot: "QB", line: { yards: "1", tds: "0" },
-    });
+    const r = await ops.swapLineupSlot(db, { leagueId, token: "f".repeat(64), teamId: T1, slot: "QB", benchIndex: 1 });
     expect(r.status).toBe(401);
   });
 
-  it("refuses stat entry by a manager - commissioner only", async () => {
-    const token = await asManager(T1);
-    const r = await ops.setStatLine(db, {
-      leagueId, token, teamId: T1, slot: "QB", line: { yards: "999", tds: "9" },
-    });
-    expect(r.status).toBe(403);
-    expect(r.body.error).toMatch(/commissioner/i);
-  });
-
-  it("refuses a manager finalizing the week", async () => {
-    const token = await asManager(T1);
-    const r = await ops.finalizePeriod(db, { leagueId, token });
-    expect(r.status).toBe(403);
+  /* The Enter Stats tab is gone since 2026-12-11 (OQ-41, #8b; Scott: "stats are auto, kyle
+   * and I if we need to adjust a stat have the power in our admin tools, the
+   * commissioners do not"). Nobody but a site admin types a stat, finalizes, pulls, locks
+   * or switches the live numbers - not the commissioner, not a manager, not a stranger. */
+  it("leaves stats, finalize, the locks and live numbers to the site admins alone", async () => {
+    for (const gone of ["setStatLine", "finalizePeriod", "pullStats", "toggleRosterLock", "toggleSlotLock", "setLiveStats"]) {
+      expect(ops[gone]).toBeUndefined();
+    }
+    await setRosters(leagueId, true);
+    const writes = [
+      (accountToken) => ops.adminStatLine(db, { accountToken, leagueId, teamId: T1, slot: "QB", line: { passYards: "999" } }),
+      (accountToken) => ops.adminStep(db, { accountToken, leagueId, step: "finalize" }),
+      (accountToken) => ops.adminStep(db, { accountToken, leagueId, step: "pullStats", feed: { fetchWeeklyStats: async () => { throw new Error("not reached"); } } }),
+      (accountToken) => ops.adminSetRosterLock(db, { accountToken, leagueId, locked: false }),
+      (accountToken) => ops.adminSetPlayerLock(db, { accountToken, leagueId, teamId: T1, playerId: "p1", locked: true }),
+      (accountToken) => ops.adminSetLiveStats(db, { accountToken, leagueId, enabled: true }),
+    ];
+    for (const accountToken of [await asCommissioner(), await asManager(T1), undefined, "f".repeat(64)]) {
+      for (const write of writes) expect((await write(accountToken)).status).toBe(403);
+    }
+    const view = hydrate(await fetchLeagueRows(db, leagueId));
+    expect(view.rosterLocked).toBe(true);
+    expect(view.currentPeriod.phase).not.toBe("finalized");
+    expect(view._meta.liveStats).toBeFalsy();
   });
 
   it("refuses a manager editing ANOTHER team's lineup", async () => {
@@ -316,55 +336,10 @@ gate()("renameTeam", () => {
   });
 });
 
-gate()("stat entry: versioning and phase guards", () => {
+/* Until 2026-12-11 this suite also raced the commissioner's stat typing against itself.
+ * The typing is gone (OQ-41, #8b); a stat line is the feed's or an admin's correction. */
+gate()("the week's phase guards", () => {
   beforeEach(() => resetDemo());
-
-  it("writes a stat line and returns the fresh view", async () => {
-    const token = await asCommissioner();
-    const r = await ops.setStatLine(db, {
-      leagueId, token, teamId: T1, slot: "QB", line: { yards: "321", tds: "3" },
-    });
-    expect(r.status).toBe(200);
-    expect(r.body.view.statsEntry[T1].QB).toEqual({ yards: "321", tds: "3" });
-  });
-
-  it("REJECTS a stale write and does not apply it", async () => {
-    const token = await asCommissioner();
-    const first = await ops.setStatLine(db, {
-      leagueId, token, teamId: T1, slot: "WR", line: { yards: "50", tds: "0" },
-    });
-    const staleVersions = first.body.view._meta.versions;
-
-    const winner = await ops.setStatLine(db, {
-      leagueId, token, teamId: T1, slot: "WR", line: { yards: "60", tds: "0" }, expect: staleVersions,
-    });
-    expect(winner.status).toBe(200);
-
-    const loser = await ops.setStatLine(db, {
-      leagueId, token, teamId: T1, slot: "WR", line: { yards: "999", tds: "9" }, expect: staleVersions,
-    });
-    expect(loser.status).toBe(409);
-    expect(loser.body.reason).toBe("stale");
-    expect(loser.body.view.statsEntry[T1].WR).toEqual({ yards: "60", tds: "0" }); // not overwritten
-  });
-
-  it("two people editing DIFFERENT stat lines both succeed", async () => {
-    const token = await asCommissioner();
-    const base = await ops.setStatLine(db, {
-      leagueId, token, teamId: T1, slot: "TE", line: { yards: "10", tds: "0" },
-    });
-    const v = base.body.view._meta.versions;
-    const a = await ops.setStatLine(db, {
-      leagueId, token, teamId: T1, slot: "RB", line: { yards: "70", tds: "1" }, expect: v,
-    });
-    const b = await ops.setStatLine(db, {
-      leagueId, token, teamId: T2, slot: "RB", line: { yards: "80", tds: "2" }, expect: v,
-    });
-    expect(a.status).toBe(200);
-    expect(b.status).toBe(200);
-    expect(b.body.view.statsEntry[T1].RB).toEqual({ yards: "70", tds: "1" });
-    expect(b.body.view.statsEntry[T2].RB).toEqual({ yards: "80", tds: "2" });
-  });
 
   it("refuses to deal while the week is in 'stats'", async () => {
     const token = await asCommissioner();
@@ -423,10 +398,7 @@ gate()("the SERVER read is ordered too (issue #60)", () => {
     const expected = await backdate("teams", [
       "demo_team_1", "demo_team_2", "demo_team_3", "demo_team_4", "demo_team_5", "demo_team_6",
     ]);
-    const token = await asCommissioner();
-    const r = await ops.setStatLine(db, {
-      leagueId, token, teamId: T1, slot: "QB", line: { passYards: "555", passTds: "3" },
-    });
+    const r = await statLine(leagueId, T1, "QB", { passYards: "555", passTds: "3" });
     expect(r.status).toBe(200);
     /* The view the client ADOPTS. This is the one that moved the cards. */
     expect(r.body.view.teams.map((t) => t.id)).toEqual(expected);
@@ -473,12 +445,10 @@ gate()("a decimal score survives the round trip (OQ-15 regression)", () => {
 
     /* 5 rushing at 1pt/10 is 0.5, and 6 receiving is 0.6 - Scott's own example, and a
      * total of 1.1 that no integer column will take. */
-    const line = await ops.setStatLine(db, {
-      leagueId, token, teamId: T1, slot: "RB", line: { rushYards: "5", recYards: "6" },
-    });
+    const line = await statLine(leagueId, T1, "RB", { rushYards: "5", recYards: "6" });
     expect(line.status).toBe(200);
 
-    const fin = await ops.finalizePeriod(db, { leagueId, token });
+    const fin = await finalize(leagueId);
     expect(fin.status).toBe(200);
 
     const row = fin.body.view.weeklyResults.find((r) => r.teamId === T1 && r.period.number === 2);
@@ -505,13 +475,9 @@ gate()("a decimal score survives the round trip (OQ-15 regression)", () => {
    * disagreed. */
   it("leaves no finalized week without its results", async () => {
     const token = await asCommissioner();
-    await ops.setStatLine(db, {
-      leagueId, token, teamId: T1, slot: "RB", line: { rushYards: "27", recYards: "13" },
-    });
-    await ops.setStatLine(db, {
-      leagueId, token, teamId: T2, slot: "RB", line: { rushYards: "44", recYards: "8" },
-    });
-    const fin = await ops.finalizePeriod(db, { leagueId, token });
+    await statLine(leagueId, T1, "RB", { rushYards: "27", recYards: "13" });
+    await statLine(leagueId, T2, "RB", { rushYards: "44", recYards: "8" });
+    const fin = await finalize(leagueId);
     expect(fin.status).toBe(200);
 
     const { data: periods } = await db.from("periods").select("id, number, phase");
@@ -535,7 +501,7 @@ gate()("the weekly cycle, server-side", () => {
   it("runs finalize -> deal -> schemes -> process, storing seeds for replay (P5)", async () => {
     const token = await asCommissioner();
 
-    const fin = await ops.finalizePeriod(db, { leagueId, token });
+    const fin = await finalize(leagueId);
     expect(fin.status).toBe(200);
     expect(fin.body.view.currentPeriod).toEqual({ type: "week", number: 3, phase: "pre-deal" });
 
@@ -615,12 +581,10 @@ gate()("the weekly cycle, server-side", () => {
   it("qualifies the period version with the period's identity, so a stale client cannot match a new week", async () => {
     const token = await asCommissioner();
 
-    const before = await ops.setStatLine(db, {
-      leagueId, token, teamId: T1, slot: "QB", line: { yards: "10", tds: "0" },
-    });
+    const before = await statLine(leagueId, T1, "QB", { passYards: "10" });
     expect(before.body.view._meta.versions.period).toBe("week-2#1");
 
-    const fin = await ops.finalizePeriod(db, { leagueId, token });
+    const fin = await finalize(leagueId);
     expect(fin.status).toBe(200);
     expect(fin.body.view._meta.versions.period).toBe("week-3#1");
     expect(fin.body.view._meta.versions.period)
@@ -667,7 +631,7 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
     expect(statsBefore).toBeGreaterThan(0);
     expect(slotsBefore).toBeGreaterThan(0);
 
-    const fin = await ops.finalizePeriod(db, { leagueId, token });
+    const fin = await finalize(leagueId);
     expect(fin.status).toBe(200);
 
     // The week really did finish - otherwise the assertions below prove nothing.
@@ -683,7 +647,7 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
   it("keeps a resolved scheme through the finalize that follows it (OQ-9)", async () => {
     const token = await asCommissioner();
 
-    await ops.finalizePeriod(db, { leagueId, token });                  // week 2 -> week 3
+    await finalize(leagueId);                  // week 2 -> week 3
     const dealt = await deal(leagueId, { refresh: false });
     expect(dealt.status).toBe(200);
 
@@ -702,7 +666,7 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
     /* The point of OQ-9: the row is retained rather than deleted, so the history is
      * queryable once the gate opens. The very next blob write used to remove it - and
      * finalize is a blob write. */
-    expect((await ops.finalizePeriod(db, { leagueId, token })).status).toBe(200);
+    expect((await finalize(leagueId)).status).toBe(200);
     const { data: after } = await db.from("schemes").select("id, resolved_at");
     expect(after.length).toBe(1);
     expect(after[0].resolved_at).toBeTruthy();
@@ -719,7 +683,7 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
     const statsBefore = await countIn("stat_lines", week2);
     const slotsBefore = await countIn("roster_slots", week2);
 
-    await ops.finalizePeriod(db, { leagueId, token });                  // week 2 -> week 3
+    await finalize(leagueId);                  // week 2 -> week 3
     const dealt = await deal(leagueId, { refresh: false });
     const mgr = await asManager(T1);
     const qb = dealt.body.view.teams.find((t) => t.id === T1).roster.starters.QB;
@@ -798,30 +762,41 @@ gate()("OQ-E: stats cannot be entered while the roster is unlocked", () => {
     /* Stats are keyed by SLOT, not by player (the designer's behaviour, preserved). So
      * a lineup swap landing after a stat line is entered silently moves those points to
      * whoever now occupies the slot. Locking is what makes that unreachable; this
-     * refuses the writes that could still slip through the gap.
-     *
-     * Provisional, on the same footing as OQ-B - it is the designer's rule to confirm. */
-    const token = await asCommissioner();
-    const state = (await ops.toggleRosterLock(db, { leagueId, token })).body.view;
-    const line = { yards: 100, tds: 1 };
+     * refuses the writes that could still slip through the gap. Since 2026-12-11 the
+     * write is an admin's correction and the lock is an admin's (OQ-41, #8b). */
+    const accountToken = await stepAdmin();
+    const line = { passYards: 100, passTds: 1 };
 
-    if (state.rosterLocked) {
-      const ok = await ops.setStatLine(db, { leagueId, token, teamId: T1, slot: "QB", line });
-      expect([200, 409]).toContain(ok.status);
-      if (ok.status === 409) expect(ok.body.reason).not.toBe("unlocked");
-      await ops.toggleRosterLock(db, { leagueId, token });
-    }
-
-    const blocked = await ops.setStatLine(db, { leagueId, token, teamId: T1, slot: "QB", line });
+    const opened = await setRosters(leagueId, false);
+    expect(opened.status).toBe(200);
+    expect(opened.body.view.rosterLocked).toBe(false);
+    const blocked = await ops.adminStatLine(db, { accountToken, leagueId, teamId: T1, slot: "QB", line });
     expect(blocked.status).toBe(409);
-    expect(blocked.body.reason).toBe("unlocked");
-    expect(blocked.body.error).toMatch(/Lock the rosters/);
+    expect(blocked.body.reason).toBe("phase");
 
     // And the normal flow, which locks before stats, is unaffected.
-    const relocked = await ops.toggleRosterLock(db, { leagueId, token });
+    const relocked = await setRosters(leagueId, true);
     expect(relocked.body.view.rosterLocked).toBe(true);
-    const accepted = await ops.setStatLine(db, { leagueId, token, teamId: T1, slot: "QB", line });
+    expect(relocked.body.view.activityLog.some((e) => /^A Pigskin Poker admin locked the rosters for Week 2\.$/.test(e.text))).toBe(true);
+    const accepted = await ops.adminStatLine(db, { accountToken, leagueId, teamId: T1, slot: "QB", line });
     expect(accepted.status).toBe(200);
+    const { data: pressed } = await db.from("admin_actions").select("action, admin_email").eq("league_id", leagueId);
+    expect(pressed.some((p) => p.action === "rosterLock" && p.admin_email === STEP_ADMIN)).toBe(true);
+  });
+
+  it("locks one player by hand, and unlocks him, as an admin", async () => {
+    const accountToken = await stepAdmin();
+    const before = hydrate(await fetchLeagueRows(db, leagueId));
+    const team = before.teams.find((t) => t.id === T1);
+    const pid = team.roster.bench[0];
+    const locked = await ops.adminSetPlayerLock(db, { accountToken, leagueId, teamId: T1, playerId: pid, locked: true });
+    expect(locked.status).toBe(200);
+    expect(locked.body.view.lockedPlayerIds[pid]).toBe(true);
+    const name = before.playerPool.find((p) => p.id === pid).name;
+    expect(locked.body.view.activityLog.some((e) => e.text === "A Pigskin Poker admin locked " + name + " on " + team.name + ".")).toBe(true);
+    const unlocked = await ops.adminSetPlayerLock(db, { accountToken, leagueId, teamId: T1, playerId: pid, locked: false });
+    expect(unlocked.body.view.lockedPlayerIds[pid]).toBeFalsy();
+    expect((await ops.adminSetPlayerLock(db, { accountToken, leagueId, teamId: T1, playerId: "nobody", locked: true })).status).toBe(404);
   });
 });
 
@@ -1890,7 +1865,7 @@ gate()("the NFL week mapping", () => {
      * the column on purpose (server/schedule.js). Without the afterPersist hook the row
      * would be born null and stay null forever. */
     const token = await asCommissioner();
-    const fin = await ops.finalizePeriod(db, { leagueId, token });
+    const fin = await finalize(leagueId);
     expect(fin.status).toBe(200);
 
     const week3 = (await periods()).find((p) => p.number === 3 && p.type === "week");
@@ -1906,7 +1881,7 @@ gate()("the NFL week mapping", () => {
     expect(set.status).toBe(200);
     expect(set.body.view._meta.nflWeek).toBe(7);
 
-    await ops.finalizePeriod(db, { leagueId, token });
+    await finalize(leagueId);
     const week3 = (await periods()).find((p) => p.number === 3 && p.type === "week");
     expect(week3.nfl_week).toBe(8);
   });
@@ -1923,7 +1898,7 @@ gate()("the NFL week mapping", () => {
     const before = (await current()).nfl_week;
     expect(before).toBe(2);
 
-    await ops.finalizePeriod(db, { leagueId, token });   // rewrites week 2 as historical
+    await finalize(leagueId);   // rewrites week 2 as historical
     await deal(leagueId, { refresh: false }); // rewrites the new week
     await runSchemes(leagueId);   // and again
 
@@ -2302,9 +2277,7 @@ gate()("the lineup lock", () => {
     await setKickoffs(period.id, {});
     const roster = await rosterOf(period.id, T1);
     const { flex, partner } = flexTradePartner(roster);
-    const line = await ops.setStatLine(db, {
-      leagueId, token: await asCommissioner(), teamId: T1, slot: "FLEX", line: { yards: "40", tds: "0" },
-    });
+    const line = await statLine(leagueId, T1, "FLEX", { rushYards: "40", recYards: "0" });
     expect(line.status).toBe(200);
 
     const token = await asManager(T1);
@@ -2349,7 +2322,7 @@ gate()("the lineup lock", () => {
   it("reads the week's kickoff times when it deals, and hands them to the browser", async () => {
     const feed = await import("../server/feed/fixture.js");
     const token = await asCommissioner();
-    await ops.finalizePeriod(db, { leagueId, token });          // week 3, mapped to NFL week 3
+    await finalize(leagueId);          // week 3, mapped to NFL week 3
     const dealt = await deal(leagueId, { feed });
     expect(dealt.status).toBe(200);
 
@@ -2471,9 +2444,9 @@ gate()("the lineup lock", () => {
     const before = (await currentPeriod()).kickoffs;
     expect(Object.keys(before)).toHaveLength(32);
 
-    await ops.setStatLine(db, { leagueId, token, teamId: T1, slot: "QB", line: { yards: "10", tds: "1" } });
-    await ops.toggleRosterLock(db, { leagueId, token });
-    await ops.toggleRosterLock(db, { leagueId, token });
+    await statLine(leagueId, T1, "QB", { passYards: "10", passTds: "1" });
+    await setRosters(leagueId, false);
+    await setRosters(leagueId, true);
 
     expect((await currentPeriod()).kickoffs).toEqual(before);
   });
@@ -2559,7 +2532,7 @@ gate()("the stats pull", () => {
     const scorer = await pick(period.id, starters, { typed: false });
     const existingBefore = await lines(period.id);
 
-    const r = await ops.pullStats(db, { leagueId, token, feed: feedOf(starters) });
+    const r = await pull(leagueId, { feed: feedOf(starters) });
     expect(r.status).toBe(200);
     expect(r.body.report.nflWeek).toBe(2);
     expect(r.body.report.filled.length).toBeGreaterThan(0);
@@ -2584,7 +2557,7 @@ gate()("the stats pull", () => {
   /* THE ONE THAT MATTERS, and the reason this suite exists at all: an upsert writes
    * whole rows, so "the planner preserved his numbers" is only half the claim - the
    * other half is that the round trip did not quietly replace them. */
-  it("LEAVES A COMMISSIONER'S OWN NUMBERS EXACTLY AS HE TYPED THEM", async () => {
+  it("LEAVES A NUMBER SET BY HAND EXACTLY AS IT WAS SET", async () => {
     const token = await asCommissioner();
     const period = await current();
     const starters = await startersOf(period.id);
@@ -2592,13 +2565,10 @@ gate()("the stats pull", () => {
     const { data: team } = await db
       .from("teams").select("legacy_id, name").eq("id", his.team_id).single();
 
-    const typed = await ops.setStatLine(db, {
-      leagueId, token, teamId: team.legacy_id, slot: his.slot,
-      line: { recYards: 84, recTds: 1 },
-    });
+    const typed = await statLine(leagueId, team.legacy_id, his.slot, { recYards: 84, recTds: 1 });
     expect(typed.status).toBe(200);
 
-    const r = await ops.pullStats(db, { leagueId, token, feed: feedOf(starters) });
+    const r = await pull(leagueId, { feed: feedOf(starters) });
     expect(r.status).toBe(200);
 
     const written = (await lines(period.id)).find(
@@ -2622,13 +2592,13 @@ gate()("the stats pull", () => {
     await db.from("periods").update({ nfl_week: null }).eq("id", period.id);
     const before = await lines(period.id);
 
-    const r = await ops.pullStats(db, { leagueId, token, feed: feedOf(await startersOf(period.id)) });
+    const r = await pull(leagueId, { feed: feedOf(await startersOf(period.id)) });
     expect(r.status).toBe(409);
     expect(r.body.reason).toBe("unmapped");
     expect(await lines(period.id)).toEqual(before);
   });
 
-  /* Same rule setStatLine enforces (OQ-E): stats are keyed by slot, so a lineup change
+  /* Same rule a correction obeys (OQ-E): stats are keyed by slot, so a lineup change
    * after a pull would move these numbers to a different player silently. */
   it("refuses while the rosters are unlocked, and changes nothing", async () => {
     const token = await asCommissioner();
@@ -2636,7 +2606,7 @@ gate()("the stats pull", () => {
     await db.from("periods").update({ roster_locked: false }).eq("id", period.id);
     const before = await lines(period.id);
 
-    const r = await ops.pullStats(db, { leagueId, token, feed: feedOf(await startersOf(period.id)) });
+    const r = await pull(leagueId, { feed: feedOf(await startersOf(period.id)) });
     expect(r.status).toBe(409);
     expect(r.body.reason).toBe("unlocked");
     expect(await lines(period.id)).toEqual(before);
@@ -2644,8 +2614,7 @@ gate()("the stats pull", () => {
 
   it("says so when the feed has nothing for the week, rather than reporting success", async () => {
     const token = await asCommissioner();
-    const r = await ops.pullStats(db, {
-      leagueId, token,
+    const r = await pull(leagueId, {
       feed: {
         fetchWeeklyStats: async () => ({ lines: [], stoppedEarly: false }),
         fetchGameResults: async () => ({ results: new Map() }),
@@ -2660,8 +2629,7 @@ gate()("the stats pull", () => {
     const token = await asCommissioner();
     const period = await current();
     const before = await lines(period.id);
-    const r = await ops.pullStats(db, {
-      leagueId, token,
+    const r = await pull(leagueId, {
       feed: {
         fetchWeeklyStats: async () => { throw new Error("HTTP 503"); },
         fetchGameResults: async () => ({ results: new Map() }),
@@ -2672,10 +2640,11 @@ gate()("the stats pull", () => {
     expect(await lines(period.id)).toEqual(before);
   });
 
-  it("is commissioner-only", async () => {
-    const token = await asManager(T1);
-    const r = await ops.pullStats(db, { leagueId, token, feed: feedOf([]) });
-    expect(r.status).toBe(403);
+  it("is the site admins' alone - no commissioner or manager pulls", async () => {
+    for (const accountToken of [await asCommissioner(), await asManager(T1)]) {
+      const r = await ops.adminStep(db, { accountToken, leagueId, step: "pullStats", feed: feedOf([]) });
+      expect(r.status).toBe(403);
+    }
   });
 
   /* End to end on the recording, which is the whole point of having one: the demo
@@ -2684,7 +2653,7 @@ gate()("the stats pull", () => {
     const token = await asCommissioner();
     const fixture = await import("../server/feed/fixture.js");
 
-    const r = await ops.pullStats(db, { leagueId, token, feed: fixture });
+    const r = await pull(leagueId, { feed: fixture });
     expect(r.status).toBe(200);
     expect(r.body.report.filled.length + r.body.report.missing.length).toBeGreaterThan(0);
     expect(r.body.report.nflWeek).toBe(2);
@@ -2703,7 +2672,7 @@ gate()("the stats pull", () => {
     const period = await current();
     const starterIds = new Set((await startersOf(period.id)).map((s) => s.player_id));
 
-    const r = await ops.pullStats(db, { leagueId, token, feed: fixture });
+    const r = await pull(leagueId, { feed: fixture });
     expect(r.status).toBe(200);
     expect(r.body.report.history.written).toBeGreaterThan(0);
 
@@ -2713,15 +2682,14 @@ gate()("the stats pull", () => {
     expect(Object.keys(r.body.view._meta.playerWeeks).length).toBeGreaterThan(0);
 
     /* Pulling again is a correction, not a duplicate. */
-    await ops.pullStats(db, { leagueId, token, feed: fixture });
+    await pull(leagueId, { feed: fixture });
     expect((await weekLines()).length).toBe(rows.length);
   });
 
   it("still fills the season in on a day this week has nothing yet", async () => {
     const token = await asCommissioner();
     const fixture = await import("../server/feed/fixture.js");
-    const r = await ops.pullStats(db, {
-      leagueId, token,
+    const r = await pull(leagueId, {
       feed: {
         ...fixture,
         fetchWeeklyStats: async () => ({ lines: [], stoppedEarly: false }),
@@ -2738,9 +2706,9 @@ gate()("the stats pull", () => {
     const period = await current();
     const { fetchSeasonStats, fetchSeasonResults, ...noHistory } = fixture;
 
-    await ops.pullStats(db, { leagueId, token, feed: noHistory });
+    await pull(leagueId, { feed: noHistory });
     const without = await lines(period.id);
-    await ops.pullStats(db, { leagueId, token, feed: fixture });
+    await pull(leagueId, { feed: fixture });
     const strip = (ls) => ls.map(({ updated_at, feed_updated_at, version, ...rest }) => rest)
       .sort((a, b) => (a.id < b.id ? -1 : 1));
     expect(strip(await lines(period.id))).toEqual(strip(without));
@@ -2857,8 +2825,8 @@ gate()("the stats pull", () => {
     const token = await asCommissioner();
     await setAutoPull(true);
 
-    await ops.toggleRosterLock(db, { leagueId, token });
-    await ops.toggleRosterLock(db, { leagueId, token });
+    await setRosters(leagueId, false);
+    await setRosters(leagueId, true);
 
     const { data } = await db.from("leagues").select("auto_pull_stats").eq("id", leagueId).single();
     expect(data.auto_pull_stats).toBe(true);
@@ -3532,7 +3500,7 @@ gate()("the scheduled weekly cycle", () => {
       fetchGameResults: async (args) => {
         if (!pressed) {
           pressed = true;
-          const byHand = await ops.finalizePeriod(db, { leagueId, token, feed: done });
+          const byHand = await finalize(leagueId, { feed: done });
           expect(byHand.status).toBe(200);
         }
         return done.fetchGameResults(args);
@@ -3613,7 +3581,7 @@ gate()("the scheduled weekly cycle", () => {
   const stageSkippedWeek = async () => {
     const token = await asCommissioner();
     await stage({ phase: "stats", roster_locked: true, nfl_week: 6 });
-    expect((await ops.finalizePeriod(db, { leagueId, token })).status).toBe(200);
+    expect((await finalize(leagueId)).status).toBe(200);
     const totals = async () => {
       const { data } = await db.from("team_totals")
         .select("team_id, scope, standings_points, week_wins, coach_wins, total_tds, total_yards, best_player")
@@ -4137,7 +4105,7 @@ gate()("table mode", () => {
     expect(nextHandTeamIds(gone.body.view)).not.toContain(aTeam);
 
     expect((await runSchemes(t.id)).status).toBe(200);
-    const fin = await ops.finalizePeriod(db, { leagueId: t.id, token: t.dealer.token });
+    const fin = await finalize(t.id);
     expect(fin.status).toBe(200);
     expect((await ops.whoami(db, { leagueId: t.id, token: a.token })).status).not.toBe(200);
     expect(tableRecord(fin.body.view).find((r) => r.teamId === aTeam)).toMatchObject({ played: 1, removed: true });
@@ -4165,7 +4133,7 @@ gate()("OQ-31: the weekly recap", () => {
 
   it("finalize writes one recap per team, and the league read hands them back", async () => {
     const token = await asCommissioner();
-    const fin = await ops.finalizePeriod(db, { leagueId, token });
+    const fin = await finalize(leagueId);
     expect(fin.status).toBe(200);
 
     const week2 = await periodRow(2);
@@ -4203,7 +4171,7 @@ gate()("OQ-31: the weekly recap", () => {
 
   it("records what a steal did when schemes run, and the next recap uses it without repeating a line", async () => {
     const token = await asCommissioner();
-    await ops.finalizePeriod(db, { leagueId, token });                  // week 2 -> week 3
+    await finalize(leagueId);                  // week 2 -> week 3
     const dealt = await deal(leagueId, { refresh: false });
     expect(dealt.status).toBe(200);
 
@@ -4224,7 +4192,7 @@ gate()("OQ-31: the weekly recap", () => {
     expect(steal.gotId).toBe(nowQb);
 
     const { data: deckBefore } = await db.from("seasons").select("recap_deck").eq("league_id", leagueId).maybeSingle();
-    expect((await ops.finalizePeriod(db, { leagueId, token })).status).toBe(200);
+    expect((await finalize(leagueId)).status).toBe(200);
 
     const { data: rows } = await db.from("weekly_recaps").select("*").eq("league_id", leagueId);
     const w2 = rows.filter((r) => r.recap.week === 2);
@@ -4247,7 +4215,7 @@ gate()("OQ-31: the weekly recap", () => {
 
   it("a manager can read the recaps of their own league", async () => {
     const token = await asCommissioner();
-    await ops.finalizePeriod(db, { leagueId, token });
+    await finalize(leagueId);
     const mgr = await asManager(T2);
     const browser = createClient(dbUrl, dbPublishable, { auth: { persistSession: false }, global: { headers: { Authorization: "Bearer " + mgr } } });
     const { data, error } = await browser.from("weekly_recaps").select("team_id").eq("league_id", leagueId);
@@ -4773,13 +4741,14 @@ gate()("a season that starts itself", () => {
     expect(r.body.error).toMatch(/earliest .* NFL week 4/);
   });
 
-  it("is born with its start week, its team limit and the whole clock on", async () => {
+  it("is born with its start week, its team limit, the whole clock and live numbers on", async () => {
     const { r, leagueId } = await make();
     expect(r.status).toBe(200);
     const l = await leagueRow(leagueId);
+    /* live_stats since 2026-12-11 (Scott): on for every new league, off only by an admin. */
     expect(l).toMatchObject({
       season_start_week: 4, max_teams: 3,
-      auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true,
+      auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true, live_stats: true,
     });
     expect(await week1(leagueId)).toMatchObject({ number: 4, nfl_week: 4 });
     const view = hydrate(await fetchLeagueRows(db, leagueId));
@@ -4810,7 +4779,7 @@ gate()("a season that starts itself", () => {
     // And the week after it is Week 6, in step with the NFL.
     const { token: t } = await makeAccount("starter@example.test");
     await db.from("periods").update({ phase: "schemes-processed" }).eq("id", w1.id);
-    expect((await ops.finalizePeriod(db, { leagueId, token: t, feed })).status).toBe(200);
+    expect((await finalize(leagueId, { feed })).status).toBe(200);
     expect(hydrate(await fetchLeagueRows(db, leagueId)).currentPeriod).toMatchObject({ type: "week", number: 6 });
   });
 
@@ -4852,7 +4821,7 @@ gate()("a season that starts itself", () => {
     expect(r.status).toBe(200);
     expect(await leagueRow(leagueId)).toMatchObject({
       mode: "table", season_start_week: 4, table_seats: 4,
-      auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true,
+      auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true, live_stats: true,
     });
     expect(await week1(leagueId)).toMatchObject({ number: 4, nfl_week: 4, phase: "pre-deal" });
     expect(hydrate(await fetchLeagueRows(db, leagueId))._meta).toMatchObject({ mode: "table", seasonStartWeek: 4 });
@@ -5112,21 +5081,24 @@ gate()("live stats (OQ-42)", () => {
     await setLive(false);
   });
 
-  it("setLiveStats is commissioner-only, and survives an ordinary blob write", async () => {
-    const manager = await asManager(T1);
-    expect((await ops.setLiveStats(db, { leagueId, token: manager, enabled: true })).status).toBe(403);
-
-    const token = await asCommissioner();
-    const r = await ops.setLiveStats(db, { leagueId, token, enabled: true });
+  /* The site admins' since 2026-12-11 (OQ-41, #8b). */
+  it("only a site admin switches the live numbers, and it survives an ordinary write", async () => {
+    for (const accountToken of [await asManager(T1), await asCommissioner()]) {
+      expect((await ops.adminSetLiveStats(db, { leagueId, accountToken, enabled: true })).status).toBe(403);
+    }
+    const accountToken = await stepAdmin();
+    const r = await ops.adminSetLiveStats(db, { leagueId, accountToken, enabled: true });
     expect(r.status).toBe(200);
     expect(r.body.view._meta.liveStats).toBe(true);
+    expect(r.body.view.activityLog.some((e) => e.text === "A Pigskin Poker admin turned live in-game numbers on.")).toBe(true);
+    expect((await ops.adminSetLiveStats(db, { leagueId, accountToken, enabled: "yes" })).status).toBe(400);
 
-    await ops.toggleRosterLock(db, { leagueId, token });
-    await ops.toggleRosterLock(db, { leagueId, token });
+    await setRosters(leagueId, false);
+    await setRosters(leagueId, true);
     const { data } = await db.from("leagues").select("live_stats").eq("id", leagueId).single();
     expect(data.live_stats).toBe(true);
 
-    const off = await ops.setLiveStats(db, { leagueId, token, enabled: false });
+    const off = await ops.adminSetLiveStats(db, { leagueId, accountToken, enabled: false });
     expect(off.body.view._meta.liveStats).toBe(false);
   });
 });

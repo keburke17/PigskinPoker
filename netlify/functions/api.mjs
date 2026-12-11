@@ -85,26 +85,34 @@ const ROUTES = {
     accountToken: p.accountToken, leagueId: p.leagueId, step: p.step,
     expect: p.expect, week: p.week, apply: p.apply,
   }),
+  /* #8b (2026-12-11): the locks and the live-numbers switch, off the commissioner's
+   * Enter Stats tab. */
+  adminSetRosterLock: (db, p) => ops.adminSetRosterLock(db, {
+    accountToken: p.accountToken, leagueId: p.leagueId, locked: p.locked,
+  }),
+  adminSetPlayerLock: (db, p) => ops.adminSetPlayerLock(db, {
+    accountToken: p.accountToken, leagueId: p.leagueId, teamId: p.teamId, playerId: p.playerId, locked: p.locked,
+  }),
+  adminSetLiveStats: (db, p) => ops.adminSetLiveStats(db, {
+    accountToken: p.accountToken, leagueId: p.leagueId, enabled: p.enabled,
+  }),
 
-  setStatLine: (db, p) => ops.setStatLine(db, p),
+  /* No setStatLine, toggleSlotLock, toggleRosterLock, finalizePeriod, pullStats or
+   * setLiveStats since 2026-12-11 (OQ-41, step #8b): stats come from the feed, the clock
+   * finalizes, and a site admin does the rest from Tools. */
   swapLineupSlot: (db, p) => ops.swapLineupSlot(db, p),
   swapStarterSlots: (db, p) => ops.swapStarterSlots(db, p),
   submitScheme: (db, p) => ops.submitScheme(db, p),
   renameTeam: (db, p) => ops.renameTeam(db, p),
   schemeStatus: (db, p) => ops.schemeStatus(db, p),
-  toggleSlotLock: (db, p) => ops.toggleSlotLock(db, p),
-  toggleRosterLock: (db, p) => ops.toggleRosterLock(db, p),
 
   /* No dealPeriod or processSchemes since 2026-12-10 (OQ-41): the clock deals and runs
    * the schemes, and a site admin presses either from Tools (adminStep). */
-  finalizePeriod: (db, p) => ops.finalizePeriod(db, p),
 
   replaceLeague: (db, p) => ops.replaceLeague(db, p),
   refreshPlayerPool: (db, p) => ops.refreshPlayerPool(db, p),
-  pullStats: (db, p) => ops.pullStats(db, p),
   setNflWeek: (db, p) => ops.setNflWeek(db, p),
   /* OQ-42: live, unofficial in-game numbers. Display only - see server/livePull.js. */
-  setLiveStats: (db, p) => ops.setLiveStats(db, p),
   liveStats: (db, p) => ops.liveStats(db, p),
   setNotifyMembers: (db, p) => ops.setNotifyMembers(db, p),
   setTimeZone: (db, p) => ops.setTimeZone(db, p),

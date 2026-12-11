@@ -36,7 +36,6 @@ import {
 } from "../engine/index.js";
 import { MyTeamTab } from "./MyTeamTab.jsx";
 import { ConfirmButton, EmptyState, SuitBadge, Tag, TypedConfirm } from "./atoms.jsx";
-import { LiveStatsTab } from "./stats.jsx";
 
 export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam }) {
   const [newName, setNewName] = useState("");
@@ -1209,7 +1208,7 @@ export function CommSetupChecklist({ state }) {
      * state proper because parity depends on the artifact's shape - see the note in
      * src/storage/hydrate.js. Read off currentPeriod it is always undefined, and the
      * step would sit unticked forever. */
-    { done: !!(state._meta && state._meta.nflWeek), label: "Set the NFL week", note: "Optional - it is what Pull Stats reads from." },
+    { done: !!(state._meta && state._meta.nflWeek), label: "Set the NFL week", note: "Optional - it is what the stats pull reads from." },
     /* A REAL STEP, not a nicety. Since OQ-16 there is no Start Playoffs button: a league
      * that never nominates a week plays regular weeks until the schedule runs out and
      * never reaches a champion. Unticked here is the only warning before December. */
@@ -1294,7 +1293,7 @@ function TableSetupChecklist({ state }) {
       label: "Invite players to your table",
       note: "One invite for everybody. Each person who redeems it joins the lobby with a team of their own, and up to " + tableSeats(state) + " are dealt in each week.",
     },
-    { done: !!(state._meta && state._meta.nflWeek), label: "Set the NFL week", note: "Optional - it is what Pull Stats reads from." },
+    { done: !!(state._meta && state._meta.nflWeek), label: "Set the NFL week", note: "Optional - it is what the stats pull reads from." },
     {
       done: false,
       label: "The first week is dealt for you",
@@ -1385,10 +1384,15 @@ export function CommissionerTab(props) {
   const subs = setupPhase
     ? ["pool", "delete"]
     : table
-      ? ["stats", "seats", "weeks", "roster-mgmt", "pool", "scoring", "invite", "delete"]
-      : ["stats", "teams", "weeks", "roster-mgmt", "pool", "scoring", "playoffs", "invite", "delete"];
-  const openSub = sub || (midWeek ? "stats" : (setupPhase ? null : (table ? "seats" : "teams")));
-  const labels = { stats: "Enter Stats", teams: "Teams", seats: "Lobby", weeks: "Weeks", "roster-mgmt": "Manage Rosters", pool: "Player Pool", scoring: "Scoring", playoffs: "Playoffs", invite: "Invite", delete: table ? "Delete Table" : "Delete League" };
+      ? ["seats", "weeks", "roster-mgmt", "pool", "scoring", "invite", "delete"]
+      : ["teams", "weeks", "roster-mgmt", "pool", "scoring", "playoffs", "invite", "delete"];
+  /* No Enter Stats tab since 2026-12-11 (OQ-41, step #8b; Scott: "stats are auto, kyle and
+   * I if we need to adjust a stat have the power in our admin tools, the commissioners do
+   * not"). The feed fills the stats, the clock finalizes, and the locks, Pull Stats,
+   * Finalize and the live-numbers switch are on the admin console's Tools tab. The
+   * commissioner reads the week's numbers on the Week tab like everybody else. */
+  const openSub = sub || (setupPhase ? null : (table ? "seats" : "teams"));
+  const labels = { teams: "Teams", seats: "Lobby", weeks: "Weeks", "roster-mgmt": "Manage Rosters", pool: "Player Pool", scoring: "Scoring", playoffs: "Playoffs", invite: "Invite", delete: table ? "Delete Table" : "Delete League" };
   return (
     <div>
       {setupPhase ? (
@@ -1415,15 +1419,6 @@ export function CommissionerTab(props) {
       <div className="pp-subnav">
         {subs.map((s) => <button key={s} className={"pp-subnav-btn" + (openSub === s ? " active" : "")} onClick={() => setSub(s)}>{labels[s]}</button>)}
       </div>
-      {openSub === "stats" && (
-        <LiveStatsTab
-          state={props.state} isCommissioner={true}
-          onStatChange={props.onStatChange} onToggleRosterLock={props.onToggleRosterLock}
-          onFinalize={props.onFinalize} finalizeError={props.finalizeError}
-          onPullStats={props.onPullStats} statsReport={props.statsReport}
-          onSetLiveStats={props.onSetLiveStats}
-        />
-      )}
       {openSub === "seats" && <TableSeatsPanel state={props.state} onSetSeat={props.onSetSeat} onRenameTeam={props.onRenameTeam} lobbyOps={props.lobbyOps} myTeamId={props.myTeamId} />}
       {openSub === "teams" && <CommTeamsPanel state={props.state} onAddTeam={props.onAddTeam} onRenameTeam={props.onRenameTeam} onRemoveTeam={props.onRemoveTeam} />}
       {openSub === "weeks" && <CommWeeksPanel state={props.state} onSetNflWeek={props.onSetNflWeek} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}

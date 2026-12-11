@@ -215,8 +215,8 @@ describe("what a table says, and what a season still says", async () => {
     expect(periodTitle(s)).toBe("Playoff Round 2");
   });
 
-  it("tells the dealer to deal the week, or to find a second player first", () => {
-    expect(nextStep(tableState(3), "commissioner", null).headline).toBe("Deal Week 1.");
+  it("tells the dealer the week is dealt for him, or to find a second player first", () => {
+    expect(nextStep(tableState(3), "commissioner", null).headline).toBe("Week 1 is dealt for you.");
     expect(nextStep(tableState(1), "commissioner", null).headline).toBe("Get a second player to the table.");
   });
 
@@ -228,9 +228,9 @@ describe("what a table says, and what a season still says", async () => {
     expect(nextStep(dealt, "manager", dealt.teams[0]).detail).not.toMatch(/commissioner/);
   });
 
-  it("leaves a season's guidance exactly as it was", () => {
+  it("leaves a season's guidance a season's", () => {
     const s = baseState(3);
-    expect(nextStep(s, "commissioner", null).headline).toBe("Deal Week 1.");
+    expect(nextStep(s, "commissioner", null).headline).toBe("Week 1 is dealt for you.");
     expect(nextStep(s, "commissioner", null).detail).toMatch(/Commissioner -> Invite/);
   });
 });

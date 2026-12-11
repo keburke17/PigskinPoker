@@ -2872,6 +2872,24 @@ only an admin, or the feed's own correction.
   Scott, the same day: every new league is born on all three clock switches and stays on
   them unless an admin turns one off - which the create screen already does, since it
   always names a start week.
+
+  **The Enter Stats tab went next** (2026-12-11, step #8b; Scott: "stats are auto, kyle
+  and I if we need to adjust a stat have the power in our admin tools, the commissioners
+  do not"). Stat typing, Pull Stats, Finalize, the roster lock, the lock beside each
+  player and the live-numbers checkbox are off the commissioner's screen, and their routes
+  with them. Tools already had Finalize, Pull Stats and Stat Correction; it gained a Locks
+  card (rosters, and one player by hand) and a Live Numbers switch. The feed fills every
+  stat line every three hours, the clock finalizes, and a wrong number is an admin's
+  correction. The live numbers stay display only - the pull is what scores. The
+  commissioner's and dealer's "Next" hints and the dealer's welcome card now say what
+  happens by itself rather than naming a button.
+
+  **Live numbers are on for every new league** (Scott, 2026-12-11: "live numbers once
+  again should always be checked. along with all of the other automatic check boxes.
+  admin may uncheck this for a particular league to work on it, but it will always be on
+  for every new league created"). A Full Season league or Weekly table is born with
+  `live_stats` on beside the three clock switches; Last Digit has no players to show.
+  Leagues made before this keep whatever they had until an admin ticks the box.
 - **(e)** The commissioner either hand-picks teams or sets the game to deal them
   automatically. Anyone without a team at the start is given a random one.
 

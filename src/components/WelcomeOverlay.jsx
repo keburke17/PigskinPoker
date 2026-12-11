@@ -199,9 +199,9 @@ function ManagerBasics({ state }) {
         <li><strong>Schemes close at {schemeDeadlineWords(state)}.</strong> On the clock, like waivers - not when somebody gets round to it. Miss it and you get No Action for the week.</li>
       ) : null}
       {weekly ? (
-        <li><strong>Your lineup closes at the week&apos;s first kickoff.</strong> Usually Thursday night. Schemes close earlier{autoProcessSchemes(state) ? "" : ", when your " + (table ? "dealer" : "commissioner") + " processes the week"} - so do both while you are thinking about it.</li>
+        <li><strong>Your lineup closes at the week&apos;s first kickoff.</strong> Usually Thursday night. Schemes close earlier - so do both while you are thinking about it.</li>
       ) : (
-        <li><strong>Each player locks when his own game starts.</strong> So you can keep changing your lineup all Sunday, using anyone who has not kicked off yet. Schemes close separately{autoProcessSchemes(state) ? "" : ", when your " + (table ? "dealer" : "commissioner") + " processes the week"}.</li>
+        <li><strong>Each player locks when his own game starts.</strong> So you can keep changing your lineup all Sunday, using anyone who has not kicked off yet. Schemes close separately, when the week's schemes are processed.</li>
       )}
       <li><strong>Only starters score.</strong> Bench players never score, whatever they do on Sunday.</li>
     </ul>
@@ -214,29 +214,26 @@ function ManagerBasics({ state }) {
 function DealerBasics({ state }) {
   return (
     <ul className="pp-rule-list pp-overlay-list">
-      <li><strong>Each week is yours to drive.</strong> Deal, let players submit schemes, process the schemes, lock the rosters, enter stats, finalize. {anyClock(state) ? clockSentence(state) : "Nothing advances on its own."}</li>
+      <li><strong>Each week runs itself.</strong> {clockSentence(state)} The stats fill themselves in from the NFL every three hours. Your part is the lobby.</li>
       <li><strong>A lobby, not a team list.</strong> Send one invite; everyone who redeems it joins the lobby with a team of their own. Up to your player limit is dealt in each week, and the rest wait in line. Dealer -&gt; Lobby shows who is in, the line, who is sitting out, and who has left.</li>
-      <li><strong>The door closes at the deal.</strong> Whoever is seated when you deal plays the week. Anyone who sits down or gets up after that changes next week, not this one.</li>
-      <li><strong>Finalize ends the week.</strong> It scores everyone, records who won, and opens the next week. The table keeps a tally of weeks won and lost - no standings, no playoffs.</li>
+      <li><strong>The door closes at the deal.</strong> Whoever is seated when the week is dealt plays it. Anyone who sits down or gets up after that changes next week, not this one.</li>
+      <li><strong>The finalize ends the week.</strong> It scores everyone, records who won, and opens the next week. The table keeps a tally of weeks won and lost - no standings, no playoffs.</li>
     </ul>
   );
 }
 
-/* Whether anything at all in this league moves without somebody pressing a button, and
- * the one sentence that says which parts. Kept together so the overlay and the Help
- * tab's "What happens on its own" card describe the same two switches. */
-function anyClock(state) {
-  return autoProcessSchemes(state) || autoAdvanceWeek(state);
-}
-
+/* Which parts of the week the clock moves. Since 2026-12-11 (OQ-41, steps #8a and #8b)
+ * the dealer presses none of them: anything the clock is not doing for a table, a site
+ * admin does. */
 function clockSentence(state) {
   const schemes = autoProcessSchemes(state);
   const week = autoAdvanceWeek(state);
   if (schemes && week) {
     return "Schemes process at " + schemeDeadlineWords(state) + ", and the week is finalized and the next one dealt at " + advanceDeadlineWords(state) + ".";
   }
-  if (schemes) return "Schemes process at " + schemeDeadlineWords(state) + "; the rest waits for you.";
-  return "The week is finalized and the next one dealt at " + advanceDeadlineWords(state) + "; schemes still wait for you to process them.";
+  if (schemes) return "Schemes process at " + schemeDeadlineWords(state) + "; a Pigskin Poker admin finalizes and deals.";
+  if (week) return "The week is finalized and the next one dealt at " + advanceDeadlineWords(state) + "; a Pigskin Poker admin processes the schemes.";
+  return "A Pigskin Poker admin deals, processes and finalizes each week.";
 }
 
 /* The quieter, permanent version of the same sentence. #26 asked for this specifically:

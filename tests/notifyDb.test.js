@@ -345,7 +345,7 @@ const deal = async () =>
 
 /** Finalize the seeded week and deal the next one. */
 async function finalizeAndDeal(token) {
-  const fin = await ops.finalizePeriod(db, { leagueId, token });
+  const fin = await ops.adminStep(db, { accountToken: await adminToken(), leagueId, step: "finalize" });
   expect(fin.status).toBe(200);
   const dealt = await deal();
   expect(dealt.status).toBe(200);
@@ -422,7 +422,7 @@ gate()("dealing a week tells the league", () => {
     const token = await commissionerToken();
     const one = await managerOf("demo_team_1", "notify-one@example.test");
 
-    const fin = await ops.finalizePeriod(db, { leagueId, token });
+    const fin = await ops.adminStep(db, { accountToken: await adminToken(), leagueId, step: "finalize" });
     expect(fin.status).toBe(200);
 
     const both = await Promise.all([
