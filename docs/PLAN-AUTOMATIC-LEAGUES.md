@@ -88,7 +88,7 @@ thousands of leagues nobody here commissions - and the current shape cannot get 
 | Setting | After the start |
 |---|---|
 | League email on/off | Any time |
-| Scoring values | Any time; **never re-scores a finished week** - applies going forward (see open question b) |
+| Scoring values | Any time; **never re-scores a finished week** - from the next week dealt (built 2026-12-11, `seasons.scoring_next`) |
 | Playoff start week | Set at creation; **locked once the season begins** |
 | Lineup lock | **Always per player, at his own game's kickoff** - no choice (see open question d) |
 | Start week | Can be pushed back until the league starts |

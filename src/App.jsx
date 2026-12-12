@@ -25,12 +25,10 @@ import { LandingScreen } from "./components/LandingScreen.jsx";
 import { useLeague } from "./hooks/useLeague.js";
 import {
   ICON,
-  emptyCumulative,
   hostTitle,
   isLastDigit,
   isTable,
   leagueTimeZone,
-  uid,
   withLiveStats,
 } from "./engine/index.js";
 import { AccountBar, EmptyState, ErrorBanner, SaveStatusBar } from "./components/atoms.jsx";
@@ -421,24 +419,10 @@ export default function App() {
   const lobbyOps = { seats: ops.setTableSeats, fill: ops.setTableFill, reorder: ops.reorderLobby, flag: ops.setLobbyFlag, remove: ops.removeFromTable };
 
   /* ---- commissioner: teams ---- */
-  const onAddTeam = (name) =>
-    ops.mutate("addTeam", (s) => {
-      s.teams.push({
-        id: uid("team"),
-        name,
-        roster: null,
-        cumulative: emptyCumulative(),
-        playoffCumulative: emptyCumulative(),
-      });
-    });
+  /* One save each since 2026-12-11 (OQ-41, step #10) - not the whole-league save. */
+  const onAddTeam = (name) => ops.addTeam(name);
   const onRenameTeam = (id, name) => onRenameMyTeam(id, name);
-  const onRemoveTeam = (id) =>
-    ops.mutate("removeTeam:" + id, (s) => {
-      s.teams = s.teams.filter((t) => t.id !== id);
-      delete s.schemes[id];
-      delete s.statsEntry[id];
-      s.playoffConfig.activeTeamIds = s.playoffConfig.activeTeamIds.filter((tid) => tid !== id);
-    });
+  const onRemoveTeam = (id) => ops.removeTeam(id);
 
   /* No player pool handlers since 2026-12-11 (OQ-41, step #8c; Scott: "the commissioner
    * should also not have access to create players or mark them as out or IR"). Adding,
@@ -446,7 +430,8 @@ export default function App() {
    * and the server sets aside any pool a whole-league save carries. */
 
   /* ---- commissioner: scoring / standings / playoffs / delete ---- */
-  const onSaveScoring = (cfg) => ops.mutate("scoring", (s) => { s.scoringConfig = cfg; });
+  /* From the next week dealt (OQ-41 step #10): the server decides whether it waits. */
+  const onSaveScoring = (cfg) => ops.setScoring(cfg);
   /* onSaveStandingsCfg is gone (OQ-13, issue #48, 2026-09-08). The ladder is the team
    * count down to 1 and nothing reads `standingsPointsOverride` any more, so there is
    * nothing left to write. The field itself stays in the state shape - parity pins it. */
@@ -454,10 +439,7 @@ export default function App() {
    * Playoffs button with a nominated NFL week, and finalize seeds the bracket when it
    * arrives - so this writes the rule and nothing starts. The values were already
    * validated by the engine's savePlayoffSettings before they got here. */
-  const onSavePlayoffSettings = (cfg) =>
-    ops.mutate("playoffSettings", (s) => {
-      s.playoffConfig = Object.assign({}, s.playoffConfig, cfg);
-    });
+  const onSavePlayoffSettings = (settings) => ops.setPlayoffSettings(settings);
 
   /* Deleting the league, OQ-18. NOT an ops.mutate() like its neighbours above, and it
    * cannot be: mutate saves a new version of the league, and a moment later there is no

@@ -105,6 +105,10 @@ const ROUTES = {
     accountToken: p.accountToken, leagueId: p.leagueId, teamId: p.teamId, kind: p.kind,
     slot: p.slot, benchIndex: p.benchIndex, fromSlot: p.fromSlot, toSlot: p.toSlot, scheme: p.scheme,
   }),
+  adminSetPlayoffSettings: (db, p) => ops.adminSetPlayoffSettings(db, {
+    accountToken: p.accountToken, leagueId: p.leagueId,
+    startNflWeek: p.startNflWeek, bracketSize: p.bracketSize, advancement: p.advancement,
+  }),
   adminPoolPlayer: (db, p) => ops.adminPoolPlayer(db, {
     accountToken: p.accountToken, leagueId: p.leagueId, action: p.action, playerId: p.playerId,
     name: p.name, position: p.position, team: p.team, status: p.status,
@@ -122,7 +126,11 @@ const ROUTES = {
   /* No dealPeriod or processSchemes since 2026-12-10 (OQ-41): the clock deals and runs
    * the schemes, and a site admin presses either from Tools (adminStep). */
 
-  replaceLeague: (db, p) => ops.replaceLeague(db, p),
+  /* No replaceLeague since 2026-12-11 (OQ-41, step #10): one save each instead. */
+  addTeam: (db, p) => ops.addTeam(db, p),
+  removeTeam: (db, p) => ops.removeTeam(db, p),
+  setScoring: (db, p) => ops.setScoring(db, p),
+  setPlayoffSettings: (db, p) => ops.setPlayoffSettings(db, p),
   /* No refreshPlayerPool or setNflWeek since 2026-12-11 (OQ-41, #8c): adminStep
    * "refreshPool" and adminSetNflWeek above. */
   /* OQ-42: live, unofficial in-game numbers. Display only - see server/livePull.js. */

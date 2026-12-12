@@ -20,7 +20,9 @@
 
 import { randomBytes } from "node:crypto";
 import { STARTER_SLOTS, computeStarterPoints, createDefaultState, isSeasonOpening, roundPoints } from "../src/engine/index.js";
-import { uid } from "../src/engine/helpers.js";
+import { emptyCumulative, uid } from "../src/engine/helpers.js";
+import { DEFAULT_SCORING } from "../src/engine/constants.js";
+import { savePlayoffSettings } from "../src/engine/playoffs.js";
 import { recapsApply, schemeMoves, writeWeekRecaps } from "../src/recap/index.js";
 import { decomposeLeague } from "../src/storage/decompose.js";
 import { FEED_COLUMN, SPLIT_COLUMN, SPLIT_STAT_FIELDS, splitColumnsFor } from "../src/storage/statLine.js";
@@ -2144,6 +2146,20 @@ function applyDeal({ poolRefresh, feed, by = "commissioner", now = null }) {
       if (t) t.roster = roster;
     });
     blob.currentPeriod.phase = "dealt";
+    /* A scoring change saved while last week was played starts HERE (OQ-41 step #10,
+     * "from the next week dealt"). Cleared in afterPersist below. */
+    const scoringNext = ctx.rows.seasons[0]?.scoring_next ?? null;
+    if (scoringNext) {
+      blob.scoringConfig = scoringNext;
+      blob.activityLog.push({
+        id: "act_scoring_" + blob.currentPeriod.type + blob.currentPeriod.number,
+        period: { ...blob.currentPeriod },
+        periodLabel: periodTitle(blob),
+        ts: new Date().toISOString(),
+        type: "rules",
+        text: "The commissioner's new scoring starts with this week.",
+      });
+    }
     /* A table's hand is fixed at the deal: the snapshot decompose writes as the period's
      * participants, so nothing about the lobby afterwards can change who is in it. */
     if (isTable(v)) blob._meta = { ...(blob._meta || {}), seatedTeamIds: teamIds };
@@ -2175,6 +2191,9 @@ function applyDeal({ poolRefresh, feed, by = "commissioner", now = null }) {
        * server/notify.js. */
       notify: "week_dealt",
       afterPersist: async (client) => {
+        if (scoringNext) {
+          await client.from("seasons").update({ scoring_next: null }).eq("id", ctx.rows.seasons[0].id);
+        }
         if (fromLine.length) {
           await client.from("teams")
             .update({ seat: SEAT.SEATED, ...OFF_THE_LINE })
@@ -3685,42 +3704,178 @@ async function noteEndOfSeason(db, ctx, leagueId) {
   await runLifecycle(db, leagueId, ctx, async () => ({ blob }));
 }
 
-export async function replaceLeague(db, { leagueId, token, blob }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  /* The browser strips `_meta` before sending (src/storage/supabase.js), and at a table
-   * that is where "who is in this hand" lives (issue #75). Without the server's own copy
-   * a rename mid-hand would rewrite the hand's players as every team at the table. The
-   * blob never gets to choose these: they are server-owned, like the clock switches. */
-  /* The season cap (OQ-35) holds here too, for the commissioner's Add Team. Only an
-   * INCREASE past it is refused, so a league that already had more keeps them. */
-  const before = ctx.view?.teams?.length ?? 0;
-  const after = Array.isArray(blob?.teams) ? blob.teams.length : 0;
-  const cap = seasonCap(ctx.rows.leagues[0]);
-  if (!isTable(ctx.view) && after > cap && after > before) {
-    return fail(400, "This league takes at most " + cap + " teams.");
-  }
-  /* THE PLAYER POOL IS NOT THE COMMISSIONER'S since 2026-12-11 (OQ-41, step #8c; Scott:
-   * "the commissioner should also not have access to create players or mark them as out
-   * or IR ... adding in their own random players may cause the live stat feed to not
-   * register the player"). Whatever pool the blob carries is set aside for the server's
-   * own, so no save - however it was built - adds, retires, renames, re-statuses or
-   * deletes a player. Set aside rather than refused: a commissioner renaming a team on a
-   * screen loaded before the clock refreshed the pool would otherwise be told no for a
-   * change he never made. Rosters and schemes are his to save as before; a player a
-   * roster names is in the server's pool, because nobody can delete one here now.
-   * A site admin edits the pool from Tools (adminPoolPlayer). */
-  const keepPool = { ...blob, playerPool: ctx.view.playerPool };
-  const toWrite = isTable(ctx.view) ? { ...keepPool, _meta: ctx.view._meta } : keepPool;
-  await persistBlob(db, ctx.rows, toWrite, {
+/* ======================================================================== */
+/*  THE COMMISSIONER'S SETTINGS, ONE SAVE EACH (OQ-41 step #10, 2026-12-11)  */
+/* ======================================================================== */
+/*
+ * Teams, scoring and playoff settings used to go through replaceLeague: the browser sent
+ * back the WHOLE league and the server made the league look like it. A screen loaded on
+ * Sunday and saved on Tuesday wrote Sunday's league back; Reset League broke on it; a
+ * failed one left a league weeks ahead with nothing behind it. Each of these now says
+ * only the one thing it changes, and the server builds the rest from its OWN copy.
+ * replaceLeague refuses every caller since.
+ */
+
+/** Write a blob built from the server's own view - never from a browser's. */
+async function writeServerBlob(db, ctx, leagueId, blob) {
+  await persistBlob(db, ctx.rows, blob, {
     leagueKey: ctx.rows.leagues[0].name === "Pigskin Poker (Demo League)" ? "demo" : leagueId,
     year: ctx.rows.seasons[0].year,
   });
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
+
+async function commissionerContext(db, leagueId, token) {
+  const ctx = await context(db, leagueId, token);
+  if (ctx.error) return ctx;
+  if (!isCommissioner(ctx.session)) {
+    return { error: fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error) };
+  }
+  return ctx;
+}
+
+/** Add a team by hand, for a manager with no email (OQ-35) - up to the league's cap. */
+export async function addTeam(db, { leagueId, token, name }) {
+  const ctx = await commissionerContext(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  const trimmed = String(name ?? "").trim();
+  if (!trimmed) return fail(400, "Give the team a name.");
+  if (trimmed.length > 80) return fail(400, "That team name is too long.");
+  const cap = seasonCap(ctx.rows.leagues[0]);
+  if (!isTable(ctx.view) && ctx.view.teams.length >= cap) {
+    return fail(400, "This league takes at most " + cap + " teams.");
+  }
+  const blob = JSON.parse(JSON.stringify(ctx.view));
+  blob.teams.push({
+    id: uid("team"),
+    name: trimmed,
+    roster: null,
+    cumulative: emptyCumulative(),
+    playoffCumulative: emptyCumulative(),
+  });
+  return writeServerBlob(db, ctx, leagueId, blob);
+}
+
+/** Remove one team - exactly what the old whole-league save did to it, and nothing else. */
+export async function removeTeam(db, { leagueId, token, teamId }) {
+  const ctx = await commissionerContext(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  if (!ctx.view.teams.some((t) => t.id === teamId)) return fail(404, "Unknown team.");
+  const blob = JSON.parse(JSON.stringify(ctx.view));
+  blob.teams = blob.teams.filter((t) => t.id !== teamId);
+  delete blob.schemes[teamId];
+  delete blob.statsEntry[teamId];
+  blob.playoffConfig.activeTeamIds = (blob.playoffConfig.activeTeamIds || []).filter((id) => id !== teamId);
+  return writeServerBlob(db, ctx, leagueId, blob);
+}
+
+/* The phases in which a week is being played, so a scoring change waits for the next
+ * deal. In pre-deal nothing has been dealt under the old values; after the season's last
+ * finalize nothing is left to score. */
+const SCORING_WAITS_IN = new Set(["dealt", "schemes-processed", "stats"]);
+
+/** A commissioner's scoring, checked field by field and built only from known keys. */
+function cleanScoring(config) {
+  if (!config || typeof config !== "object") return { error: "Which scoring?" };
+  const out = {};
+  for (const key of Object.keys(DEFAULT_SCORING)) {
+    const raw = config[key] ?? DEFAULT_SCORING[key];
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return { error: "Every scoring value has to be a number." };
+    if (/YardsPerPoint$|^yardsPerPoint$/.test(key) && n <= 0) {
+      return { error: "Yards per point has to be more than 0." };
+    }
+    out[key] = n;
+  }
+  return { config: out };
+}
+
+/**
+ * Save the league's scoring. FROM THE NEXT WEEK DEALT (Scott, 2026-11-26, confirmed
+ * 2026-12-11: "yes build it that way"): a change saved while a week is being played is
+ * parked in `seasons.scoring_next` and the next deal puts it in force, so every team
+ * plays a whole week under the values it started with, and a finished week never moves.
+ * Saved with no week in play, it applies at once.
+ */
+export async function setScoring(db, { leagueId, token, config }) {
+  const ctx = await commissionerContext(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  if (ctx.rows.leagues[0].mode === "lastdigit") return fail(400, "Last Digit has no scoring settings.");
+  const clean = cleanScoring(config);
+  if (clean.error) return fail(400, clean.error);
+  const season = ctx.rows.seasons[0];
+  const waits = SCORING_WAITS_IN.has(ctx.period?.phase);
+  const same = JSON.stringify(clean.config) === JSON.stringify(cleanScoring(season.scoring_config).config);
+  const update = waits
+    ? { scoring_next: same ? null : clean.config }
+    : { scoring_config: clean.config, scoring_next: null };
+  const { error } = await db.from("seasons").update(update).eq("id", season.id);
+  if (error) return fail(500, error.message);
+  if (!same || !waits) {
+    await db.from("events").insert({
+      season_id: season.id,
+      period_id: ctx.period?.id ?? null,
+      type: "rules",
+      text: waits
+        ? "The commissioner changed the scoring. It starts with the next deal - this week keeps the scoring it was dealt under."
+        : "The commissioner changed the scoring.",
+    });
+  }
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/**
+ * Playoff settings - the start week, the bracket size and the ladder. The engine's own
+ * checks (savePlayoffSettings), plus one more from Scott's settings table (plan section
+ * 5): THE START WEEK IS FIXED ONCE THE SEASON BEGINS. Except that a league with no start
+ * week may still SET one, because an unset week means the playoffs never start
+ * (OQ-16) - and a site admin can still move it, from Tools.
+ */
+async function playoffSettingsWith(db, ctx, leagueId, { startNflWeek, bracketSize, advancement }, { admin = false } = {}) {
+  if (isTable(ctx.view) || ctx.rows.leagues[0].mode === "lastdigit") return fail(400, "This league has no playoffs.");
+  const next = savePlayoffSettings(ctx.view, { startNflWeek, bracketSize, advancement });
+  if (next.error) return fail(409, next.error);
+  const was = ctx.view.playoffConfig?.startNflWeek ?? null;
+  const now = next.playoffConfig.startNflWeek;
+  if (!admin && was != null && now !== was && !isSeasonOpening(ctx.view)) {
+    return fail(409, "The season has started, so the playoff start week is fixed at NFL week " + was + ".");
+  }
+  const { error } = await db.from("seasons").update({
+    playoff_start_nfl_week: now,
+    playoff_bracket_size: next.playoffConfig.bracketSize,
+    playoff_advancement: next.playoffConfig.advancement,
+  }).eq("id", ctx.rows.seasons[0].id);
+  if (error) return fail(500, error.message);
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)), was, now });
+}
+
+export async function setPlayoffSettings(db, { leagueId, token, startNflWeek, bracketSize, advancement }) {
+  const ctx = await commissionerContext(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  const out = await playoffSettingsWith(db, ctx, leagueId, { startNflWeek, bracketSize, advancement });
+  if (out.status !== 200) return out;
+  return good({ view: out.body.view });
+}
+
+/** The same settings from the admin console's Tools tab, start week included at any time. */
+export async function adminSetPlayoffSettings(db, { accountToken, leagueId, startNflWeek, bracketSize, advancement }) {
+  const got = await adminLeagueContext(db, accountToken, leagueId, "Last Digit has no playoffs.");
+  if (got.error) return got.error;
+  const { admin, ctx } = got;
+  const out = await playoffSettingsWith(db, ctx, leagueId, { startNflWeek, bracketSize, advancement }, { admin: true });
+  if (out.status !== 200) return out;
+  await adminNote(db, {
+    admin, ctx, leagueId,
+    action: "playoffSettings",
+    text: out.body.was === out.body.now
+      ? "A Pigskin Poker admin changed the playoff settings."
+      : "A Pigskin Poker admin set the playoffs to start in NFL week " + (out.body.now ?? "(none)") + ".",
+  });
+  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+}
+
+/* replaceLeague - the whole-league save - is GONE since 2026-12-11 (OQ-41 step #10).
+ * Nothing a browser sends can rewrite a whole league any more; see the block above. */
 
 /* ======================================================================== */
 /*  SITE ADMIN - the head-coach list                                        */

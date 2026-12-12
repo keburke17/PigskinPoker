@@ -393,11 +393,12 @@ export function useLeague(store) {
     [store, immediate]
   );
 
-  /** Commissioner admin: low-frequency, genuinely league-wide. */
-  const mutate = useCallback(
-    (key, fn) => immediate(key, () => store.mutateLeague(fn)),
-    [store, immediate]
-  );
+  /* No mutate() since 2026-12-11 (OQ-41, step #10). It sent the whole league back to
+   * the server; each commissioner screen now sends only its own change. */
+  const addTeam = useCallback((name) => immediate("addTeam", () => store.addTeam(name)), [store, immediate]);
+  const removeTeam = useCallback((id) => immediate("removeTeam:" + id, () => store.removeTeam(id)), [store, immediate]);
+  const setScoring = useCallback((cfg) => immediate("scoring", () => store.setScoring(cfg)), [store, immediate]);
+  const setPlayoffSettings = useCallback((s) => immediate("playoffSettings", () => store.setPlayoffSettings(s)), [store, immediate]);
 
   return {
     view,
@@ -436,7 +437,10 @@ export function useLeague(store) {
       removeFromTable,
       dealLastDigitTeams,
       setLastDigitTeam,
-        mutate,
+        addTeam,
+        removeTeam,
+        setScoring,
+        setPlayoffSettings,
     },
     store,
   };

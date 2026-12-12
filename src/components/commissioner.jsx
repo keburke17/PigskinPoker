@@ -319,9 +319,13 @@ export function CommScoringPanel({ state, onSave }) {
   /* Merged over the defaults, because a league whose config was stored before the
    * 2026-08-28 split has none of the per-category keys - and a missing value would make
    * its input uncontrolled. The engine falls back the same way when it scores. */
+  /* A change saved mid-week waits for the next deal (OQ-41 step #10), so the boxes show
+   * what is waiting - the last thing the commissioner saved - rather than snapping back. */
+  const waiting = state._meta?.scoringNext || null;
   const [cfg, setCfg] = useState(
-    Object.assign({}, DEFAULT_SCORING, deepClone(state.scoringConfig))
+    Object.assign({}, DEFAULT_SCORING, deepClone(waiting || state.scoringConfig))
   );
+  const inPlay = ["dealt", "schemes-processed", "stats"].includes(state.currentPeriod?.phase);
   return (
     <>
     <CommScoringExplainer state={state} />
@@ -332,6 +336,13 @@ export function CommScoringPanel({ state, onSave }) {
         worth the same. Each box below is "1 point per N yards", so a bigger number means
         that category is worth less.
       </p>
+      {inPlay ? (
+        <p className="pp-sub">
+          A change takes effect with the next week dealt. This week keeps the scoring it
+          was dealt under.
+        </p>
+      ) : null}
+      {waiting ? <p className="pp-hint pp-hint-good">Saved. These values start with the next week dealt.</p> : null}
       <div className="pp-grid-2">
         <div className="pp-field"><label className="pp-label">1 pt per N passing yards</label><input className="pp-input" type="number" value={cfg.passYardsPerPoint} onChange={(e) => setCfg(Object.assign({}, cfg, { passYardsPerPoint: e.target.value }))} /></div>
         <div className="pp-field"><label className="pp-label">1 pt per N rushing yards</label><input className="pp-input" type="number" value={cfg.rushYardsPerPoint} onChange={(e) => setCfg(Object.assign({}, cfg, { rushYardsPerPoint: e.target.value }))} /></div>
@@ -378,7 +389,7 @@ export function CommScoringPanel({ state, onSave }) {
  * Which makes an UNSET week the trap this panel exists to prevent, so it says so plainly
  * rather than leaving a quiet null to be discovered in December.
  */
-export function CommPlayoffsPanel({ state, onSave }) {
+export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
   const cfg = state.playoffConfig || {};
   const [startWeek, setStartWeek] = useState(cfg.startNflWeek == null ? "" : String(cfg.startNflWeek));
   const [bracketSize, setBracketSize] = useState(cfg.bracketSize || 4);
@@ -413,8 +424,17 @@ export function CommPlayoffsPanel({ state, onSave }) {
     if (result && result.error) { setError(result.error); return; }
     setError(null);
     setSaved(true);
-    onSave(result.playoffConfig);
+    /* Only the three settings since 2026-12-11 (OQ-41 step #10) - the server checks them
+     * again and writes nothing else. */
+    onSave({
+      startNflWeek: result.playoffConfig.startNflWeek,
+      bracketSize: result.playoffConfig.bracketSize,
+      advancement: result.playoffConfig.advancement,
+    });
   };
+  /* Fixed once the season begins (Scott's settings table, plan section 5) - unless it was
+   * never set, because an unset week means the playoffs never start. */
+  const weekFixed = !anyTime && cfg.startNflWeek != null && !isSeasonOpening(state);
 
   return (
     <div className="pp-card">
@@ -435,11 +455,13 @@ export function CommPlayoffsPanel({ state, onSave }) {
       <div className="pp-field">
         <label className="pp-label">Playoffs start in NFL week</label>
         <input
-          className="pp-input" type="number" min="1" max="23" value={startWeek}
+          className="pp-input" type="number" min="1" max="23" value={startWeek} disabled={weekFixed}
           onChange={(e) => { setStartWeek(e.target.value); setSaved(false); }}
         />
         <p className="pp-sub">
-          The week of the NFL season, not this league's own count.
+          {weekFixed
+            ? "Fixed for the season now that it has started."
+            : "The week of the NFL season, not this league's own count."}
           {currentWeek ? " The league is playing NFL week " + currentWeek + " right now." : ""}
         </p>
       </div>

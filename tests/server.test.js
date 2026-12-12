@@ -681,7 +681,10 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
    * team, adding a player, editing the scoring. It had NO test, and it is the half of
    * this that docs/FOR-THE-DESIGNER.md reports as "commissioner admin tools throw away
    * schemes and past weeks". */
-  it("replaceLeague: renaming a team keeps past weeks and pending schemes", async () => {
+  /* Since 2026-12-11 (OQ-41 step #10) there is no whole-league save from a browser; Add
+   * Team writes a league the SERVER built from its own copy. That copy holds unresolved
+   * schemes and past weeks, so the same guarantee is asserted on it. */
+  it("addTeam mid-week keeps past weeks and pending schemes", async () => {
     const token = await asCommissioner();
     const week2 = await weekPeriod(2);
 
@@ -696,62 +699,26 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
       leagueId, token: mgr, teamId: T1, scheme: { type: "block", position: "QB", playerId: qb },
     })).status).toBe(200);
 
-    const blob = JSON.parse(JSON.stringify(dealt.body.view));
-    delete blob._meta;
-    /* THE BLINDNESS IS THE POINT, so reproduce it rather than sending the server's
-     * fuller picture. A browser cannot read an unresolved scheme - the RLS gate opens
-     * only once resolved_at is set (OQ-9, tests/rls.test.js) - so the blob it sends back
-     * genuinely carries none, and it never held a past week's rosters at all. */
-    blob.schemes = {};
-    blob.teams.find((t) => t.id === T1).name = "Renamed Mid-Week";
-
-    const r = await ops.replaceLeague(db, { leagueId, token, blob });
+    const r = await ops.addTeam(db, { leagueId, token, name: "Added Mid-Week" });
     expect(r.status).toBe(200);
+    expect(r.body.view.teams.some((x) => x.name === "Added Mid-Week")).toBe(true);
+    expect(r.body.view.teams.find((x) => x.id === T1).roster.starters.QB).toBe(qb);
 
     // The edit landed...
-    const { data: team } = await db
-      .from("teams").select("name").eq("league_id", leagueId).eq("legacy_id", T1).maybeSingle();
-    expect(team.name).toBe("Renamed Mid-Week");
-
     // ...and took nothing with it. All three were emptied before the fix.
     expect((await db.from("schemes").select("id")).data.length).toBe(1);
     expect(await countIn("stat_lines", week2)).toBe(statsBefore);
     expect(await countIn("roster_slots", week2)).toBe(slotsBefore);
   });
 
-  /* Until 2026-12-11 this asserted the opposite: a player the commissioner's blob dropped
-   * was deleted. The pool is not his since then (OQ-41, #8c) - the server writes its own
-   * pool whatever the blob carries - and a site admin deletes a player with
-   * adminPoolPlayer (the "player pool belongs to the site admins" suite). */
-  it("does NOT delete a player the commissioner's blob dropped", async () => {
-    const token = await asCommissioner();
-    const week2 = await weekPeriod(2);
-    const statsBefore = await countIn("stat_lines", week2);
-
-    const blob = hydrate(await fetchLeagueRows(db, leagueId));
-    delete blob._meta;
-    blob.schemes = {};
-
-    /* A free agent, so the delete cannot be confused with a cascade off a roster slot
-     * or a scheme - and so it exercises the unscoped branch of the pass on its own. */
-    const rostered = new Set();
-    blob.teams.forEach((t) => {
-      if (!t.roster) return;
-      Object.values(t.roster.starters).forEach((id) => id && rostered.add(id));
-      t.roster.bench.forEach((id) => id && rostered.add(id));
-    });
-    const free = blob.playerPool.find((p) => !rostered.has(p.id));
-    expect(free).toBeTruthy();
-    blob.playerPool = blob.playerPool.filter((p) => p.id !== free.id);
-
-    const r = await ops.replaceLeague(db, { leagueId, token, blob });
-    expect(r.status).toBe(200);
-
-    const { data: still } = await db
-      .from("players").select("id").eq("league_id", leagueId).eq("legacy_id", free.id);
-    expect(still.length).toBe(1);
-    // ...and the week's detail is still not collateral.
-    expect(await countIn("stat_lines", week2)).toBe(statsBefore);
+  /* The whole-league save itself is gone (OQ-41 step #10, 2026-12-11). It is what let a
+   * commissioner's stale screen write a whole league back - pool, rosters and all. */
+  it("has no whole-league save any more", () => {
+    expect(ops.replaceLeague).toBeUndefined();
+    expect(ops.addTeam).toBeTypeOf("function");
+    expect(ops.removeTeam).toBeTypeOf("function");
+    expect(ops.setScoring).toBeTypeOf("function");
+    expect(ops.setPlayoffSettings).toBeTypeOf("function");
   });
 });
 
@@ -768,27 +735,9 @@ gate()("the player pool belongs to the site admins", () => {
 
   const pool = async () => hydrate(await fetchLeagueRows(db, leagueId)).playerPool;
 
-  it("ignores every pool change a commissioner's whole-league save carries", async () => {
+  it("leaves the commissioner no way to change the pool", () => {
     expect(ops.refreshPlayerPool).toBeUndefined();
-    const token = await asCommissioner();
-    const before = await pool();
-    const blob = hydrate(await fetchLeagueRows(db, leagueId));
-    delete blob._meta;
-    blob.schemes = {};
-    const [a, b] = blob.playerPool.filter((p) => !p.retired && p.position === "WR");
-    a.status = "OUT";
-    b.name = "Somebody Else";
-    blob.playerPool.push({ id: "pl_madeup", name: "Made Up", position: "QB", team: "ZZZ", status: "Active" });
-    blob.teams.find((t) => t.id === T1).name = "Still Saves";
-
-    const r = await ops.replaceLeague(db, { leagueId, token, blob });
-    expect(r.status).toBe(200);
-    expect(r.body.view.teams.find((t) => t.id === T1).name).toBe("Still Saves");
-    const after = await pool();
-    expect(after.find((p) => p.id === a.id).status).toBe(before.find((p) => p.id === a.id).status);
-    expect(after.find((p) => p.id === b.id).name).toBe(before.find((p) => p.id === b.id).name);
-    expect(after.some((p) => p.id === "pl_madeup")).toBe(false);
-    expect(after.length).toBe(before.length);
+    expect(ops.replaceLeague).toBeUndefined();
   });
 
   it("lets a site admin add, mark, rename, retire-restore and delete a player - and nobody else", async () => {
@@ -920,6 +869,104 @@ gate()("managing another team's roster is done in the open", () => {
     const { data: pressed } = await db.from("admin_actions").select("action, admin_email").eq("league_id", leagueId);
     expect(pressed.some((x) => x.action === "roster:swap" && x.admin_email === STEP_ADMIN)).toBe(true);
     expect(pressed.some((x) => x.action === "roster:scheme" && x.admin_email === STEP_ADMIN)).toBe(true);
+  });
+});
+
+/* OQ-41 step #10 (Scott, 2026-12-11): one save per commissioner setting, and a scoring
+ * change "from the next week dealt" - the week being played keeps the scoring it was
+ * dealt under, and the next deal puts the change in force. */
+gate()("the commissioner's settings save one thing each", () => {
+  beforeEach(() => resetDemo());
+
+  const view = async () => hydrate(await fetchLeagueRows(db, leagueId));
+  const lines = (v) => v.activityLog.map((e) => e.text);
+
+  it("holds a mid-week scoring change for the next deal, and only then puts it in force", async () => {
+    const token = await asCommissioner();
+    const before = await view();
+    expect(["dealt", "schemes-processed", "stats"]).toContain(before.currentPeriod.phase);
+    const wanted = { ...before.scoringConfig, pointsPerRushTD: 4, pointsPerRecTD: 4 };
+
+    const r = await ops.setScoring(db, { leagueId, token, config: wanted });
+    expect(r.status).toBe(200);
+    expect(r.body.view.scoringConfig.pointsPerRushTD).toBe(before.scoringConfig.pointsPerRushTD);
+    expect(r.body.view._meta.scoringNext.pointsPerRushTD).toBe(4);
+    expect(lines(r.body.view).some((l) => l.startsWith("The commissioner changed the scoring. It starts with the next deal"))).toBe(true);
+
+    /* The week being played finishes on the old values... */
+    const fin = await finalize(leagueId);
+    expect(fin.status).toBe(200);
+    expect(fin.body.view.scoringConfig.pointsPerRushTD).toBe(before.scoringConfig.pointsPerRushTD);
+    /* ...and the next deal brings the new ones. */
+    const dealt = await deal(leagueId, { refresh: false });
+    expect(dealt.status).toBe(200);
+    const after = await view();
+    expect(after.scoringConfig.pointsPerRushTD).toBe(4);
+    expect(after.scoringConfig.pointsPerRecTD).toBe(4);
+    expect(after._meta.scoringNext).toBeNull();
+    expect(lines(after)).toContain("The commissioner's new scoring starts with this week.");
+  });
+
+  it("applies a scoring change at once when no week is being played", async () => {
+    const token = await asCommissioner();
+    await finalize(leagueId);
+    const v = await view();
+    expect(v.currentPeriod.phase).toBe("pre-deal");
+    const r = await ops.setScoring(db, { leagueId, token, config: { ...v.scoringConfig, coachWin: 5 } });
+    expect(r.status).toBe(200);
+    expect(r.body.view.scoringConfig.coachWin).toBe(5);
+    expect(r.body.view._meta.scoringNext).toBeNull();
+  });
+
+  it("refuses scoring that is not a number, and yards per point of 0", async () => {
+    const token = await asCommissioner();
+    const v = await view();
+    expect((await ops.setScoring(db, { leagueId, token, config: { ...v.scoringConfig, coachWin: "lots" } })).status).toBe(400);
+    expect((await ops.setScoring(db, { leagueId, token, config: { ...v.scoringConfig, rushYardsPerPoint: 0 } })).status).toBe(400);
+  });
+
+  it("adds and removes a team, and lets no manager do either - or touch scoring or playoffs", async () => {
+    const token = await asCommissioner();
+    const mgr = await asManager(T1);
+    const v = await view();
+    expect((await ops.addTeam(db, { leagueId, token: mgr, name: "Nope" })).status).toBe(403);
+    expect((await ops.removeTeam(db, { leagueId, token: mgr, teamId: T2 })).status).toBe(403);
+    expect((await ops.setScoring(db, { leagueId, token: mgr, config: v.scoringConfig })).status).toBe(403);
+    expect((await ops.setPlayoffSettings(db, { leagueId, token: mgr, startNflWeek: 15, bracketSize: 4, advancement: [4, 2, 1] })).status).toBe(403);
+
+    const added = await ops.addTeam(db, { leagueId, token, name: "Seventh Heaven" });
+    expect(added.status).toBe(200);
+    const newTeam = added.body.view.teams.find((t) => t.name === "Seventh Heaven");
+    expect(newTeam).toBeTruthy();
+    const removed = await ops.removeTeam(db, { leagueId, token, teamId: newTeam.id });
+    expect(removed.status).toBe(200);
+    expect(removed.body.view.teams.some((t) => t.name === "Seventh Heaven")).toBe(false);
+    expect(removed.body.view.teams).toHaveLength(v.teams.length);
+  });
+
+  it("fixes the playoff start week once the season begins - unless it was never set - and a site admin can still move it", async () => {
+    const token = await asCommissioner();
+    const { data: season } = await db.from("seasons").select("id").eq("league_id", leagueId).single();
+    await db.from("seasons").update({ playoff_start_nfl_week: null }).eq("id", season.id);
+
+    /* Never set: the commissioner may set it, because unset means no playoffs at all. */
+    const set = await ops.setPlayoffSettings(db, { leagueId, token, startNflWeek: 15, bracketSize: 4, advancement: [4, 2, 1] });
+    expect(set.status).toBe(200);
+    expect(set.body.view.playoffConfig.startNflWeek).toBe(15);
+
+    /* Set and the season under way: it stays where it is, though the rest may change. */
+    const moved = await ops.setPlayoffSettings(db, { leagueId, token, startNflWeek: 16, bracketSize: 4, advancement: [4, 2, 1] });
+    expect(moved.status).toBe(409);
+    const sized = await ops.setPlayoffSettings(db, { leagueId, token, startNflWeek: 15, bracketSize: 2, advancement: [2, 1] });
+    expect(sized.status).toBe(200);
+    expect(sized.body.view.playoffConfig.bracketSize).toBe(2);
+
+    const accountToken = await stepAdmin();
+    expect((await ops.adminSetPlayoffSettings(db, { accountToken: token, leagueId, startNflWeek: 16, bracketSize: 2, advancement: [2, 1] })).status).toBe(403);
+    const admin = await ops.adminSetPlayoffSettings(db, { accountToken, leagueId, startNflWeek: 16, bracketSize: 2, advancement: [2, 1] });
+    expect(admin.status).toBe(200);
+    expect(admin.body.view.playoffConfig.startNflWeek).toBe(16);
+    expect(lines(admin.body.view)).toContain("A Pigskin Poker admin set the playoffs to start in NFL week 16.");
   });
 });
 
@@ -1259,10 +1306,7 @@ gate()("joining a season with the invite link", () => {
     expect((await lg.view()).teams).toHaveLength(12);
 
     // The commissioner's Add Team holds the same line.
-    const blob = await lg.view();
-    delete blob._meta;
-    blob.teams.push({ ...blob.teams[0], id: "team_thirteen", name: "Thirteen" });
-    expect((await ops.replaceLeague(db, { leagueId: lg.id, token: lg.boss.token, blob })).status).toBe(400);
+    expect((await ops.addTeam(db, { leagueId: lg.id, token: lg.boss.token, name: "Thirteen" })).status).toBe(400);
     await cleanup();
   });
 
@@ -1296,10 +1340,7 @@ gate()("joining a season with the invite link", () => {
      * league_members.team_id would be set null and My Team would quietly vanish. */
     const lg = await makeSeason();
     const before = await ops.whoami(db, { leagueId: lg.id, token: lg.boss.token });
-    const blob = await lg.view();
-    delete blob._meta;
-    blob.teams[0].name = "Renamed Commish";
-    expect((await ops.replaceLeague(db, { leagueId: lg.id, token: lg.boss.token, blob })).status).toBe(200);
+    expect((await ops.addTeam(db, { leagueId: lg.id, token: lg.boss.token, name: "A Second Team" })).status).toBe(200);
     const after = await ops.whoami(db, { leagueId: lg.id, token: lg.boss.token });
     expect(after.body.teamId).toBe(before.body.teamId);
     await cleanup();
@@ -4097,11 +4138,8 @@ gate()("table mode", () => {
     await ops.setSeat(db, { leagueId: t.id, token: t.players[0].token, teamId: teams[0], seat: "sitting_out" });
     expect((await t.view())._meta.seatedTeamIds).toEqual(inHand);
 
-    // A commissioner edit from the browser (which strips _meta) cannot rewrite the hand.
-    const blob = JSON.parse(JSON.stringify(await t.view()));
-    delete blob._meta;
-    blob.teams[0].name = "Renamed House";
-    const replaced = await ops.replaceLeague(db, { leagueId: t.id, token: t.dealer.token, blob });
+    // A commissioner's team save mid-hand cannot rewrite the hand.
+    const replaced = await ops.addTeam(db, { leagueId: t.id, token: t.dealer.token, name: "Late Arrival" });
     expect(replaced.status).toBe(200);
     expect(replaced.body.view._meta.seatedTeamIds).toEqual(inHand);
 
