@@ -468,6 +468,7 @@ export function createSupabaseStore(config) {
     /* OQ-41, step #8c (2026-12-11). `change` is { action, playerId, name, position, team, status }. */
     adminSetNflWeek: (leagueId, nflWeek) => callWithAccount("adminSetNflWeek", { leagueId, nflWeek }),
     adminPoolPlayer: (leagueId, change) => callWithAccount("adminPoolPlayer", { leagueId, ...change }),
+    adminSetPlayoffSettings: (leagueId, settings) => callWithAccount("adminSetPlayoffSettings", { leagueId, ...settings }),
     /* OQ-41, step #9. `change` is { teamId, kind: swap | move | scheme, slot, benchIndex, fromSlot, toSlot, scheme }. */
     adminManageRoster: (leagueId, change) => callWithAccount("adminManageRoster", { leagueId, ...change }),
     adminStep: (leagueId, step, opts = {}) =>
@@ -524,12 +525,11 @@ export function createSupabaseStore(config) {
     dealLastDigitTeams: () => call("dealLastDigitTeams", {}),
     setLastDigitTeam: (teamId, nflTeam) => call("setLastDigitTeam", { teamId, nflTeam }),
 
-    async mutateLeague(fn) {
-      const view = await readView();
-      const blob = JSON.parse(JSON.stringify(view));
-      delete blob._meta;
-      fn(blob);
-      return call("replaceLeague", { blob });
-    },
+    /* No mutateLeague since 2026-12-11 (OQ-41, step #10): the whole-league save is gone,
+     * and each commissioner screen sends only its own change. */
+    addTeam: (name) => call("addTeam", { name }),
+    removeTeam: (teamId) => call("removeTeam", { teamId }),
+    setScoring: (config) => call("setScoring", { config }),
+    setPlayoffSettings: (settings) => call("setPlayoffSettings", settings),
   };
 }

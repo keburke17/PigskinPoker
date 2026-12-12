@@ -2913,6 +2913,18 @@ only an admin, or the feed's own correction.
   scheme's line saying only that one was submitted, never what. Tools gains Manage a
   Roster, the same screen, logged as "a Pigskin Poker admin". Until this nothing recorded
   a commissioner's change to another team at all.
+
+  **One save per setting, and scoring from the next week dealt** (2026-12-11, step #10;
+  Scott: "yes build it that way", confirming plan question b of 2026-11-26). The
+  whole-league save is gone: Add Team, Remove Team, Scoring and Playoff Settings each send
+  only their own change. A scoring change saved while a week is being played waits for the
+  next deal - that week keeps the values it was dealt under, and the deal puts the new
+  ones in force with a line in the activity log; saved between the finalize and the deal
+  it applies at once. A finished week never moves either way. The playoff start week is
+  fixed once the season begins (the plan's settings table), except that a league which
+  never set one may still set it, because an unset week means the playoffs never start;
+  a site admin can move it from Tools. Bracket size and rounds stay changeable until the
+  playoffs begin, as before.
 - **(e)** The commissioner either hand-picks teams or sets the game to deal them
   automatically. Anyone without a team at the start is given a random one.
 

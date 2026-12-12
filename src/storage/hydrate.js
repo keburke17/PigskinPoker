@@ -490,6 +490,10 @@ export function hydrateLeague(db, opts = {}) {
        * week with a Wednesday game depends on it (OQ-40, src/engine/weeklyClock.js), and
        * the screen has to name the same deadline the clock will act on. */
       dealtAt: current?.dealt_at ?? null,
+      /* OQ-41 step #10: scoring saved while a week was being played, which the next deal
+       * puts in force. Server-owned (seasons.scoring_next), absent from decompose.js so no
+       * blob write can clear it. Null when nothing is waiting. */
+      scoringNext: season.scoring_next ?? null,
       /* OQ-32: where each player sits on his NFL team's depth chart - player id -> rank,
        * from the last pool refresh. The deal reads it to give each team's top healthy RB
        * and WR better odds; see src/engine/deal.js. In _meta for the reason kickoffs is:
