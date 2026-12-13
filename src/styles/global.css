@@ -1580,3 +1580,28 @@
  * Only ever drawn for the two site admins. */
 .pp-admin-count{ display:inline-block; min-width:18px; margin-left:6px; padding:0 6px; border-radius:9px; background:#e0554a; color:#fff; font-size:11px; font-weight:800; line-height:18px; text-align:center; }
 .pp-btn.pp-admin-alarm{ border-color:#e0554a; }
+
+/* League -> Stat Corrections (OQ-45, Scott 2026-12-13, option B of the mockup): one row
+ * per week, tapped open. Variables only, so every colour scheme carries it. */
+.pp-sc-week{ border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface-2); margin-bottom:8px; }
+.pp-sc-head{
+  width:100%; min-height:48px; display:flex; align-items:center; gap:8px; padding:10px 12px;
+  background:none; border:0; color:var(--text); font:inherit; text-align:left; cursor:pointer;
+}
+.pp-sc-name{ font-family:var(--font-display); font-size:16px; font-weight:700; color:var(--gold-bright); }
+.pp-sc-count{ flex:1; font-size:12px; color:var(--text-dim); }
+.pp-sc-pill{ font-size:11px; font-weight:700; border:1px solid var(--border); border-radius:10px; padding:2px 8px; color:var(--text-dim); white-space:nowrap; }
+.pp-sc-pill-open{ background:var(--ok); border-color:var(--ok); color:var(--bg); }
+.pp-sc-caret{ width:12px; color:var(--text-dim); text-align:center; }
+.pp-sc-list{ padding:0 12px 6px; }
+.pp-sc-item{ border-top:1px solid var(--border); padding:9px 0; }
+.pp-sc-row{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+.pp-sc-player{ font-weight:700; font-size:13px; }
+.pp-sc-player small{ font-size:11px; color:var(--text-dim); font-weight:600; }
+.pp-sc-pts{ font-family:var(--font-mono); font-size:13px; white-space:nowrap; }
+.pp-sc-pts b{ color:var(--gold-bright); }
+.pp-sc-was{ color:var(--text-dim); }
+.pp-sc-who{ font-size:12px; color:var(--text-dim); margin-top:2px; }
+.pp-sc-effect{ font-size:12px; color:var(--text-dim); margin-top:4px; line-height:1.4; }
+.pp-sc-moved{ color:var(--gold-bright); font-weight:700; }
+.pp-ev-link{ font-size:inherit; font-weight:700; }

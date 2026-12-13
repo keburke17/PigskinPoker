@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { emptyCumulative, isTable, periodTitle, rankTeamsWithTiebreak, seasonStandingsRows } from "../engine/index.js";
 import { ActivityPanel, PlayoffsPanel, StandingsTable } from "./standings.jsx";
+import { StatCorrectionsPanel } from "./statCorrections.jsx";
 import { TableRecordPanel } from "./table.jsx";
 
 /* `initialSub` lets the week card's "All weeks" link land on the activity log rather
@@ -24,11 +25,16 @@ export function LeagueHomeTab({ state, myTeam, initialSub }) {
     return (
       <div>
         <div className="pp-subnav">
-          <button className={"pp-subnav-btn" + (sub !== "activity" ? " active" : "")} onClick={() => setSub("regular")}>Table Record</button>
+          <button className={"pp-subnav-btn" + (sub !== "activity" && sub !== "corrections" ? " active" : "")} onClick={() => setSub("regular")}>Table Record</button>
           <button className={"pp-subnav-btn" + (sub === "activity" ? " active" : "")} onClick={() => setSub("activity")}>Activity</button>
+          <button className={"pp-subnav-btn" + (sub === "corrections" ? " active" : "")} onClick={() => setSub("corrections")}>Stat Corrections</button>
         </div>
         <div className="pp-card">
-          {sub === "activity" ? <ActivityPanel state={state} myTeam={myTeam} /> : <TableRecordPanel state={state} myTeam={myTeam} />}
+          {sub === "activity"
+            ? <ActivityPanel state={state} myTeam={myTeam} onSeeCorrections={() => setSub("corrections")} />
+            : sub === "corrections"
+              ? <StatCorrectionsPanel state={state} />
+              : <TableRecordPanel state={state} myTeam={myTeam} />}
         </div>
       </div>
     );
@@ -43,6 +49,8 @@ export function LeagueHomeTab({ state, myTeam, initialSub }) {
         <button className={"pp-subnav-btn" + (sub === "regular" ? " active" : "")} onClick={() => setSub("regular")}>Regular Season</button>
         <button className={"pp-subnav-btn" + (sub === "playoffs" ? " active" : "")} onClick={() => setSub("playoffs")}>Playoffs</button>
         <button className={"pp-subnav-btn" + (sub === "activity" ? " active" : "")} onClick={() => setSub("activity")}>Activity</button>
+        {/* OQ-45: next to Activity, which links here from every stat correction. */}
+        <button className={"pp-subnav-btn" + (sub === "corrections" ? " active" : "")} onClick={() => setSub("corrections")}>Stat Corrections</button>
       </div>
       <div className="pp-card">
         <div className="pp-eyebrow" style={{ marginBottom: 8 }}>{periodTitle(state)} - {state.currentPeriod.phase.replace("-", " ")}</div>
@@ -50,7 +58,8 @@ export function LeagueHomeTab({ state, myTeam, initialSub }) {
           ? <><p className="pp-sub" style={{ marginBottom: 10 }}>Regular-season standings are frozen - playoffs are underway.</p><StandingsTable rows={ranked} teams={state.teams} /></>
           : <StandingsTable rows={ranked} teams={state.teams} />)}
         {sub === "playoffs" && <PlayoffsPanel state={state} />}
-        {sub === "activity" && <ActivityPanel state={state} myTeam={myTeam} />}
+        {sub === "activity" && <ActivityPanel state={state} myTeam={myTeam} onSeeCorrections={() => setSub("corrections")} />}
+        {sub === "corrections" && <StatCorrectionsPanel state={state} />}
       </div>
     </div>
   );

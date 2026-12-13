@@ -176,6 +176,20 @@ export function RulesTab({ state, role }) {
             "Tiebreakers: " + TIEBREAKERS.join(", ") + ".",
           ],
         },
+    /* OQ-45, Scott 2026-12-11 to 2026-12-13: written out here "so people know right there
+     * the rule". */
+    {
+      id: "corrections",
+      title: "Stat corrections",
+      summary: "They count until Thursday 3am",
+      body: [
+        "The NFL fixes stats for a few days after the games - a yard here, a touchdown moved to another player there. We keep checking.",
+        <>Each {word} is scored Tuesday morning. A correction counts if it comes in <strong>before Thursday 3am</strong>.</>,
+        <>It re-scores that {word}. <strong>Scores, places{table ? "" : ", standings points"} and the {word} win can all change.</strong></>,
+        <>Every correction is posted in the <strong>Activity</strong> log, and listed by {word} under <strong>{table ? "Table" : "League"} - Stat Corrections</strong>: the player, the stat, the points, and who moved. Bench players and free agents are corrected too - they just don&apos;t change anyone&apos;s score.</>,
+        <>After Thursday 3am the {word} is <strong>final for good</strong>. A correction the NFL makes later doesn&apos;t count.</>,
+      ],
+    },
     table
       ? null
       : {
@@ -204,13 +218,13 @@ export function RulesTab({ state, role }) {
           : "Change your scheme as often as you like until your " + boss + " processes schemes.",
         table
           ? <><strong>Week</strong> is the live scoreboard. <strong>Table</strong> has the tally and the activity log - every block, steal and redraw.</>
-          : <><strong>Week</strong> is the live scoreboard - the standings column is a projection until the week is final. <strong>League</strong> has the standings, the bracket and the activity log - every block, steal and redraw.</>,
+          : <><strong>Week</strong> is the live scoreboard - the standings column is a projection until the week is scored. <strong>League</strong> has the standings, the bracket, the activity log - every block, steal and redraw - and every stat correction.</>,
         <><strong>Rosters</strong> shows every team&apos;s players and the free agents.</>,
         <>Tap the <strong>gear</strong> beside your team name at the top to rename your team or pick your own colors - only you see the colors.</>,
         "A LOCKED pill means that player's game has started, or your " + boss + " froze him.",
-        role === "commissioner"
-          ? "Check the stats before you finalize - a finalized " + word + " can't be corrected."
-          : null,
+        /* The commissioner's "a finalized week can't be corrected" line went with OQ-45:
+         * no commissioner finalizes any more, and a scored week now IS corrected, until
+         * Thursday 3am. */
       ],
     },
   ].filter(Boolean);

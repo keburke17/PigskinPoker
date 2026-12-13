@@ -65,7 +65,7 @@ describe("what the emails say", () => {
       deadline: "Schemes close Thursday 3am EST.",
     });
     expect(m.subject).toContain("Week 7");
-    expect(m.text).toContain("Week 6 is final");
+    expect(m.text).toContain("Week 6 is scored");
     expect(m.text).toContain("3rd of 6");
     expect(m.text).toContain("4 standings points");
     expect(m.text).toContain("Jalen Hurts");
@@ -76,7 +76,7 @@ describe("what the emails say", () => {
    * reads as "you finished nowhere", which is worse than not mentioning it. */
   it("says nothing about last week when there was no last week", () => {
     const m = renderWeekDealt({ ...FACTS, recap: null, roster: [], deadline: "Ask your commissioner." });
-    expect(m.text).not.toContain("is final");
+    expect(m.text).not.toContain("is scored");
     expect(m.subject).toContain("Week 7");
   });
 

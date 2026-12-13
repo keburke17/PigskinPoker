@@ -102,6 +102,15 @@ export async function fetchLeagueRows(db, leagueId) {
   );
   rows.player_news = news.error ? [] : (news.data ?? []);
 
+  /* OQ-45: every stat correction a finished week took before its Thursday 3am. Display
+   * only, out of `TABLES` (persistBlob must never write or delete these) and forgiving of
+   * an error for the same reasons - a database without the table yet costs the Stat
+   * Corrections tab and nothing else. */
+  const corrections = await selectAll(() =>
+    db.from("stat_corrections").select("*").eq("league_id", leagueId).order("created_at").order("id")
+  );
+  rows.stat_corrections = corrections.error ? [] : (corrections.data ?? []);
+
   /* OQ-31: the latest finalized week's recaps, so a write that hands its own hydrate back
    * does not take the pop-up away. Out of `TABLES` - persistBlob must never write or
    * delete these - and an error is an empty list, as above. */

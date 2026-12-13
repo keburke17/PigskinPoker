@@ -44,7 +44,9 @@ const CHIP = {
   steal: { label: "Steal", cls: "pp-chip-steal" },
   "steal-failed": { label: "No target", cls: "pp-chip-quiet" },
   redraw: { label: "Redraw", cls: "pp-chip-redraw" },
-  result: { label: "Final", cls: "pp-chip-result" },
+  /* "Result", not "Final": a week takes stat corrections until Thursday 3am, and Scott
+   * does not want it called final before then (OQ-45, 2026-12-13). */
+  result: { label: "Result", cls: "pp-chip-result" },
   warning: { label: "Heads up", cls: "pp-chip-quiet" },
   "playoffs-start": { label: "Playoffs", cls: "pp-chip-result" },
   advance: { label: "Advance", cls: "pp-chip-result" },
@@ -103,15 +105,36 @@ export function eventsForPeriod(activityLog, period) {
     .reverse();
 }
 
-export function ActivityEvent({ entry, myTeamName }) {
+/**
+ * The words a row shows. The engine's own sentence, verbatim - except the week's result
+ * line, which the engine writes as "Week 3 final - ..." (the artifact's words, pinned by
+ * tests/parity.test.js) and the screen says "scored" instead: a week takes stat
+ * corrections until Thursday 3am, and "final implies it's over" (Scott, OQ-45).
+ */
+export function eventText(entry) {
+  const text = String((entry && entry.text) || "");
+  if (entry && entry.type === "result") return text.replace(/^(.*?) final - /, "$1 scored - ");
+  return text;
+}
+
+export function ActivityEvent({ entry, myTeamName, onSeeCorrections }) {
   const chip = chipFor(entry.type);
   const mine = mentionsTeam(entry, myTeamName);
+  /* OQ-45: a stat correction says what moved; the tab says the rest. The link only
+   * appears where there is a tab to go to. */
+  const link = entry.type === "correction" && onSeeCorrections && /^Stat correction/.test(entry.text || "");
   return (
     <div className={"pp-ev" + (mine ? " pp-ev-mine" : "")}>
       <span className="pp-ev-glyph">{iconFor(entry.type)}</span>
       <p className="pp-ev-line">
         {chip ? <span className={"pp-chip " + chip.cls}>{chip.label}</span> : null}
-        {entry.text}
+        {eventText(entry)}
+        {link ? (
+          <>
+            {" "}
+            <button type="button" className="pp-linkbtn pp-ev-link" onClick={onSeeCorrections}>See Stat Corrections</button>
+          </>
+        ) : null}
       </p>
     </div>
   );

@@ -44,6 +44,7 @@ import {
   reminderEligibility,
 } from "./autoCycle.js";
 import { isValidTimeZone } from "./tz.js";
+import { correctionsCloseAt, openCorrectionPeriods, planStatCorrections } from "./statCorrections.js";
 import { isValidNflWeek, nextNflWeek } from "./schedule.js";
 import { selectFeed } from "./feed/index.js";
 import { sharedFeed } from "./feed/shared.js";
@@ -1202,6 +1203,8 @@ export function leagueHomeFacts({ league, seasons = [], periods = [], seated = 0
           /* A Weekly table's weeks are named by the NFL week they play (2026-12-01). */
           nflWeek: current.nfl_week ?? null,
           kickoffs: current.kickoffs ?? {}, dealtAt: current.dealt_at ?? null,
+          /* OQ-45: a scored week is not "Final" until its corrections close. */
+          correctionsCloseAt: current.corrections_close_at ?? null,
         }
       : null,
     seasonOver: Boolean(season?.playoff_completed),
@@ -2330,20 +2333,30 @@ function applyFinalize({ feed, by = "commissioner" } = {}) {
         periodLabel: label,
         ts: new Date().toISOString(),
         type: "auto",
+        /* "Scored", never "final": a regular week takes stat corrections until Thursday
+         * 3am, and Scott does not want it called final before then (OQ-45). */
         text: by === BY_ADMIN
-          ? label + " was finalized by a Pigskin Poker admin."
-          : label + " was finalized automatically - every game of NFL week " +
-            ctx.period.nfl_week + " was final.",
+          ? label + " was scored by a Pigskin Poker admin."
+          : label + " was scored automatically - every game of NFL week " +
+            ctx.period.nfl_week + " is over.",
       });
     }
     const recaps = weekRecaps(ctx, result.state);
     return {
       blob: result.state,
       afterPersist: async (client) => {
+        const finalizedAt = new Date().toISOString();
         await client
           .from("periods")
-          .update({ phase: "finalized", finalized_at: new Date().toISOString() })
+          .update({ phase: "finalized", finalized_at: finalizedAt })
           .eq("id", ctx.period.id);
+        /* OQ-45: a regular week keeps taking stat corrections until the first Thursday
+         * 3am. Its own write, so a database without the column yet still finalizes. */
+        if (ctx.period.type === "week") {
+          const closes = correctionsCloseAt(finalizedAt, zoneOf(ctx.rows.leagues[0]));
+          const stamped = await client.from("periods").update({ corrections_close_at: closes }).eq("id", ctx.period.id);
+          if (stamped && stamped.error) console.log("[corrections] close time not saved -", stamped.error.message);
+        }
         if (recaps) await saveWeekRecaps(client, ctx, recaps);
         await dropRemovedMembers(client, ctx);
         // Finalize advances to the next week, so a brand new period row now exists.
@@ -2804,6 +2817,21 @@ async function writeSeasonLines(db, { leagueId, rows, season, nflWeek, feed }) {
       source.fetchSeasonStats({ season, throughWeek: nflWeek }),
       source.fetchSeasonResults({ season, throughWeek: nflWeek }),
     ]);
+    /* OQ-45: A WEEK THIS LEAGUE HAS SCORED IS NOT REWRITTEN HERE. Until its Thursday 3am
+     * the correction pass reads it, so every change is recorded and shown; after that it
+     * is final for good, bench and free agents included, so a player's points never
+     * drift from what the league saw. Only a line that is MISSING is filled in - a player
+     * added to the pool mid-season still gets his earlier weeks. */
+    const scored = new Set(
+      rows.periods
+        .filter((p) => p.season_id === seasonId && p.phase === "finalized" && p.nfl_week != null)
+        .map((p) => Number(p.nfl_week))
+    );
+    const have = new Set(
+      (rows.player_week_lines || [])
+        .filter((r) => r.season_id === seasonId)
+        .map((r) => r.nfl_week + "|" + r.player_id)
+    );
     const lines = planSeasonLines({
       players: rows.players.filter((p) => p.league_id === leagueId),
       feedLines: stats.lines,
@@ -2811,7 +2839,7 @@ async function writeSeasonLines(db, { leagueId, rows, season, nflWeek, feed }) {
       leagueId,
       seasonId,
       at: new Date().toISOString(),
-    });
+    }).filter((r) => !scored.has(Number(r.nfl_week)) || !have.has(r.nfl_week + "|" + r.player_id));
     for (let i = 0; i < lines.length; i += 500) {
       const { error } = await db
         .from("player_week_lines")
@@ -2869,6 +2897,75 @@ export async function liveStats(db, { leagueId, token }) {
  * @param {object}  feed   injected by tests; otherwise feed/index.js chooses
  * @returns {{ status, body }} an ops-shaped result whose body carries the run summary
  */
+/**
+ * OQ-45: read every scored week of this league that is still before its Thursday 3am,
+ * and land whatever the NFL corrected since.
+ *
+ * ONE TRANSACTION PER WEEK. apply_stat_corrections writes the stat lines, the week's
+ * results, the season totals, the bench and free-agent lines, the record and the activity
+ * lines together, and claims the league's current week the way deal, process schemes and
+ * finalize do - so it cannot interleave with one of them, and it cannot stop halfway.
+ * A claim that loses is not an error: the next run, three hours on, reads again.
+ *
+ * Never throws. Each week's outcome comes back as a short object for the job's log.
+ *
+ * @returns {Array<{ week, starters, others, rescored, held, error? }>}
+ */
+export async function runStatCorrections(db, { leagueId, rows, feed, now = Date.now() }) {
+  const out = [];
+  const league = rows?.leagues?.[0];
+  if (!league || (league.mode ?? "season") === "lastdigit") return out;
+  const open = openCorrectionPeriods(rows, now);
+  if (!open.length) return out;
+  const view = hydrate(rows);
+  const current = rows.periods.find((p) => p.id === view?._meta?.periodId) ?? null;
+  if (!current) return out;
+  const season = rows.seasons[0]?.year ?? new Date().getUTCFullYear();
+  const source = feed || (await selectFeed());
+
+  for (const period of open) {
+    try {
+      const [stats, games] = await Promise.all([
+        source.fetchWeeklyStats({ season, week: Number(period.nfl_week) }),
+        source.fetchGameResults({ season, week: Number(period.nfl_week) }),
+      ]);
+      if (!stats.lines.length) {
+        out.push({ week: period.number, skipped: "the feed has nothing for NFL week " + period.nfl_week });
+        continue;
+      }
+      const { payload, summary } = planStatCorrections({
+        rows,
+        view,
+        rehydrate: hydrate,
+        period,
+        feedLines: stats.lines,
+        results: games.results,
+        at: new Date(now).toISOString(),
+        logPeriodId: current.id,
+      });
+      if (summary.held) console.log("[corrections]", league.name, summary.week, "- starters held:", summary.held);
+      if (!payload) {
+        out.push(summary);
+        continue;
+      }
+      const { error } = await db.rpc("apply_stat_corrections", {
+        payload: { ...payload, claim: { period_id: current.id, version: current.version } },
+      });
+      if (error) {
+        out.push({ ...summary, error: error.message });
+        continue;
+      }
+      out.push(summary);
+      /* One week a pass. A second open week (a late-scored one overlapping the next) is
+       * read again on the next run, from rows that include this one's writes. */
+      break;
+    } catch (err) {
+      out.push({ week: period.number, error: err.message });
+    }
+  }
+  return out;
+}
+
 export async function scheduledStatsPull(db, { feed: given } = {}) {
   /* One download of each NFL file for the whole run - see server/feed/shared.js. */
   const feed = sharedFeed(given || (await selectFeed()));
@@ -2891,6 +2988,21 @@ export async function scheduledStatsPull(db, { feed: given } = {}) {
     if (!rows) {
       outcomes.push({ ...where, status: "skipped", why: "no such league" });
       continue;
+    }
+
+    /* OQ-45: first, any scored week still before its Thursday 3am. Whatever happens
+     * there is logged and never stops this week's own pull. */
+    const corrections = await runStatCorrections(db, { leagueId: league.id, rows, feed });
+    if (corrections.length) {
+      console.log("[corrections]", league.name, JSON.stringify(corrections));
+      if (corrections.some((c) => c.rescored || c.others)) {
+        try {
+          rows = await fetchLeagueRows(db, league.id);
+        } catch (err) {
+          outcomes.push({ ...where, status: "failed", why: "could not re-read the league: " + err.message });
+          continue;
+        }
+      }
     }
 
     /* The same "current period" the button would act on, found the same way. */

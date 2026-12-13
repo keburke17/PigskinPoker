@@ -252,6 +252,11 @@ export function createSupabaseStore(config) {
     );
     /* OQ-31: the latest finalized week's recaps. Forgiving for the same reason - a
      * database without the table yet costs the pop-up and nothing else. */
+    /* OQ-45: the stat corrections. Forgiving for the same reason - a database without
+     * the table yet costs the Stat Corrections tab and nothing else. */
+    const corrections = await selectAll(() =>
+      sb.from("stat_corrections").select("*").eq("league_id", leagueId).order("created_at").order("id")
+    );
     const recapPeriod = recapPeriodId(seasons.data, periods.data);
     const recaps = recapPeriod
       ? await sb.from("weekly_recaps").select("*").eq("period_id", recapPeriod)
@@ -271,6 +276,7 @@ export function createSupabaseStore(config) {
       player_week_lines: weekLines.error ? [] : (weekLines.data ?? []),
       player_injuries: injuries.error ? [] : (injuries.data ?? []),
       player_news: news.error ? [] : (news.data ?? []),
+      stat_corrections: corrections.error ? [] : (corrections.data ?? []),
       weekly_recaps: recaps.error ? [] : (recaps.data ?? []),
     };
   }

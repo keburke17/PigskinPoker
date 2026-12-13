@@ -2472,3 +2472,37 @@ trade-in made that team's scheme skip silently - about one 12-team week in eight
 after. Both rules are written into the lifted artifact anyway, as five more text patches in
 `applyRuleChanges`, so it keeps comparing like with like. They only shorten the victim list
 and draw the same random numbers.
+
+## Stat corrections until Thursday 3am (2026-12-13, OQ-45)
+
+**Rules change, Scott's.** A scored regular week used to be closed for good: the stats pull
+only ever wrote the week in play. Now every stats run (every three hours) first re-reads
+each scored week whose `periods.corrections_close_at` is still ahead - Thursday 3am after
+its finalize, in the league's time zone, stamped by `applyFinalize` - and applies what the
+feed changed.
+
+- `rescoreFinishedWeek` (`src/engine/corrections.js`) replays the week through the SAME
+  `periodScoreRows` / `rankTeamsWithTiebreak` / ladder finalize uses, against standings as
+  they stood before the week (the weekly tiebreak, OQ-C). **It first replays the OLD stats
+  and refuses unless every stored score and rank comes back exactly** - a week scored on
+  settings since changed is held, not re-scored on the wrong ones.
+- Season totals move by the difference, never recounted, so nothing outside the week
+  can drift. The best-player tiebreaker is recomputed only where this week could affect it.
+- Everything lands in one database function, `apply_stat_corrections`, which claims the
+  league's current-week version - the same lock `runLifecycle` takes - so it cannot
+  interleave with a deal, scheme run or finalize. **Not covered by that lock:** the
+  whole-league writes that never claim (`writeServerBlob` - add / remove team, scoring,
+  playoff settings - and the admin pool write) rewrite `team_totals` from what they read;
+  one landing in the same second as a correction could put a total back. Narrow, and the
+  same gap those writes already have against each other.
+- Bench and free-agent lines (`player_week_lines`) are corrected in the same window and,
+  for a scored week, no longer rewritten by the ordinary season pull afterwards.
+- Screens: the word "Final" is gone from every view of a week until its Thursday 3am.
+  The engine's own log text ("Week 3 final - ...") is unchanged because parity pins it; the
+  Activity row shows it as "scored".
+- Migration `20261213000000_stat_corrections.sql`: `periods.corrections_close_at`
+  (server-owned, absent from `decompose.js`), the `stat_corrections` table (readable by
+  league members, in `scripts/verify-grants.mjs`), and the function. **Needs Kyle's
+  `db:push`**; without it the job logs an error per league and changes nothing.
+
+**Parity** is untouched: nothing a live week does changed.

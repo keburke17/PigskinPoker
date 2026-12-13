@@ -77,9 +77,10 @@ thousands of leagues nobody here commissions - and the current shape cannot get 
 - A finished week **keeps listening to the feed until Thursday 3am** (the same moment the
   next week's schemes lock). A correction in that window re-scores the week, re-ranks it,
   and moves standings points and the week win if the order changes - automatically.
-- **Every correction is shown, not hidden**: e.g. "Stat correction: Player A, Week 7,
-  10.0 -> 10.1 points. Team B moves from 2nd to 1st." In the activity feed, on the week's
-  scoreboard, and on the standings, so nobody wonders why the table moved.
+- **Every correction is shown, not hidden**: e.g. "Stat correction, Week 7: Player A (Team B)
+  10.0 to 10.1 points. Team B move up 2nd to 1st." In the activity feed and its own
+  League -> Stat Corrections tab - **not** on the week's scoreboard or the standings, which
+  simply update (Scott, 2026-12-13, OQ-45). No week is called Final before its Thursday 3am.
 - After Thursday 3am the week is final for good.
 - **The playoff bracket is still open - see "Waiting on Scott".**
 
@@ -140,7 +141,9 @@ league to automatic is what loads the clock the most, so the clock is made sturd
    Postgres transaction (a database function), so a step that stops halfway undoes itself
    and the next run starts clean. The biggest change in the list; **Kyle:** migration.
 7. **Stat corrections** (section 4), on top of 5 and 6: a finished week re-scores until
-   Thursday 3am, with the correction notices.
+   Thursday 3am, with the correction notices. **Regular weeks built 2026-12-13 (OQ-45)**;
+   playoff rounds and the Thursday seeding wait for the consolation bracket. Not on top of
+   6 after all: the correction is its own all-or-nothing database function.
 8. **Start weeks** (section 3) for all three games, and the settings rules (section 5).
    **Season leagues done 2026-11-30**: start week and team limit at creation, the clock
    deals Week 1 or moves it back, the commissioner may move it later until the deal.

@@ -149,7 +149,7 @@ export function renderWeekDealt(facts) {
   };
 
   const recapText = recap
-    ? recap.periodLabel + " is final. " + teamName + " finished " + ordinal(recap.rank) + " of " +
+    ? recap.periodLabel + " is scored. " + teamName + " finished " + ordinal(recap.rank) + " of " +
       recap.teamCount + " with " + recap.rawScore + " points, and took " + recap.standingsPoints +
       " standings point" + (recap.standingsPoints === 1 ? "" : "s") + "." +
       (recap.best ? " Best on the roster: " + recap.best.name + ", " + recap.best.points + "." : "")
