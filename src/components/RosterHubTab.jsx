@@ -101,8 +101,10 @@ export function WeekPicker({ state, pages, at, onPick }) {
         <button type="button" className="pp-wk-btn" onClick={() => onPick(at - 1)} disabled={at === 0} aria-label="Previous week">{"<"}</button>
         <div className="pp-wk-title">
           <b>{at < last ? periodTitle(state, pages[at]) : periodTitle(state)}</b>
-          {/* OQ-45: not "Final" while the week still takes stat corrections. */}
-          <small>{at < last ? (correctionsOpen(state, pages[at]) ? "Looking back" : "Final - looking back") : "This week"}</small>
+          {/* OQ-45: a past week says nothing until its stat corrections close at Thursday
+            * 3am, then "Final" - the same as the Week screen. No "looking back" (Scott,
+            * 2026-12-13: "that is not needed"). */}
+          <small>{at < last ? (correctionsOpen(state, pages[at]) ? "" : "Final") : "This week"}</small>
         </div>
         <button type="button" className="pp-wk-btn" onClick={() => onPick(at + 1)} disabled={at === last} aria-label="Next week">{">"}</button>
       </div>

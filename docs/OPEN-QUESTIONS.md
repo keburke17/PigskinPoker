@@ -3130,9 +3130,9 @@ Tuesday count, for how long, and how does anybody find out?
   too ("nobody will truly care about the write ups if a stat correction changes the
   standings a day later").
 - **The word "Final" does not appear for a week before its Thursday 3am** - "final implies
-  it's over". The Week screen's label is simply blank until then, Rosters says "Looking
-  back", the activity log's chip says Result and its line says "scored", and the email
-  says "is scored". After Thursday 3am the Week screen says Final again.
+  it's over". The Week and Rosters screens show nothing under the week until then (no "Looking
+  back" either, Scott 2026-12-13), the activity log's chip says Result and its line says "scored", and the email
+  says "is scored". After Thursday 3am both say Final again.
 - **No "pending" label anywhere** - no pill, tag or note on the Week tab or the standings.
   Scott: "guys will just assume that these are the scores until a stat correction comes in",
   as on the big sites. The explanation lives in two places only:
