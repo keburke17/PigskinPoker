@@ -98,7 +98,7 @@ export function PlayoffsPanel({ state }) {
  * itself moved to activity.jsx on 2026-09-08 (OQ-20) so that this screen and the week
  * card draw the identical thing. `myTeam` is optional and only tints the rows that name
  * your team - see the note in that file about why a name match is the signal available. */
-export function ActivityPanel({ state, myTeam }) {
+export function ActivityPanel({ state, myTeam, onSeeCorrections }) {
   const log = (state.activityLog || []).slice().reverse();
   if (log.length === 0) return <EmptyState>No activity yet. Steals, redraws, blocks, and week results will show up here.</EmptyState>;
   const grouped = [];
@@ -116,7 +116,7 @@ export function ActivityPanel({ state, myTeam }) {
         item.header ? (
           <div key={"h" + i} className="pp-eyebrow" style={{ margin: "14px 0 6px" }}>{item.header}</div>
         ) : (
-          <ActivityEvent key={item.id} entry={item} myTeamName={myTeam ? myTeam.name : null} />
+          <ActivityEvent key={item.id} entry={item} myTeamName={myTeam ? myTeam.name : null} onSeeCorrections={onSeeCorrections} />
         )
       )}
     </div>

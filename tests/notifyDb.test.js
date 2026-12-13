@@ -380,7 +380,7 @@ gate()("dealing a week tells the league", () => {
     expect(data[0].payload.text).toMatch(/QB - /);
     /* And last week's result rode along with it, which is why there is one email here
      * and not two. */
-    expect(data[0].payload.text).toMatch(/Week 2 is final/);
+    expect(data[0].payload.text).toMatch(/Week 2 is scored/);
   });
 
   /* DEFAULT OFF IS THE WHOLE SAFETY STORY. A league that never asked for email must not

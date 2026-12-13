@@ -3111,3 +3111,53 @@ move is capped.
 **Where:** `PUBLIC_START_LAST` and `publicCreationClosed` in `server/seasonStart.js`; the
 checks in `createLeague`, `setSeasonStart` and `seasonStartOptions` in
 `server/operations.js`; the create screen in `src/components/LandingScreen.jsx`.
+
+---
+
+### OQ-45. Stat corrections after a week is scored. **[ANSWERED 2026-12-11 to 2026-12-13 by Scott: until Thursday 3am, shown in Activity and its own tab]**
+
+**The question.** The NFL corrects stats for a few days after the games. The week is
+scored Tuesday 6am and the next one dealt at once. Does a correction that comes in after
+Tuesday count, for how long, and how does anybody find out?
+
+**The answer, as built:**
+
+- **A correction counts until Thursday 3am**, then the week is final for good. Thursday 3am
+  even in a week with a Wednesday game - the scheme deadline moves (OQ-40), this does not.
+  A correction re-scores the week: scores, places, standings points and the week win can
+  all change, and the season standings simply update.
+- **Scoring stays Tuesday 6am** and still deals the next week; the write-ups stay Tuesday
+  too ("nobody will truly care about the write ups if a stat correction changes the
+  standings a day later").
+- **The word "Final" does not appear for a week before its Thursday 3am** - "final implies
+  it's over". The Week screen's label is simply blank until then, Rosters says "Looking
+  back", the activity log's chip says Result and its line says "scored", and the email
+  says "is scored". After Thursday 3am the Week screen says Final again.
+- **No "pending" label anywhere** - no pill, tag or note on the Week tab or the standings.
+  Scott: "guys will just assume that these are the scores until a stat correction comes in",
+  as on the big sites. The explanation lives in two places only:
+  - **the Activity log**: one line per corrected starter, with what it did to the week, and
+    a "See Stat Corrections" link;
+  - **League -> Stat Corrections** (Table -> Stat Corrections in a Weekly table), next to
+    Activity: one row per week that had any, newest first, tapped open (option B of the
+    mockup). Each correction: the player, Started / Bench - team / FA, the stat before and
+    after, the points before and after, and who moved.
+- **Bench and free-agent players are corrected too**, so a future stat-leaders screen can
+  never disagree with a player's week. They change no team's score and are labelled
+  "Bench - team" or "FA".
+- **The Rules tab has a Stat corrections section.** The commissioner's old line, "a
+  finalized week can't be corrected", is gone.
+
+**Not built, on purpose:** playoff rounds. A correction to a playoff round, or one that
+would change who made the playoffs after the bracket was seeded, is not applied - that
+waits for the consolation bracket, where "the final seeding settles at Thursday 3am"
+(Scott, 2026-11-26) gets built. A starter line the commissioner typed by hand is never
+overwritten. And a week whose scoring settings changed at Tuesday's deal cannot be
+replayed exactly, so its starters are held (logged on the server) rather than re-scored on
+the wrong settings; its bench and free agents still update.
+
+**Where:** `src/engine/corrections.js` (re-scoring a finished week, refusing one it cannot
+reproduce), `server/statCorrections.js` (what changed), `runStatCorrections` in
+`server/operations.js` (run by the stats job every three hours, before the week's own
+pull), the `apply_stat_corrections` database function and `stat_corrections` table
+(migration `20261213000000`, **Kyle's `db:push`**), `src/components/statCorrections.jsx`.

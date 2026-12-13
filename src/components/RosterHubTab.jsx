@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { periodTitle } from "../engine/index.js";
+import { correctionsOpen, periodTitle } from "../engine/index.js";
 import { PeriodBanner } from "./atoms.jsx";
 import { AllRostersTab, FreeAgentsTab, RosterGridTab } from "./rosterTabs.jsx";
 import { pastRosterPeriods, pastWeekState } from "./pastWeek.js";
@@ -101,7 +101,8 @@ export function WeekPicker({ state, pages, at, onPick }) {
         <button type="button" className="pp-wk-btn" onClick={() => onPick(at - 1)} disabled={at === 0} aria-label="Previous week">{"<"}</button>
         <div className="pp-wk-title">
           <b>{at < last ? periodTitle(state, pages[at]) : periodTitle(state)}</b>
-          <small>{at < last ? "Final - looking back" : "This week"}</small>
+          {/* OQ-45: not "Final" while the week still takes stat corrections. */}
+          <small>{at < last ? (correctionsOpen(state, pages[at]) ? "Looking back" : "Final - looking back") : "This week"}</small>
         </div>
         <button type="button" className="pp-wk-btn" onClick={() => onPick(at + 1)} disabled={at === last} aria-label="Next week">{">"}</button>
       </div>

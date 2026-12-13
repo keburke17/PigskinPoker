@@ -305,6 +305,23 @@ whoever is already ahead in the season.
 
 Implemented in `src/engine/standings.js`.
 
+### Stat corrections (OQ-45, 2026-12-13)
+
+The NFL corrects stats for a few days after the games. A regular-season week is scored
+Tuesday 6am, and **a correction counts if it arrives before Thursday 3am**: the week is
+re-scored on the same settings, so scores, places, standings points, the week win and the
+season totals can all move. After Thursday 3am the week is final for good.
+
+- Every corrected player is listed under League -> Stat Corrections and each corrected
+  starter gets an Activity line saying what it did to the week.
+- Bench players and free agents are corrected too; they change nobody's score.
+- A line the commissioner typed is never overwritten.
+- No week is called Final before its Thursday 3am, and nothing on the Week screen or the
+  standings marks a week as open to corrections.
+- Playoff rounds are not corrected yet.
+
+Implemented in `src/engine/corrections.js` and `server/statCorrections.js`.
+
 ---
 
 ## 8. Playoffs

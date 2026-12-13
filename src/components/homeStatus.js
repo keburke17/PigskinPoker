@@ -89,9 +89,13 @@ export function leagueStatus(league, now = Date.now()) {
     case "stats":
       what = "Scores coming in";
       break;
-    case "finalized":
-      what = "Final";
+    case "finalized": {
+      /* OQ-45: "final implies it's over" (Scott, 2026-12-13) - a week still taking stat
+       * corrections before Thursday 3am is only "Scored". */
+      const closes = Date.parse(p.correctionsCloseAt || "");
+      what = Number.isFinite(closes) && closes > now ? "Scored" : "Final";
       break;
+    }
     default:
       return null;
   }

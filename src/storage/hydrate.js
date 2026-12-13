@@ -517,6 +517,38 @@ export function hydrateLeague(db, opts = {}) {
        * the official pill, the practice days or the recap's "Questionable". Display only,
        * like everything else here. */
       injuryNews: injuryNewsFrom(db.player_news ?? [], playerLegacy),
+      /* OQ-45: when each finished week stops taking stat corrections - "week-13" -> ISO.
+       * A week with none is closed. Server-owned like kickoffs; decompose never carries
+       * it. The screens use it to hold back the word "Final" until Thursday 3am. */
+      correctionsCloseAt: Object.fromEntries(
+        periodRows
+          .filter((p) => p.corrections_close_at)
+          .map((p) => [p.type + "-" + p.number, p.corrections_close_at])
+      ),
+      /* OQ-45: every stat correction, oldest first, for League -> Stat Corrections. A
+       * record of what was said when it landed - names are as they were then. Display
+       * only: NOTHING SCORES FROM IT. */
+      statCorrections: (db.stat_corrections ?? [])
+        .filter((c) => c.season_id === season.id)
+        .map((c) => {
+          const p = periodRows.find((x) => x.id === c.period_id);
+          return {
+            id: c.id,
+            period: p ? { type: p.type, number: p.number } : null,
+            nflWeek: c.nfl_week,
+            player: c.player_name,
+            position: c.position,
+            nflTeam: c.nfl_team ?? null,
+            role: c.role,
+            teamName: c.team_name ?? null,
+            changes: Array.isArray(c.changes) ? c.changes : [],
+            pointsBefore: Number(c.points_before),
+            pointsAfter: Number(c.points_after),
+            effect: c.effect ?? "",
+            at: c.created_at,
+          };
+        })
+        .filter((c) => c.period),
       /* OQ-31: the latest finalized week's recaps - the pop-up a manager sees once when
        * they next open the app, and the strip on My Team after it. Written by the server
        * at finalize and never edited. Display only: NOTHING IN THE GAME READS IT. Null

@@ -26,6 +26,8 @@ const READABLE = [
   "player_injuries",
   // Unofficial injury news (balldontlie ALL-STAR), 2026-12-07. Display only.
   "player_news",
+  // OQ-45: every stat correction before a week's Thursday 3am. Display only.
+  "stat_corrections",
   // OQ-31: each team's weekly recap, written at finalize. Display only.
   "weekly_recaps",
   // Global, not league-scoped, and public on purpose - see the pool migration.
