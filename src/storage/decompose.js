@@ -21,7 +21,7 @@
  *     one; see OQ-2.
  */
 
-import { periodTeamIds } from "../engine/standings.js";
+import { periodTeamIds, playoffRoundSize } from "../engine/standings.js";
 import { stableUuid } from "./ids.js";
 import { splitColumnsFor } from "./statLine.js";
 
@@ -236,7 +236,13 @@ export function decomposeLeague(state, opts) {
       number: period.number,
       phase: "finalized",
       roster_locked: true,
-      participant_team_ids: rows.map((r) => teamId(r.teamId)),
+      /* A playoff round's participants are its BRACKET, not everybody who played it: every
+       * team is dealt every playoff week since 2026-12-14 (OQ-46), and the bracket is the
+       * teams ranked within the round's size. */
+      participant_team_ids: (period.type === "playoff"
+        ? rows.filter((r) => r.rank <= playoffRoundSize(state, period.number))
+        : rows
+      ).map((r) => teamId(r.teamId)),
       finalized_at: null,
     });
     rows.forEach((r) => {
@@ -271,7 +277,10 @@ export function decomposeLeague(state, opts) {
       roster_locked: !!state.rosterLocked,
       /* Who is in this period: the bracket, a table's seated players (issue #75), or
        * every team. Asked of the engine so it cannot disagree with who the deal dealt. */
-      participant_team_ids: periodTeamIds(state)
+      participant_team_ids: (cur.type === "playoff"
+        ? (state.playoffConfig && state.playoffConfig.activeTeamIds) || []
+        : periodTeamIds(state)
+      )
         .filter((id) => state.teams.some((t) => t.id === id))
         .map(teamId),
       finalized_at: null,

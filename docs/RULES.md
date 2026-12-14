@@ -318,7 +318,9 @@ season totals can all move. After Thursday 3am the week is final for good.
 - A line the commissioner typed is never overwritten.
 - No week is called Final before its Thursday 3am, and nothing on the Week screen or the
   standings marks a week as open to corrections.
-- Playoff rounds are not corrected yet.
+- Playoff rounds are corrected the same way since 2026-12-14 (OQ-46), and a correction to
+  a playoff round - or to the last regular week - can move a team between the bracket and
+  the consolation group. Nobody is re-dealt. See section 8.
 
 Implemented in `src/engine/corrections.js` and `server/statCorrections.js`.
 
@@ -338,8 +340,8 @@ The commissioner sets three things, once, before the season reaches them:
 week is the nominated one, the bracket is seeded from the standings and the season moves to
 Round 1. There is no Start Playoffs button, and nothing to press on the day.
 
-- **Only the teams in the bracket are dealt a roster.** Teams that missed the cut are simply
-  not in it.
+- **Every team is dealt every playoff week** (OQ-46, Scott 2026-11-26 and 2026-12-14). Until
+  2026-12-14 only the bracket was dealt and everyone else's season simply ended.
 - **A ladder of 8, 4, 2, 1 is three weeks of football**, not four - nobody plays a round to
   stay champion. The Playoffs panel shows which weeks a bracket would occupy and warns if it
   runs past week 18.
@@ -350,8 +352,26 @@ Round 1. There is no Start Playoffs button, and nothing to press on the day.
 - **Once the playoffs start, regular-season standings freeze.**
 - Playoff rounds run the identical cycle: deal, schemes, stats, finalize. You are dealt a
   fresh 12 in the playoffs exactly as in the regular season.
-- The same six tiebreakers apply, but **scoped to that round only**.
+- **Standings points get you in and do nothing after that.** Each round, the bracket teams
+  with the highest **fantasy scores** move on (8, 4, 2, champion). Every round stands alone.
+  A dead-level score goes to the team that finished higher in the regular season. No
+  standings points are paid in a playoff round.
+- **The consolation group** is every team outside the bracket: the teams that missed the
+  cut, and each team knocked out, from the next round on. They play every week for final
+  place, on their fantasy points added up through the last playoff week.
+- **One-way steals.** A bracket team can steal from anyone; a consolation team only from
+  another consolation team. Blocks and redraws are the same for everyone.
+- **Final standings come in groups by how far a team got**, and a group never passes the
+  one above it: the final round by its own scores (1st, 2nd), then out in the last-but-one
+  round, and so on, then the teams that missed the cut. Inside a group, the consolation
+  total; ties go to the score in the week the team went out, then the regular-season finish.
+- **Every round settles at Thursday 3am.** A stat correction before then can change who
+  moved on, or the champion: teams switch groups, and nobody is re-dealt.
 - Playoff periods are called **Round N**; the regular season uses **Week N**.
+- **On screen:** a banner under the league name from the first playoff week until the next
+  season; a one-time pop-up when the playoffs start; League opens on Playoffs (and, once
+  the champion is crowned, Final Standings with a write-up for every team); the Week tab
+  shows the champion and your own season. The word "seed" is never used on screen.
 
 > **Why it is a week and not a button.** The button could not survive the weekly cycle
 > running on a clock. A league whose last regular week is 15 has its week 16 rosters dealt
@@ -359,7 +379,9 @@ Round 1. There is no Start Playoffs button, and nothing to press on the day.
 > anything, teams with no business in the playoffs are holding lineups. Scott found this the
 > day after the clock shipped (OQ-16).
 
-Implemented in `src/engine/playoffs.js` and `src/engine/standings.js`.
+Implemented in `src/engine/playoffs.js`, `src/engine/standings.js` (`rankPlayoffRound`,
+`settlePlayoffGroups`) and `src/engine/playoffStandings.js`; the write-ups in
+`src/recap/season.js`; the screens in `src/components/playoffs.jsx`.
 
 ---
 

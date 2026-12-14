@@ -29,6 +29,7 @@ import {
   computeStarterPoints,
   correctionEffect,
   periodTitle,
+  playoffMoveWords,
   rescoreFinishedWeek,
   roundPoints,
 } from "../src/engine/index.js";
@@ -55,14 +56,15 @@ export function correctionsCloseAt(finalizedAt, tz) {
 /**
  * The finished weeks of this league still taking corrections at `now`.
  *
- * Regular-season weeks only: a playoff round decides who goes through, and corrections
- * there wait for the consolation bracket's Thursday settling (Scott, 2026-11-26).
+ * Regular-season weeks and, since 2026-12-14, playoff rounds: every round settles at
+ * Thursday 3am the same way, and a correction can move a team between the bracket and
+ * the consolation group with no re-deal (Scott, 2026-11-26 and 2026-12-14; OQ-46).
  */
 export function openCorrectionPeriods(rows, now = Date.now()) {
   const seasonIds = new Set((rows.seasons || []).map((s) => s.id));
   return (rows.periods || []).filter((p) => {
     if (!seasonIds.has(p.season_id)) return false;
-    if (p.type !== "week" || p.phase !== "finalized") return false;
+    if ((p.type !== "week" && p.type !== "playoff") || p.phase !== "finalized") return false;
     const closes = Date.parse(p.corrections_close_at ?? "");
     return Number.isFinite(closes) && closes > now && Number.isFinite(Number(p.nfl_week));
   });
@@ -233,8 +235,14 @@ export function planStatCorrections({ rows, view, rehydrate, period, feedLines, 
   let summaryEvent = null;
   const pointsOf = (row, position) => roundPoints(computeStarterPoints(view, lineOf(row), position));
 
+  /* What the correction did to the playoffs: who crossed a group line, and the champion.
+   * Said once, in its own line, after the scores. */
+  const names = Object.fromEntries((view.teams || []).map((t) => [t.id, t.name]));
+  const playoffWords = startersApply ? playoffMoveWords(rescored.moves, rescored.champion, names) : "";
   if (startersApply) {
-    const effect = correctionEffect(rescored.changes);
+    const effect = period.type === "playoff"
+      ? playoffWords || "Nobody changes group."
+      : correctionEffect(rescored.changes);
     for (const m of starterMoves) {
       const p = playerById.get(m.row.player_id);
       const team = teamById.get(m.row.team_id);
@@ -312,6 +320,9 @@ export function planStatCorrections({ rows, view, rehydrate, period, feedLines, 
   }
   events.push(...starterEvents);
   if (summaryEvent) events.push(summaryEvent);
+  /* A regular week's correction says its own places; one that also moved the playoff cut
+   * says that too, in a line of its own. */
+  if (playoffWords && period.type === "week") events.push("Playoffs: " + playoffWords);
   summary.others = others;
 
   if (!corrections.length && !weekLines.length) return { payload: null, summary };
@@ -320,9 +331,15 @@ export function planStatCorrections({ rows, view, rehydrate, period, feedLines, 
   const uuidOfTeam = new Map(rows.teams.map((t) => [t.legacy_id, t.id]));
   const resultRows = [];
   const totals = [];
+  /* What the playoff groups now are, for operations.js to write after the payload: the
+   * open round's bracket and the champion. Null when nothing crossed a line. */
+  let settle = null;
   if (startersApply) {
+    const wasRank = new Map((view.weeklyResults || []).map((r) => [r.id, r.rank]));
     for (const r of rescored.state.weeklyResults) {
-      if (r.period.type !== period.type || r.period.number !== period.number) continue;
+      const thisWeek = r.period.type === period.type && r.period.number === period.number;
+      /* Every result of THIS week, and any playoff result whose place the regrouping moved. */
+      if (!thisWeek && wasRank.get(r.id) === r.rank) continue;
       resultRows.push({
         id: r.id,
         rank: r.rank,
@@ -334,7 +351,14 @@ export function planStatCorrections({ rows, view, rehydrate, period, feedLines, 
         best_player: r.bestPlayer ?? null,
       });
     }
-    for (const c of rescored.changes) {
+    if ((rescored.moves && rescored.moves.length) || rescored.champion) {
+      const cfg = rescored.state.playoffConfig || {};
+      settle = {
+        activeTeamIds: rescored.state.currentPeriod.type === "playoff" && !cfg.completed ? cfg.activeTeamIds || [] : null,
+        champion: rescored.champion ? rescored.champion.to : undefined,
+      };
+    }
+    for (const c of period.type === "week" ? rescored.changes : []) {
       const teamUuid = uuidOfTeam.get(c.teamId);
       const row = rows.team_totals.find(
         (t) => t.season_id === season.id && t.team_id === teamUuid && t.scope === "regular"
@@ -363,6 +387,7 @@ export function planStatCorrections({ rows, view, rehydrate, period, feedLines, 
       corrections,
       events: events.map((text) => ({ season_id: season.id, period_id: logPeriodId || period.id, type: "correction", text })),
     },
+    settle,
     summary,
   };
 }

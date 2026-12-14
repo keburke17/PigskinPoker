@@ -18,8 +18,8 @@
  * only - playoff rounds have their own bracket screen and their own running totals.
  */
 
-import { useState } from "react";
-import { correctionsOpen, isTable, periodLabel, periodTitle, projectCurrentPeriod, showingLive, standingsThrough } from "../engine/index.js";
+import { Fragment, useState } from "react";
+import { correctionsOpen, isTable, periodLabel, periodTitle, playoffLadder, playoffPicture, playoffRoundSize, projectCurrentPeriod, roundPoints, showingLive, standingsThrough } from "../engine/index.js";
 import { EmptyState } from "./atoms.jsx";
 import { StandingsTable } from "./standings.jsx";
 
@@ -129,6 +129,27 @@ export function WeekByWeekScoreboard({ state, myTeam }) {
   const mineWeek = rows.find((r) => r.teamId === myId);
   const mineSeason = standings ? standings.find((r) => r.teamId === myId) : null;
   const sp = (v) => (v == null ? "-" : v);
+  /* A PLAYOFF ROUND (2026-12-14) is two groups: the bracket, ranked by score with a line
+   * where the top teams move on, then the consolation group, each team with its running
+   * total through this round. No standings points and no week win - only the bracket's
+   * order and the consolation totals mean anything. */
+  const po = page.type === "playoff";
+  const poSize = po
+    ? page.live ? ((state.playoffConfig && state.playoffConfig.activeTeamIds) || []).length : playoffRoundSize(state, page.number)
+    : 0;
+  const poNext = po ? playoffLadder(state)[page.number] || 1 : 0;
+  const poPic = po ? playoffPicture(state) : null;
+  const poTotal = (id) => {
+    const x = poPic && poPic.byTeam[id];
+    if (!x) return null;
+    let t = 0;
+    Object.keys(x.rounds).forEach((n) => {
+      const v = x.rounds[n];
+      if (Number(n) <= page.number && !v.inBracket && v.score != null) t += v.score;
+    });
+    return roundPoints(t);
+  };
+  const poTop = po ? rows.find((r) => r.rank === poSize + 1) : null;
   /* OQ-45: a scored week says nothing under its name until its stat corrections close at
    * Thursday 3am - "final implies it's over" (Scott, 2026-12-13) - and no "pending" note
    * either: if a correction moves anybody the scores simply update, and the Activity log
@@ -165,7 +186,14 @@ export function WeekByWeekScoreboard({ state, myTeam }) {
           <div><b>{mineSeason.cum.coachWins}</b><span>Coach W</span></div>
         </div>
       ) : null}
-      {!seasonView && mineWeek ? (
+      {!seasonView && mineWeek && po ? (
+        <div className="pp-wk-mine">
+          <div><b>{ordinal(mineWeek.rank > poSize ? mineWeek.rank - poSize : mineWeek.rank)}</b><span>{mineWeek.rank > poSize ? "Consolation" : "Playoffs"}</span></div>
+          <div><b>{mineWeek.rawScore}</b><span>Score</span></div>
+          {mineWeek.rank > poSize ? <div><b>{poTotal(mineWeek.teamId)}</b><span>Total</span></div> : null}
+          <div><b>{mineWeek.tds}</b><span>TDs</span></div>
+        </div>
+      ) : !seasonView && mineWeek ? (
         <div className="pp-wk-mine">
           <div><b>{ordinal(mineWeek.rank)}</b><span>Finish</span></div>
           <div><b>{mineWeek.rawScore}</b><span>Score</span></div>
@@ -181,14 +209,17 @@ export function WeekByWeekScoreboard({ state, myTeam }) {
         <EmptyState>No results recorded for {periodTitle(state, page)}.</EmptyState>
       ) : (
         <div className="pp-table-scroll">
+          {poTop ? (
+            <div className="pp-po-callout"><b>{poTop.teamName}</b> {page.live ? "have" : "had"} the top consolation score this week.</div>
+          ) : null}
           <table className="pp-table pp-table-wide pp-wk-table">
             <thead>
               <tr>
                 <th className="pp-wk-stick1" style={{ width: 30 }}>#</th>
                 <th className="pp-wk-stick2">{table ? "Player" : "Team"}</th>
                 <th style={{ textAlign: "right" }}>Score</th>
-                {table ? null : <th style={{ textAlign: "right" }}>Std Pts</th>}
-                <th style={{ textAlign: "right" }}>{table ? "Won" : "Wk Win"}</th>
+                {table ? null : <th style={{ textAlign: "right" }}>{po ? "Total" : "Std Pts"}</th>}
+                {po ? null : <th style={{ textAlign: "right" }}>{table ? "Won" : "Wk Win"}</th>}
                 <th style={{ textAlign: "right" }}>Coach</th>
                 <th style={{ textAlign: "right" }}>TDs</th>
                 <th style={{ textAlign: "right" }}>Yards</th>
@@ -197,12 +228,21 @@ export function WeekByWeekScoreboard({ state, myTeam }) {
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id} className={r.teamId === myId ? "pp-wk-me" : ""}>
-                  <td className="pp-wk-stick1">{r.rank}</td>
+                <Fragment key={r.id}>
+                {po && r.rank === poNext + 1 && poNext > 1 && poNext < poSize ? (
+                  <tr className="pp-po-cutrow"><td colSpan={8}>{"Top " + poNext + (page.live ? " move on" : " moved on")}</td></tr>
+                ) : null}
+                {po && r.rank === poSize + 1 ? (
+                  <tr className="pp-po-consrow"><td colSpan={8}>Consolation - playing for final place</td></tr>
+                ) : null}
+                <tr className={(r.teamId === myId ? "pp-wk-me" : "") + (po && r.rank > poSize ? " pp-po-dimrow" : "")}>
+                  <td className="pp-wk-stick1">{po && r.rank > poSize ? r.rank - poSize : r.rank}</td>
                   <td className="pp-wk-stick2" style={{ fontWeight: 700 }}>{r.teamName}</td>
                   <td className="pp-wk-num" style={{ fontWeight: 700 }}>{r.rawScore}</td>
-                  {table ? null : <td className="pp-wk-num" style={{ color: "var(--gold-bright)", fontWeight: 700 }}>{sp(r.standingsPoints)}</td>}
-                  <td className="pp-wk-num">{r.rank === 1 && !page.live ? <span className="pp-wk-win">Won</span> : "-"}</td>
+                  {table ? null : po
+                    ? <td className="pp-wk-num">{r.rank > poSize ? poTotal(r.teamId) : "-"}</td>
+                    : <td className="pp-wk-num" style={{ color: "var(--gold-bright)", fontWeight: 700 }}>{sp(r.standingsPoints)}</td>}
+                  {po ? null : <td className="pp-wk-num">{r.rank === 1 && !page.live ? <span className="pp-wk-win">Won</span> : "-"}</td>}
                   <td className={"pp-wk-num pp-wk-coach-" + (COACH[r.coachResult] || "none")}>{COACH[r.coachResult] || "-"}</td>
                   <td className="pp-wk-num">{r.tds}</td>
                   <td className="pp-wk-num">{r.yards}</td>
@@ -210,6 +250,7 @@ export function WeekByWeekScoreboard({ state, myTeam }) {
                     {r.bestPlayer ? r.bestPlayer.name + " (" + r.bestPlayer.position + ") - " + r.bestPlayer.points + " pts" : "-"}
                   </td>
                 </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>

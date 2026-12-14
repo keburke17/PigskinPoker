@@ -64,11 +64,12 @@ describe("periodTeams", () => {
     expect(periodTeams(s).map((t) => t.id)).toEqual(s.teams.map((t) => t.id));
   });
 
-  it("is only the live bracket in a playoff round", () => {
+  /* Every team plays every playoff week since 2026-12-14 (the consolation group, OQ-46). */
+  it("is every team in a playoff round too", () => {
     const s = dealtState(4, 9);
     s.currentPeriod = { type: "playoff", number: 1, phase: "dealt" };
     s.playoffConfig.activeTeamIds = ["team_1", "team_3"];
-    expect(periodTeams(s).map((t) => t.id)).toEqual(["team_1", "team_3"]);
+    expect(periodTeams(s).map((t) => t.id)).toEqual(["team_0", "team_1", "team_2", "team_3"]);
   });
 });
 
@@ -81,12 +82,12 @@ describe("periodTeamIds", () => {
   /* The deal is seeded and replayable, and it hands out cards in the order it is given
    * the teams. So this order is the bracket's, NOT the league's - which is where it
    * deliberately differs from periodTeams. */
-  it("keeps the bracket's own order in a playoff round", () => {
+  it("puts the bracket first, in its own order, then everyone else in league order", () => {
     const s = dealtState(4, 9);
     s.currentPeriod = { type: "playoff", number: 1, phase: "dealt" };
     s.playoffConfig.activeTeamIds = ["team_3", "team_1"];
-    expect(periodTeamIds(s)).toEqual(["team_3", "team_1"]);
-    expect(periodTeams(s).map((t) => t.id)).toEqual(["team_1", "team_3"]);
+    expect(periodTeamIds(s)).toEqual(["team_3", "team_1", "team_0", "team_2"]);
+    expect(periodTeams(s).map((t) => t.id)).toEqual(["team_0", "team_1", "team_2", "team_3"]);
   });
 });
 
@@ -138,13 +139,14 @@ describe("projectCurrentPeriod", () => {
     });
   });
 
-  it("only ranks the live bracket in a playoff round", () => {
+  it("ranks the bracket first in a playoff round, then the consolation group", () => {
     const s = scored(4, 55);
     s.currentPeriod = { type: "playoff", number: 1, phase: "schemes-processed" };
     s.playoffConfig.started = true;
     s.playoffConfig.activeTeamIds = ["team_0", "team_2"];
-    expect(projectCurrentPeriod(s).rows.map((r) => r.teamId).sort())
-      .toEqual(["team_0", "team_2"]);
+    const rows = projectCurrentPeriod(s).rows;
+    expect(rows.slice(0, 2).map((r) => r.teamId).sort()).toEqual(["team_0", "team_2"]);
+    expect(rows.map((r) => r.inPlayoffs)).toEqual([true, true, false, false]);
   });
 
   it("READS. It does not finalize, and it does not touch the league.", () => {

@@ -17,11 +17,18 @@
 
 import { WeekByWeekScoreboard } from "./weekByWeek.jsx";
 import { WeekScoreboard } from "./scoreboard.jsx";
+import { ChampionCard } from "./playoffs.jsx";
 
-export function ScoreboardTab({ state, myTeam, onSeeAllActivity, onGoTo }) {
+export function ScoreboardTab({ state, myTeam, onSeeAllActivity, onGoTo, onFinalStandings }) {
+  /* AFTER THE LAST PLAYOFF ROUND the week in progress is replaced by the champion - the
+   * trophy, the podium and your own season - until the league starts next season (Scott,
+   * 2026-12-14). Every finished week stays underneath. */
+  const over = !!(state.playoffConfig && state.playoffConfig.completed);
   return (
     <div>
-      <WeekScoreboard state={state} myTeam={myTeam} onSeeAllActivity={onSeeAllActivity} onGoTo={onGoTo} />
+      {over
+        ? <ChampionCard state={state} myTeam={myTeam} onFinalStandings={onFinalStandings} />
+        : <WeekScoreboard state={state} myTeam={myTeam} onSeeAllActivity={onSeeAllActivity} onGoTo={onGoTo} />}
       {/* The one scoreboard on this screen: the week being played, then every finished week,
         * paged through on one card (Scott, 2026-10-16 and 2026-10-17).
         * See src/components/weekByWeek.jsx. */}

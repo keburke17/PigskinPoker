@@ -195,9 +195,9 @@ export function schemeEventsFor(view, teamId) {
  * Everything one message needs, or null when this team has nothing to be told.
  *
  * NULL IS A REAL ANSWER AND THE CALLER MUST RESPECT IT. A team with no roster for this
- * period was not dealt into it - in the playoffs that means knocked out, and issue #57
- * records the decision that a knocked-out team hears nothing further rather than
- * receiving an email about a week it is not playing.
+ * period was not dealt into it. Since 2026-12-14 every team is dealt every playoff week
+ * (the consolation group, OQ-46), so in the playoffs everybody is told; before that a
+ * knocked-out team held no roster and heard nothing further (issue #57).
  */
 export function factsFor(kind, view, teamId, now = Date.now(), extra = {}) {
   const team = teamOf(view, teamId);

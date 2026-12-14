@@ -100,10 +100,11 @@ describe("rescoreFinishedWeek", () => {
     expect(out.state).toBeUndefined();
   });
 
-  it("leaves playoff rounds alone for now", () => {
+  /* Playoff rounds take corrections since 2026-12-14 - tests/consolation.test.js. */
+  it("refuses a playoff round with no results", () => {
     const { state, rosters, stats } = scoredWeek();
     const out = rescoreFinishedWeek({ state, period: { type: "playoff", number: 1 }, rosters, oldStats: stats, newStats: stats });
-    expect(out.reason).toBe("not-regular");
+    expect(out.reason).toBe("no-results");
   });
 });
 

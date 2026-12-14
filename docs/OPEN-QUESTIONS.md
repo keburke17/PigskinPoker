@@ -3148,10 +3148,8 @@ Tuesday count, for how long, and how does anybody find out?
 - **The Rules tab has a Stat corrections section.** The commissioner's old line, "a
   finalized week can't be corrected", is gone.
 
-**Not built, on purpose:** playoff rounds. A correction to a playoff round, or one that
-would change who made the playoffs after the bracket was seeded, is not applied - that
-waits for the consolation bracket, where "the final seeding settles at Thursday 3am"
-(Scott, 2026-11-26) gets built. A starter line the commissioner typed by hand is never
+**Not built at first:** playoff rounds - built 2026-12-14 with the consolation group, OQ-46.
+A starter line the commissioner typed by hand is never
 overwritten. And a week whose scoring settings changed at Tuesday's deal cannot be
 replayed exactly, so its starters are held (logged on the server) rather than re-scored on
 the wrong settings; its bench and free agents still update.
@@ -3161,3 +3159,52 @@ reproduce), `server/statCorrections.js` (what changed), `runStatCorrections` in
 `server/operations.js` (run by the stats job every three hours, before the week's own
 pull), the `apply_stat_corrections` database function and `stat_corrections` table
 (migration `20261213000000`, **Kyle's `db:push`**), `src/components/statCorrections.jsx`.
+
+### OQ-46. The playoffs: everyone plays, the rest play for place. **[ANSWERED 2026-11-26 and 2026-12-14 by Scott; built 2026-12-14]**
+
+**The question.** Until now only the bracket was dealt in the playoffs and every other
+team's season ended. How should the playoffs work, and what does everyone else do?
+
+**The answer, as built** (the format Scott set out on 2026-11-26 in
+`docs/PLAN-AUTOMATIC-LEAGUES.md`, his answers and mockup rounds of 2026-12-14):
+
+- **Standings points only get you in.** "standing points only get you to the playoffs and
+  seeding. the fantasy points are what make you advance." Each round, the bracket teams
+  with the top fantasy scores move on; every round stands alone; no standings points are
+  paid in a playoff round. A dead-level score goes to the higher regular-season finish
+  (it used to read the bracket's own playoff standings points).
+- **Every team is dealt every playoff week.** The rest are the consolation group: the
+  teams that missed the cut, and each team knocked out from the next round on, playing for
+  final place on their fantasy points added up through the last playoff week.
+- **Final standings come in groups by how far a team got**; a group never passes the one
+  above it. Ties: the score in the week the team went out, then the regular-season finish.
+- **One-way steals**: a bracket team can steal from anyone, a consolation team only from
+  another consolation team.
+- **Every round settles at Thursday 3am.** Stat corrections reach playoff rounds, and a
+  correction to a round - or to the last regular week - moves teams between groups or
+  changes the champion. "there is no re deal if there is a stat correction that flip flops
+  teams in the standings."
+- **On screen** (mockup rounds, 2026-12-14): a playoff banner under the league name until
+  next season; a one-time pop-up when a league's playoffs start, in whatever week it chose
+  (option A, "at a glance", closed with an X and never shown again on that device, with a
+  link to the playoff rules); League opens on Playoffs ahead of Regular Season, showing the
+  bracket by live score with the cut line and every other group greyed out; Rules ->
+  Playoffs rewritten; after the last round the Week tab shows the champion, a 1-2-3 podium
+  and your own season, and League opens on Final Standings with a short, funny write-up for
+  every team. **Never "seed" on screen** - "you finished 3rd in the regular season".
+
+**Nothing new is stored.** A round's results carry every team, ranked bracket first, so a
+team was in a round's bracket exactly when its rank there is within the round's size.
+Who went out when, the consolation totals, the final places and the write-ups are worked
+out from the saved scores every time. `periods.participant_team_ids` still means the
+bracket. No migration.
+
+**Where:** `src/engine/standings.js` (`periodTeamIds`, `rankPlayoffRound`,
+`finalizePlayoffRound`, `settlePlayoffGroups`), `src/engine/schemes.js` (one-way steals),
+`src/engine/corrections.js` (`rescorePlayoffRound`), `src/engine/playoffStandings.js`,
+`src/recap/season.js`, `server/statCorrections.js`, `src/components/playoffs.jsx`.
+`tests/parity.test.js` records the difference; `tests/consolation.test.js` covers the rules.
+
+**Not built:** the pop-up's seen-flag is per device, like the welcome card. A league
+already in its playoffs under the old rules simply starts dealing everybody from its next
+round.

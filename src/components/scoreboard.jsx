@@ -23,6 +23,7 @@
 import { ICON, hostTitle, periodTitle, periodWord, projectCurrentPeriod, roundPoints, showingLive } from "../engine/index.js";
 import { WeekActivityCard } from "./activity.jsx";
 import { EmptyState, PeriodBanner } from "./atoms.jsx";
+import { myPlayoffStanding } from "./playoffs.jsx";
 
 
 const ordinal = (n) => {
@@ -63,6 +64,9 @@ function MyWeekCard({ state, team, rows, onGoTo }) {
    * 50.1 behind 54.9 printed as "4.799999999999997 behind". Live numbers made it common. */
   const behind = leader ? roundPoints(leader.rawScore - row.rawScore) : 0;
   const best = row.bestThisPeriod;
+  /* In a playoff round your place is in your own group: the bracket, or the consolation
+   * group playing for final place (2026-12-14). */
+  const po = myPlayoffStanding(state, team.id);
   return (
     <div className="pp-card pp-my-card">
       <div className="pp-score-hero">
@@ -76,8 +80,12 @@ function MyWeekCard({ state, team, rows, onGoTo }) {
           </div>
           <h2 className="pp-h2" style={{ marginBottom: 2 }}>{team.name}</h2>
           <div className="pp-sub" style={{ marginBottom: 0 }}>
-            {ordinal(row.rank)} of {rows.length}
-            {behind > 0 ? " - " + behind + " behind " + leader.teamName : row.rank === 1 ? " - leading" : ""}
+            {po
+              ? po.inBracket
+                ? ordinal(po.place) + " of " + po.of + " in the playoffs - " + (po.nextSize <= 1 ? "top score wins it all" : "top " + po.nextSize + " move on")
+                : ordinal(po.place) + " of " + po.of + " in the consolation group"
+              : <>{ordinal(row.rank)} of {rows.length}
+                {behind > 0 ? " - " + behind + " behind " + leader.teamName : row.rank === 1 ? " - leading" : ""}</>}
           </div>
         </div>
         <div className="pp-score-big">{row.rawScore}</div>

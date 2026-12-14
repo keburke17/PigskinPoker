@@ -56,7 +56,9 @@ export function rankTeamsWithTiebreak(rows) {
 
 /**
  * Which teams are playing the period that is currently open. The regular season is
- * everybody; a playoff round is only the teams still in the bracket.
+ * everybody - and since 2026-12-14 so is a playoff round: every team is dealt every
+ * playoff week, the teams still alive playing for the title and the rest for final place
+ * (the consolation group - see `rankPlayoffRound`). A table is whoever is seated.
  */
 export function periodTeams(state) {
   const activeIds = periodTeamIds(state);
@@ -77,7 +79,11 @@ export function periodTeams(state) {
  */
 export function periodTeamIds(state) {
   if (state.currentPeriod.type === "playoff") {
-    return (state.playoffConfig && state.playoffConfig.activeTeamIds) || [];
+    /* THE CONSOLATION GROUP (Scott, 2026-11-26, built 2026-12-14). Every team is dealt
+     * every playoff week. The bracket comes first, in its own order, and everybody else
+     * after it in league order - the order is what the deal's seed replays against. */
+    const alive = (state.playoffConfig && state.playoffConfig.activeTeamIds) || [];
+    return alive.concat((state.teams || []).map((t) => t.id).filter((id) => !alive.includes(id)));
   }
   /* A table's hand is whoever is seated at it - see src/engine/table.js. A season is
    * everybody, exactly as it has always been. */
@@ -186,6 +192,15 @@ export function periodScoreRows(state) {
 export function projectCurrentPeriod(state) {
   const rows = periodScoreRows(state);
   if (rows.length === 0) return { rows: [] };
+  /* A playoff round awards no standings points: the bracket first, by score, then the
+   * consolation group. `inPlayoffs` says which group a row is in. */
+  if (state.currentPeriod.type === "playoff") {
+    return {
+      rows: rankPlayoffRound(state, rows, (state.playoffConfig && state.playoffConfig.activeTeamIds) || []).map((r) =>
+        Object.assign({}, r, { standingsPoints: null })
+      ),
+    };
+  }
   const spArr = currentStandingsPointsArray(state, rows.length);
   return {
     rows: rankTeamsWithTiebreak(rows).map((r) =>
@@ -314,6 +329,7 @@ export function finalizeCurrentPeriod(state, rng = defaultRng) {
   if (teams.length === 0) {
     return { error: "No teams to finalize for this period." };
   }
+  if (isPlayoff) return finalizePlayoffRound(next, rng);
 
   const rows = periodScoreRows(next);
 
@@ -326,7 +342,7 @@ export function finalizeCurrentPeriod(state, rng = defaultRng) {
     const team = next.teams.find((t) => t.id === r.teamId);
     const standingsPoints = spArr[r.rank - 1] != null ? spArr[r.rank - 1] : 1;
     const isWeekWin = r.rank === topRank;
-    const cumKey = isPlayoff ? "playoffCumulative" : "cumulative";
+    const cumKey = "cumulative";
     if (!team[cumKey]) team[cumKey] = emptyCumulative();
     const cum = team[cumKey];
     cum.standingsPoints += standingsPoints;
@@ -388,51 +404,11 @@ export function finalizeCurrentPeriod(state, rng = defaultRng) {
     t.roster = null;
   });
 
-  if (isPlayoff) {
-    const cfg = next.playoffConfig;
-    const nextRoundSize = cfg.advancement[cfg.currentRoundIndex + 1];
-    if (nextRoundSize == null || nextRoundSize <= 1) {
-      // Down to a single team -> that team is champion. They never play a round alone.
-      const champ = ranked.find((r) => r.rank === 1);
-      cfg.completed = true;
-      cfg.champion = champ ? champ.teamId : null;
-      const champTeam = champ ? next.teams.find((t) => t.id === champ.teamId) : null;
-      next.activityLog.push({
-        id: uid("act", rng),
-        period: Object.assign({}, period),
-        periodLabel: periodLabel(period),
-        ts: nowStamp(),
-        type: "champion",
-        text: champTeam
-          ? ICON.trophy + " " + champTeam.name + " wins the Pigskin Poker championship!"
-          : "Playoffs complete.",
-      });
-    } else {
-      // take top nextRoundSize teams by rank (ties broken already by rankTeamsWithTiebreak)
-      const orderedIds = ranked
-        .slice()
-        .sort((a, b) => a.rank - b.rank)
-        .map((r) => r.teamId);
-      const advancingIds = orderedIds.slice(0, nextRoundSize);
-      cfg.activeTeamIds = advancingIds;
-      cfg.currentRoundIndex += 1;
-      next.currentPeriod = { type: "playoff", number: period.number + 1, phase: "pre-deal" };
-      const advTeamNames = advancingIds
-        .map((id) => (next.teams.find((t) => t.id === id) || {}).name)
-        .join(", ");
-      next.activityLog.push({
-        id: uid("act", rng),
-        period: next.currentPeriod,
-        periodLabel: periodLabel(next.currentPeriod),
-        ts: nowStamp(),
-        type: "advance",
-        text: "Advancing to " + periodLabel(next.currentPeriod) + ": " + advTeamNames + ".",
-      });
-    }
-  } else if (playoffsDueToStart(next, nextPeriodNflWeek(next))) {
+  /* A playoff round never reaches here - finalizePlayoffRound, below. */
+  if (playoffsDueToStart(next, nextPeriodNflWeek(next))) {
     /* The last regular week has just been scored, and the next NFL week is the one the
      * league nominated for its playoffs. Seed the bracket INSTEAD of opening week N+1,
-     * so no roster is ever dealt to a team that is out of it. Everything the bracket is
+     * so the bracket is set before the first playoff deal. Everything the bracket is
      * seeded from - standings points, week wins, the tiebreakers - was written a few
      * lines above, so the seeding reads the season complete. */
     const cfg = next.playoffConfig;
@@ -504,4 +480,228 @@ export function standingsThrough(weeklyResults, period) {
     tb: [t.cum.standingsPoints, t.cum.weekWins, t.cum.coachWins, t.cum.totalTDs, t.cum.totalYards, t.cum.bestPlayer ? t.cum.bestPlayer.points : 0],
   }));
   return rankTeamsWithTiebreak(rows);
+}
+
+/* ======================================================================== */
+/*  THE PLAYOFFS AND THE CONSOLATION GROUP (Scott, 2026-11-26 and 2026-12-14) */
+/* ======================================================================== */
+/*
+ * THE RULES. Standings points get a team into the playoffs and do nothing after that
+ * (Scott, 2026-12-14: "standing points only get you to the playoffs and seeding. the
+ * fantasy points are what make you advance"). Every team is dealt every playoff week.
+ * Each week the teams still alive with the highest FANTASY scores move on, 8 -> 4 -> 2
+ * -> champion; every week stands alone. Everybody else - the teams that missed the cut,
+ * and each team knocked out, from the week after - is the consolation group, playing for
+ * final place on fantasy points added up through the last playoff week.
+ *
+ * Nothing is stored that the scores do not already say. A round's results carry every
+ * team, ranked bracket first: a team was in a round's bracket exactly when its rank is
+ * within that round's size. So who went out when, the consolation totals and the final
+ * standings are all worked out from `weeklyResults` (src/engine/playoffStandings.js), and
+ * a stat correction that moves a score moves all of them with it (`settlePlayoffGroups`)
+ * - no re-deal (Scott, 2026-12-14: "there is no re deal if there is a stat correction
+ * that flip flops teams in the standings").
+ *
+ * TIES. Inside either group, a dead-level score goes to the team that finished higher in
+ * the regular season. Before 2026-12-14 a playoff tie read the bracket's own playoff
+ * standings points; standings points mean nothing in the playoffs now, so neither do
+ * those. This is a rules change, recorded in tests/parity.test.js and as OQ-46.
+ */
+
+/** Regular-season finish order, as ids - the order the bracket is seeded in. */
+export function seasonOrder(state) {
+  return rankTeamsWithTiebreak(
+    seasonStandingsRows(state).map((r) => ({ teamId: r.teamId, rawScore: r.rawScore, tb: r.tb }))
+  )
+    .slice()
+    .sort((a, b) => a.rank - b.rank)
+    .map((r) => r.teamId);
+}
+
+/** The ladder the league plays: its own, or the default for its bracket size. */
+export function playoffLadder(state) {
+  const cfg = (state && state.playoffConfig) || {};
+  if (Array.isArray(cfg.advancement) && cfg.advancement.length) return cfg.advancement;
+  return defaultAdvancement(Math.max(1, Number(cfg.bracketSize) || 1));
+}
+
+/** How many teams are alive in playoff round `n` (1-based). */
+export function playoffRoundSize(state, n) {
+  const ladder = playoffLadder(state);
+  const size = ladder[n - 1] != null ? ladder[n - 1] : 1;
+  return Math.max(1, Math.min(size, (state.teams || []).length));
+}
+
+/** How many playoff rounds the ladder plays - [8, 4, 2, 1] is three. */
+export function playoffRoundCount(state) {
+  return Math.max(1, playoffLadder(state).length - 1);
+}
+
+/**
+ * Rank one playoff round: the teams alive first, by score, then the consolation group,
+ * by score. Ranks run 1..N with no shared places, so the bracket is exactly ranks 1 to
+ * `aliveIds.length` and the cut line is never a tie. Rows need `teamId` and `rawScore`.
+ */
+export function rankPlayoffRound(state, rows, aliveIds) {
+  const order = seasonOrder(state);
+  const at = (id) => {
+    const i = order.indexOf(id);
+    return i < 0 ? order.length : i;
+  };
+  const alive = new Set(aliveIds || []);
+  const by = (a, b) => (b.rawScore - a.rawScore) || (at(a.teamId) - at(b.teamId));
+  const top = rows.filter((r) => alive.has(r.teamId)).sort(by);
+  const rest = rows.filter((r) => !alive.has(r.teamId)).sort(by);
+  return top
+    .map((r, i) => Object.assign({}, r, { rank: i + 1, inPlayoffs: true }))
+    .concat(rest.map((r, i) => Object.assign({}, r, { rank: top.length + i + 1, inPlayoffs: false })));
+}
+
+/* A finished playoff round, finalized INTO an already-cloned state. */
+function finalizePlayoffRound(next, rng) {
+  const period = next.currentPeriod;
+  const cfg = next.playoffConfig;
+  const alive = (cfg.activeTeamIds || []).slice();
+  const ranked = rankPlayoffRound(next, periodScoreRows(next), alive);
+  const label = periodLabel(period);
+  const results = ranked.map((r) => {
+    const entry = {
+      id: uid("res", rng),
+      period: Object.assign({}, period),
+      periodLabel: label,
+      teamId: r.teamId,
+      teamName: r.teamName,
+      rank: r.rank,
+      rawScore: r.rawScore,
+      /* Standings points mean nothing in the playoffs (Scott, 2026-12-14). */
+      standingsPoints: 0,
+      coachResult: r.coachResult,
+      tds: r.tds,
+      yards: r.yards,
+      bestPlayer: r.bestThisPeriod,
+    };
+    next.weeklyResults.push(entry);
+    return entry;
+  });
+  const bracket = results.filter((r) => r.rank <= alive.length);
+  const consolation = results.filter((r) => r.rank > alive.length);
+  const pts = (r) => r.teamName + " (" + r.rawScore + " pts)";
+  next.activityLog.push({
+    id: uid("act", rng),
+    period: Object.assign({}, period),
+    periodLabel: label,
+    ts: nowStamp(),
+    type: "result",
+    text:
+      label + " scored - " +
+      bracket.map((r) => "#" + r.rank + " " + pts(r)).join(", ") +
+      (consolation.length ? ". Top consolation score: " + pts(consolation[0]) : "") + ".",
+  });
+
+  next.statsEntry = {};
+  next.schemes = {};
+  next.lockedPlayerIds = {};
+  next.rosterLocked = false;
+  next.teams.forEach((t) => {
+    t.roster = null;
+  });
+
+  const nextSize = playoffLadder(next)[cfg.currentRoundIndex + 1];
+  if (nextSize == null || nextSize <= 1 || bracket.length <= 1) {
+    const champ = bracket[0] || null;
+    cfg.completed = true;
+    cfg.champion = champ ? champ.teamId : null;
+    next.activityLog.push({
+      id: uid("act", rng),
+      period: Object.assign({}, period),
+      periodLabel: label,
+      ts: nowStamp(),
+      type: "champion",
+      text: champ
+        ? ICON.trophy + " " + champ.teamName + " wins the Pigskin Poker championship!"
+        : "Playoffs complete.",
+    });
+    return { state: next };
+  }
+  const moving = bracket.slice(0, nextSize);
+  const out = bracket.slice(nextSize);
+  cfg.activeTeamIds = moving.map((r) => r.teamId);
+  cfg.currentRoundIndex += 1;
+  next.currentPeriod = { type: "playoff", number: period.number + 1, phase: "pre-deal" };
+  next.activityLog.push({
+    id: uid("act", rng),
+    period: next.currentPeriod,
+    periodLabel: periodLabel(next.currentPeriod),
+    ts: nowStamp(),
+    type: "advance",
+    text:
+      "Advancing to " + periodLabel(next.currentPeriod) + ": " + moving.map((r) => r.teamName).join(", ") + "." +
+      (out.length ? " Out, and now playing for final place: " + out.map((r) => r.teamName).join(", ") + "." : ""),
+  });
+  return { state: next };
+}
+
+/**
+ * Who is in the bracket of every playoff round, worked out again from the scores.
+ *
+ * Run after a stat correction (OQ-45 reaches the playoffs here). Round 1 is the top of the
+ * regular-season standings as they stand now; each finished round is ranked again from its
+ * saved scores, and the next round's bracket is its top. A team that moved in or out just
+ * changes group - nobody is re-dealt (Scott, 2026-12-14). The open round's bracket and the
+ * champion follow.
+ *
+ * @returns {{ state, moves: Array<{ round, in: string[], out: string[] }>, champion: { from, to }|null }}
+ */
+export function settlePlayoffGroups(state) {
+  const cfg = state && state.playoffConfig;
+  if (!cfg || !cfg.started) return { state, moves: [], champion: null };
+  const next = deepClone(state);
+  const ncfg = next.playoffConfig;
+  const byRound = new Map();
+  (next.weeklyResults || []).forEach((r) => {
+    if (!r.period || r.period.type !== "playoff") return;
+    if (!byRound.has(r.period.number)) byRound.set(r.period.number, []);
+    byRound.get(r.period.number).push(r);
+  });
+  const open = next.currentPeriod && next.currentPeriod.type === "playoff" && !byRound.has(next.currentPeriod.number)
+    ? next.currentPeriod.number
+    : null;
+  const last = Math.max(open || 0, 1, ...Array.from(byRound.keys()));
+  const moves = [];
+  let alive = seasonOrder(next).slice(0, playoffRoundSize(next, 1));
+  let champion = ncfg.champion || null;
+  for (let n = 1; n <= last; n++) {
+    const size = playoffRoundSize(next, n);
+    const rows = byRound.get(n);
+    let was;
+    if (rows) {
+      was = rows.filter((r) => r.rank <= size).map((r) => r.teamId);
+      rankPlayoffRound(next, rows, alive).forEach((r) => {
+        const entry = rows.find((e) => e.id === r.id);
+        if (entry) entry.rank = r.rank;
+      });
+    } else if (n === open) {
+      was = (ncfg.activeTeamIds || []).slice();
+      ncfg.activeTeamIds = alive.slice();
+    } else {
+      break;
+    }
+    const inn = alive.filter((id) => !was.includes(id));
+    const out = was.filter((id) => !alive.includes(id));
+    if (inn.length || out.length) moves.push({ round: n, in: inn, out });
+    if (!rows) break;
+    const ordered = rows.slice().sort((a, b) => a.rank - b.rank).filter((r) => r.rank <= size);
+    const nextSize = playoffLadder(next)[n];
+    if (nextSize == null || nextSize <= 1) {
+      if (ncfg.completed) champion = ordered[0] ? ordered[0].teamId : null;
+      break;
+    }
+    alive = ordered.slice(0, nextSize).map((r) => r.teamId);
+  }
+  let changed = null;
+  if (ncfg.completed && champion !== (cfg.champion || null)) {
+    changed = { from: cfg.champion || null, to: champion };
+    ncfg.champion = champion;
+  }
+  return { state: next, moves, champion: changed };
 }

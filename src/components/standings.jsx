@@ -51,48 +51,9 @@ export function StandingsTable({ rows, teams }) {
   );
 }
 
-export function PlayoffsPanel({ state }) {
-  const cfg = state.playoffConfig;
-  if (!cfg.started) {
-    return <EmptyState>Playoffs are TBD. The commissioner hasn't started them yet.</EmptyState>;
-  }
-  const roundResults = {};
-  state.weeklyResults.forEach((r) => {
-    if (r.period.type !== "playoff") return;
-    const key = r.period.number;
-    roundResults[key] = roundResults[key] || [];
-    roundResults[key].push(r);
-  });
-  const rounds = Object.keys(roundResults).map(Number).sort((a, b) => a - b);
-  return (
-    <div>
-      <p className="pp-sub" style={{ marginBottom: 10 }}>
-        Bracket size {cfg.bracketSize} | Advancement: {cfg.advancement.join(" -> ")}
-        {cfg.completed && cfg.champion ? <> {"|"} <strong style={{ color: "var(--gold-bright)" }}>Champion: {(state.teams.find(t => t.id === cfg.champion) || {}).name}</strong></> : null}
-      </p>
-      {rounds.length === 0 ? (
-        <EmptyState>Round 1 is set but no rounds have been finalized yet.</EmptyState>
-      ) : (
-        rounds.map((rn) => (
-          <div key={rn} className="pp-card pp-card-tight">
-            <h3 className="pp-h3">Playoff Round {rn}</h3>
-            <table className="pp-table">
-              <thead><tr><th style={{ width: 34 }}>#</th><th>Team</th><th style={{ textAlign: "right" }}>Score</th></tr></thead>
-              <tbody>
-                {roundResults[rn].slice().sort((a, b) => a.rank - b.rank).map((r) => (
-                  <tr key={r.id}><td>{r.rank}</td><td>{r.teamName}</td><td style={{ textAlign: "right", fontFamily: "var(--font-mono)" }}>{r.rawScore}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ))
-      )}
-      {!cfg.completed ? (
-        <p className="pp-sub">Currently active in the bracket: {cfg.activeTeamIds.map((id) => (state.teams.find(t => t.id === id) || {}).name).join(", ")}</p>
-      ) : null}
-    </div>
-  );
-}
+/* League -> Playoffs moved to src/components/playoffs.jsx with the consolation group
+ * (2026-12-14). Re-exported so anything importing it from here still finds it. */
+export { PlayoffsPanel } from "./playoffs.jsx";
 
 /* The full log, every week of it. Unchanged in what it shows and in what order; the row
  * itself moved to activity.jsx on 2026-09-08 (OQ-20) so that this screen and the week

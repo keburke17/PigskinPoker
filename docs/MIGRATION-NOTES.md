@@ -2506,3 +2506,18 @@ feed changed.
   `db:push`**; without it the job logs an error per league and changes nothing.
 
 **Parity** is untouched: nothing a live week does changed.
+
+## The consolation group: everyone plays the playoffs (2026-12-14, OQ-46)
+
+A rules change, Scott's. Every team is now dealt every playoff week; the bracket moves on by
+fantasy score alone (a dead-level score to the higher regular-season finish), no standings
+points are paid in a playoff round, the rest play for final place on added-up fantasy points,
+steals are one-way, and final standings come in groups by how far a team got. Stat
+corrections now reach playoff rounds and can move teams between groups, with no re-deal.
+
+`tests/parity.test.js` still replays the artifact's regular season and its seeded bracket
+exactly, and stops comparing there: from the first playoff deal the two games differ on
+purpose. Nothing new is stored and there is no migration - who was in each round's bracket
+is read back from the ranks a round's results carry (bracket first), and
+`periods.participant_team_ids` keeps meaning the bracket. A league already in its playoffs
+under the old rules starts dealing everybody from its next round.
