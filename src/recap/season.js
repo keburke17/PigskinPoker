@@ -30,20 +30,21 @@ function hash(str) {
   return h >>> 0;
 }
 
-/* Headlines and sentences, by how the season ended. {name} {season} {score} {other} {by}
- * {total} {round} {wins} {steals} {best} {bestPts} are filled in; a line naming a fact the
- * team does not have is skipped. */
+/* Headlines and sentences, by how the season ended. {season} is where the team finished the
+ * REGULAR season and {place} its final place - every line says which it means, so nobody
+ * reads "came in 4th" and wonders 4th of what. {total} is a team's consolation points.
+ * A line naming a fact the team does not have is skipped. Never "seed". */
 const HEADLINES = {
   champion: [
-    "The trophy never left the building.",
     "Champions. Say it slowly.",
-    "Put the ring on it.",
-    "Last team standing, first name on the trophy.",
+    "Put it on the mantel.",
+    "Last team standing.",
+    "The trophy has a new home.",
   ],
   runnerUp: [
-    "So close you could taste the cardboard.",
     "Silver. Shiny, but silver.",
-    "One week from glory, one week too short.",
+    "One win from the trophy.",
+    "So close you could taste the cardboard.",
   ],
   final: [
     "Made the last round. Didn't make the last laugh.",
@@ -53,24 +54,22 @@ const HEADLINES = {
     "Bittersweet, heavy on the bitter.",
     "Knocked out, not knocked down.",
     "The bracket giveth, the bracket taketh away.",
-    "Close enough to smell it.",
-    "Gone, but not quietly.",
     "One bad Sunday. That's all it took.",
     "In the dance, out of the dance.",
     "The playoffs were fun while they lasted.",
+    "Gone, but not quietly.",
+    "So close. So, so close.",
   ],
   missedTop: [
     "Too late, too good.",
     "Peaked the moment it stopped counting.",
     "The best team nobody had to play.",
-    "Hot in December, home in January.",
   ],
   missed: [
     "Wait till next year.",
     "A season to forget. Here's a reminder.",
     "Building for the future. Allegedly.",
     "Character-building stuff.",
-    "Played every week. Counted for none of them.",
     "The cut line sends its regards.",
   ],
   last: [
@@ -82,48 +81,58 @@ const HEADLINES = {
 const OPENERS = {
   champion: [
     "Finished {season} in the regular season, then won the title game {score} to {other}.",
-    "Came in {season}, left as champion - {score} to {other} when it mattered.",
+    "{season} in the regular season, champion when it counted - {score} to {other} in the final.",
   ],
   runnerUp: [
-    "Got in {season} and made it all the way to the title game, then lost it {score} to {other}.",
-    "Finished {season}, fought through to the final, and came up {by} points short.",
+    "Finished {season} in the regular season and made it to the title game, then lost it {score} to {other}.",
+    "Finished {season} in the regular season, fought through to the final, and came up {by} points short.",
   ],
   final: [
     "Reached the final round and scored {score}. It wasn't enough.",
   ],
   out: [
-    "Went out in Round {round}, {by} points from moving on, then put up {total} points to finish {place}.",
-    "Missed moving on in Round {round} by {by} points. Played out the string for {place} with {total} points.",
-    "Round {round} ended the title run. The consolation run that followed: {total} points and {place} place.",
-    "Got in {season}, went out in Round {round}, and scored {total} the rest of the way for {place}.",
-    "A Round {round} exit, {by} points short. Then {total} points and a {place}-place finish.",
-    "The title run stopped in Round {round}. {total} points after that was good for {place}.",
-    "Knocked out in Round {round}. Picked itself up for {total} points and {place} place.",
+    "Lost in Round {round}, {by} points short of moving on, then scored {total} the rest of the way to finish {place}.",
+    "Missed moving on in Round {round} by {by} points, then played out the string for {place} place.",
+    "Round {round} ended the title run. Then {total} points in the consolation group, good for {place} place.",
+    "Went out in Round {round} by {by} points. Picked itself up for {total} more and {place} place.",
   ],
   missedTop: [
-    "Missed the playoffs, then had the top consolation score {topWord}. Finished {place} with {total} points.",
-    "Didn't make the cut, then topped the consolation group {topWord}, with nobody worried. {place} with {total}.",
-    "Finished {season}, just outside, then led the consolation group {topWord}. {total} points, {place} place.",
+    "Finished {season} in the regular season, missed the playoffs, then had the best consolation week {topWord}. Final place: {place}.",
+    "Missed the playoffs, then put up the best consolation score {topWord}. Nobody had to worry. Final place: {place}.",
   ],
   missed: [
-    "Finished {season} in the regular season and {place} overall, with {total} consolation points.",
-    "Missed the cut in {season} and played for pride: {total} points, {place} place.",
-    "Watched the playoffs from the consolation group: {total} points, {place} place.",
-    "Outside the cut at {season}. {total} points across the playoff weeks for {place}.",
+    "Finished {season} in the regular season, missed the playoffs, and played for pride: {total} points and {place} place.",
+    "Missed the cut at {season} in the regular season and finished {place} overall with {total} consolation points.",
+    "Watched the playoffs from the consolation group: {total} points and {place} place.",
   ],
   last: [
-    "Last place, {total} consolation points. On the bright side, a fresh deal next September.",
+    "Finished last with {total} consolation points. On the bright side, a fresh deal next season.",
     "Finished {place}. The only way from here is up.",
   ],
 };
 
+/* One fact from the regular season to close on, the first that fits. Where a fact has
+ * several lines, no two teams in the league get the same one. */
 const CLOSERS = [
-  { need: "steals", min: 8, text: "Stole {steals} players along the way. A career in crime remains an option." },
-  { need: "steals", min: 1, text: "{steals} steal{s} on the season." },
-  { need: "wins", min: 4, text: "{wins} week wins in the regular season, which is not nothing." },
-  { need: "wins", min: 1, text: "{wins} week win{ws} in the regular season." },
-  { need: "best", min: 30, text: "Best single game: {best}, {bestPts} points." },
-  { need: "none", min: 0, text: "No week wins. No regrets. Some regrets." },
+  { when: (c) => c.champion && c.wins === 0, text: ["Didn't win a single regular-season week. Didn't need to."] },
+  { when: (c) => !c.champion && c.leadsWins && c.wins >= 3, text: ["Led the league with {wins} week wins in the regular season. The playoffs didn't care."] },
+  { when: (c) => c.steals >= 5, text: [
+    "{steals} steals on the season. Lock your doors.",
+    "{steals} steals on the season. The league would like its players back.",
+    "{steals} steals on the season. Nobody's roster was safe.",
+    "{steals} steals on the season. Sticky fingers.",
+    "{steals} steals on the season. Wanted in several group chats.",
+    "{steals} steals on the season. Never met a roster it didn't like.",
+  ] },
+  { when: (c) => c.bestPts >= 30, text: [
+    "Best single game: {best}, {bestPts} points in {bestWeek}. Frame it.",
+    "{best} put up {bestPts} points in {bestWeek}. Still the high point.",
+    "The highlight: {best}, {bestPts} points in {bestWeek}.",
+    "{best}'s {bestPts} points in {bestWeek} is the one they'll talk about.",
+  ] },
+  { when: (c) => c.wins >= 1, text: ["{wins} week win{ws} in the regular season."] },
+  { when: (c) => c.steals >= 1, text: ["{steals} steal{s} on the season."] },
+  { when: () => true, text: ["No week wins, no steals. A quiet year."] },
 ];
 
 function fill(text, f) {
@@ -157,8 +166,10 @@ export function seasonWriteUps(state) {
   const ladder = playoffLadder(state);
   const lastRound = pic.rounds;
   const used = new Set();
+  const closerUsed = new Set();
   const out = {};
   const order = seasonOrder(state);
+  const mostWins = Math.max(0, ...(state.teams || []).map((t) => (t.cumulative && t.cumulative.weekWins) || 0));
   const finalRows = (state.weeklyResults || [])
     .filter((r) => r.period && r.period.type === "playoff" && r.period.number === lastRound)
     .sort((a, b) => a.rank - b.rank);
@@ -192,6 +203,7 @@ export function seasonWriteUps(state) {
       s: steals === 1 ? "" : "s",
       best: best ? best.name : null,
       bestPts: best ? one(best.points) : null,
+      bestWeek: best && best.periodLabel ? best.periodLabel : "one week",
       topWeeks: topWeeks || null,
       topWord: topWeeks === 1 ? "once" : topWeeks === 2 ? "twice" : topWeeks ? topWeeks + " times" : null,
     };
@@ -211,13 +223,20 @@ export function seasonWriteUps(state) {
 
     const h = hash(seed + ":" + x.teamId);
     const headline = pick(HEADLINES[situation], h, used, f);
-    const opener = pick(OPENERS[situation], h >>> 3, used, f);
-    const closer = CLOSERS.find((c) =>
-      c.need === "steals" ? steals >= c.min : c.need === "wins" ? (cum.weekWins || 0) >= c.min : c.need === "best" ? !!best && best.points >= c.min : true
-    );
+    const raw = pick(OPENERS[situation], h >>> 3, used, f);
+    const opener = raw.charAt(0).toUpperCase() + raw.slice(1);
+    const facts = {
+      champion: situation === "champion",
+      wins: cum.weekWins || 0,
+      leadsWins: (cum.weekWins || 0) >= mostWins,
+      steals,
+      bestPts: best ? Number(best.points) || 0 : 0,
+    };
+    const closer = CLOSERS.find((c) => c.when(facts));
+    const closing = pick(closer.text, h >>> 5, closerUsed, f);
     out[x.teamId] = {
       headline,
-      text: opener + " " + fill(closer.text, f),
+      text: opener + " " + closing,
       place: x.place,
       kind: x.kind,
       situation,

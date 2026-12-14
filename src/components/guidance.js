@@ -129,9 +129,26 @@ export function nextStep(state, role, team) {
   /* A table (issue #75) gets its own wording: a dealer, players, seats and hands. A
    * season's sentences below are untouched by it. */
   if (isTable(state)) return role === "commissioner" ? dealerStep(state) : playerStep(state, team);
+  const over = seasonOverStep(state);
+  if (over) return over;
   return role === "commissioner"
     ? commissionerStep(state)
     : managerStep(state, team);
+}
+
+/* Once the champion is crowned there is nothing left to deal or pick until next season,
+ * so neither the next-step box nor the welcome card may say "your roster lands when Round
+ * 2 is dealt" (OQ-46). */
+function seasonOverStep(state) {
+  const cfg = state && state.playoffConfig;
+  if (!cfg || !cfg.completed) return null;
+  const champ = (state.teams || []).find((t) => t.id === cfg.champion);
+  return {
+    headline: "The season is over.",
+    detail: (champ ? champ.name + " won the championship. " : "") +
+      "The League tab has every team's final place and season. The next deal comes with next season.",
+    tab: null,
+  };
 }
 
 /* ------------------------------ table mode ------------------------------ */
@@ -378,6 +395,8 @@ function managerStep(state, team) {
  * Returns { headline, detail, tab } like nextStep.
  */
 export function welcomeMove(state, team) {
+  const over = seasonOverStep(state);
+  if (over) return over;
   const phase = state.currentPeriod.phase;
   const period = periodName(state);
 

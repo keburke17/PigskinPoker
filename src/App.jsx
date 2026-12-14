@@ -709,7 +709,10 @@ export default function App() {
   const myRecap = myTeam && recapBox ? recapBox.byTeam[myTeam.id] || null : null;
   const wedBanner = wednesdayBanner(state);
   const recapKey = myRecap ? String(state._meta.seasonId) + ":" + recapBox.week : null;
-  const showRecap = !!myRecap && !showWelcome && (
+  /* Not once the champion is crowned: the season's own write-up is on the Week tab then,
+   * and a regular week's recap saying "On to Week 3" would be out of date. */
+  const seasonOver = !!(state && state.playoffConfig && state.playoffConfig.completed);
+  const showRecap = !!myRecap && !showWelcome && (recapReopened === recapKey || !seasonOver) && (
     recapReopened === recapKey ||
     (recapClosed !== recapKey && !hasSeenRecap(accountId, leagueId, recapKey))
   );
