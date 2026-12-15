@@ -2350,9 +2350,11 @@ function applyFinalize({ feed, by = "commissioner" } = {}) {
           .from("periods")
           .update({ phase: "finalized", finalized_at: finalizedAt })
           .eq("id", ctx.period.id);
-        /* OQ-45: a regular week keeps taking stat corrections until the first Thursday
-         * 3am. Its own write, so a database without the column yet still finalizes. */
-        if (ctx.period.type === "week") {
+        /* OQ-45: a scored week keeps taking stat corrections until the first Thursday
+         * 3am - and since 2026-12-14 a playoff round does too, which is how a round
+         * settles (OQ-46). Its own write, so a database without the column yet still
+         * finalizes. */
+        if (ctx.period.type === "week" || ctx.period.type === "playoff") {
           const closes = correctionsCloseAt(finalizedAt, zoneOf(ctx.rows.leagues[0]));
           const stamped = await client.from("periods").update({ corrections_close_at: closes }).eq("id", ctx.period.id);
           if (stamped && stamped.error) console.log("[corrections] close time not saved -", stamped.error.message);
@@ -2933,7 +2935,7 @@ export async function runStatCorrections(db, { leagueId, rows, feed, now = Date.
         out.push({ week: period.number, skipped: "the feed has nothing for NFL week " + period.nfl_week });
         continue;
       }
-      const { payload, summary } = planStatCorrections({
+      const { payload, settle, summary } = planStatCorrections({
         rows,
         view,
         rehydrate: hydrate,
@@ -2954,6 +2956,24 @@ export async function runStatCorrections(db, { leagueId, rows, feed, now = Date.
       if (error) {
         out.push({ ...summary, error: error.message });
         continue;
+      }
+      /* The playoff groups a correction moved (OQ-46): the open round's bracket and the
+       * champion. Written after the payload, which has already claimed the week. Nobody
+       * is re-dealt - every team already holds a roster. */
+      if (settle) {
+        const uuidOf = new Map(rows.teams.map((t) => [t.legacy_id, t.id]));
+        if (settle.activeTeamIds && current.type === "playoff") {
+          const ids = settle.activeTeamIds.map((id) => uuidOf.get(id)).filter(Boolean);
+          const { error: e1 } = await db.from("periods").update({ participant_team_ids: ids }).eq("id", current.id);
+          if (e1) console.log("[corrections] playoff bracket not saved -", e1.message);
+        }
+        if (settle.champion !== undefined) {
+          const { error: e2 } = await db
+            .from("seasons")
+            .update({ champion_team_id: settle.champion ? uuidOf.get(settle.champion) ?? null : null })
+            .eq("id", rows.seasons[0].id);
+          if (e2) console.log("[corrections] champion not saved -", e2.message);
+        }
       }
       out.push(summary);
       /* One week a pass. A second open week (a late-scored one overlapping the next) is

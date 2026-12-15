@@ -34,8 +34,32 @@ import {
   isTable,
   kickoffsFor,
   lineupLockMode,
+  placeWord,
+  playoffLadder,
+  playoffWeekSpan,
   standardSchemeDeadlineWords as schemeDeadlineWords,
 } from "../engine/index.js";
+
+/**
+ * Who finishes where, by how far they got - the table in Rules -> Playoffs (Scott's
+ * mockup, 2026-12-14). Read from the league's own ladder, team count and start week.
+ */
+export function playoffPlacesTable(state) {
+  const ladder = playoffLadder(state);
+  const teamCount = (state.teams || []).length;
+  const rounds = Math.max(1, ladder.length - 1);
+  const span = playoffWeekSpan(state.playoffConfig && state.playoffConfig.startNflWeek, ladder);
+  const wk = (n) => (span ? "Week " + (span.firstWeek + n - 1) : "Round " + n);
+  const weeks = (a, b) => (a === b ? wk(a) : span ? "Weeks " + (span.firstWeek + a - 1) + " - " + (span.firstWeek + b - 1) : "Rounds " + a + " - " + b);
+  const range = (a, b) => (a === b ? placeWord(a) : b === a + 1 ? placeWord(a) + ", " + placeWord(b) : placeWord(a) + " - " + placeWord(b));
+  const size = (n) => Math.min(ladder[n - 1] || 1, teamCount || ladder[n - 1] || 1);
+  const rows = [{ places: range(1, size(rounds)), who: rounds === 1 ? "The playoff week" : "The championship week" }];
+  for (let k = rounds - 1; k >= 1; k--) {
+    if (size(k) > size(k + 1)) rows.push({ places: range(size(k + 1) + 1, size(k)), who: "Out in Round " + k + " - " + weeks(k + 1, rounds) + " points" });
+  }
+  if (teamCount > size(1)) rows.push({ places: range(size(1) + 1, teamCount), who: "Missed the cut - " + weeks(1, rounds) + " points" });
+  return rows;
+}
 
 export function RuleCard({ title, children }) {
   return (
@@ -53,7 +77,7 @@ function oddsWords(weight) {
   return (words[weight] || weight + " times") + " as likely";
 }
 
-export function RulesTab({ state, role }) {
+export function RulesTab({ state, role, initialOpen }) {
   /* Merged over the defaults so a league whose config predates the 2026-08-28 split
    * still reads out real numbers rather than blanks - the same fallback the engine
    * uses when it scores. */
@@ -68,7 +92,7 @@ export function RulesTab({ state, role }) {
   const first = firstKickoff(kickoffsFor(state));
   const schemeClock = autoProcessSchemes(state);
   const dealClock = autoAdvanceWeek(state);
-  const [open, setOpen] = useState("scoring");
+  const [open, setOpen] = useState(initialOpen || "scoring");
 
   const yardsSummary = cfg.rushYardsPerPoint === cfg.recYardsPerPoint
     ? cfg.passYardsPerPoint + " pass yds / " + cfg.rushYardsPerPoint + " rush-rec yds a point"
@@ -77,12 +101,17 @@ export function RulesTab({ state, role }) {
   let playoffSummary = null;
   let playoffLine = null;
   if (!table) {
-    if (pc.started) {
-      playoffSummary = "Underway - " + pc.bracketSize + " teams";
-      playoffLine = <>The playoffs are underway: <strong>{pc.bracketSize}</strong> teams, {pc.advancement.join(" " + ARROW + " ")}.</>;
+    const span = playoffWeekSpan(pc.startNflWeek, playoffLadder(state));
+    const weeks = span ? (span.firstWeek === span.lastWeek ? "Week " + span.firstWeek : "Weeks " + span.firstWeek + " - " + span.lastWeek) : "";
+    if (pc.completed) {
+      playoffSummary = "Over - the champion is crowned";
+      playoffLine = <>The playoffs are over. Everyone finished in groups by how far they got.</>;
+    } else if (pc.started) {
+      playoffSummary = pc.bracketSize + " teams" + (weeks ? ", " + weeks : "") + " - underway";
+      playoffLine = <>The playoffs are on: the top <strong>fantasy scores</strong> move on, {playoffLadder(state).slice(0, -1).join(" " + ARROW + " ")} {ARROW} champion. Everyone else plays for final place.</>;
     } else if (pc.startNflWeek != null) {
-      playoffSummary = "Top " + pc.bracketSize + ", NFL Week " + pc.startNflWeek;
-      playoffLine = <>Top <strong>{pc.bracketSize}</strong> make the playoffs in <strong>NFL Week {pc.startNflWeek}</strong>.</>;
+      playoffSummary = pc.bracketSize + " teams" + (weeks ? ", " + weeks : "");
+      playoffLine = <>Top <strong>{pc.bracketSize}</strong> make the playoffs in <strong>NFL Week {pc.startNflWeek}</strong>. Everyone keeps playing - the rest for final place.</>;
     } else {
       playoffSummary = "No start week set yet";
       playoffLine = <>Playoffs: your commissioner has not set a start week yet.</>;
@@ -196,15 +225,26 @@ export function RulesTab({ state, role }) {
           id: "playoffs",
           title: "Playoffs",
           summary: playoffSummary,
+          /* REWRITTEN 2026-12-14 for the consolation group (Scott's mockup, OQ-46). */
           body: [
-            pc.started || pc.startNflWeek == null
-              ? null
-              : "Top " + pc.bracketSize + " after the regular season. Starts NFL Week " + pc.startNflWeek + ".",
             pc.startNflWeek == null && !pc.started
-              ? "Your commissioner sets the start week; until then there are no playoffs."
-              : (pc.advancement || []).join(" teams, then ") + (pc.advancement && pc.advancement[pc.advancement.length - 1] === 1 ? " champion." : " teams."),
-            "Same weekly cycle, scored round by round.",
-            "Miss the cut and your season is over.",
+              ? "Your commissioner sets the playoff start week; until then there are no playoffs."
+              : null,
+            <><strong>Who gets in.</strong> The top {pc.bracketSize} in the regular-season standings make the playoffs{pc.startNflWeek != null ? ", starting NFL Week " + pc.startNflWeek : ""}. Standings points decide who gets in.</>,
+            <><strong>Who moves on.</strong> Each week the playoff teams with the highest <strong>fantasy scores</strong> move on: {playoffLadder(state).slice(0, -1).join(" " + ARROW + " ")} {ARROW} Champion. Every week stands alone; nothing carries over. A dead-level score goes to the team that finished higher in the regular season.</>,
+            <><strong>Everyone plays every week.</strong> All {teamCount} teams are dealt a roster and play a scheme every playoff week. Missed the cut, or knocked out? You&apos;re in the consolation group, playing for your final place.</>,
+            <><strong>Steals.</strong> A playoff team can steal from anyone. A consolation team can only steal from another consolation team. Blocks and redraws work the same for everyone.</>,
+            <><strong>Final standings.</strong> Teams finish in groups by how far they got, and a group never passes the one above it. Inside a group, the most fantasy points from the week you joined the consolation group wins.</>,
+            <table key="places" className="pp-po-places">
+              <thead><tr><th>Places</th><th>Who</th></tr></thead>
+              <tbody>
+                {playoffPlacesTable(state).map((r) => (
+                  <tr key={r.places}><td>{r.places}</td><td>{r.who}</td></tr>
+                ))}
+              </tbody>
+            </table>,
+            <><strong>Ties.</strong> The score from the week the team went out, then where it finished in the regular season.</>,
+            <><strong>Stat corrections.</strong> Each round is scored Tuesday. A correction before Thursday 3am can change who moved on - teams just switch groups, nobody is re-dealt. The champion is official at Thursday 3am after the last round.</>,
           ],
         },
     {

@@ -84,3 +84,35 @@ export function markRecapSeen(accountId, leagueId, week) {
     /* Non-fatal: at worst the recap pops up once more. */
   }
 }
+
+/* -------------------------------------------------------------------------
+ * The playoffs pop-up (Scott, 2026-12-14): shown once, when a league's playoffs start,
+ * and never again once it is closed. Per device, for the welcome card's reason - the
+ * alternative is a column and a migration, and the worst a new phone can do is show it
+ * one more time. Keyed on the season, so next year's playoffs pop up again.
+ * ------------------------------------------------------------------------- */
+const PLAYOFF_KEY = "pigskin_playoffs_seen_v1";
+
+function readPlayoffs() {
+  try {
+    const raw = globalThis.localStorage?.getItem(PLAYOFF_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function hasSeenPlayoffIntro(accountId, leagueId, seasonId) {
+  return readPlayoffs()[slot(accountId, leagueId)] === String(seasonId);
+}
+
+export function markPlayoffIntroSeen(accountId, leagueId, seasonId) {
+  try {
+    const all = readPlayoffs();
+    all[slot(accountId, leagueId)] = String(seasonId);
+    globalThis.localStorage?.setItem(PLAYOFF_KEY, JSON.stringify(all));
+  } catch {
+    /* Non-fatal: at worst the pop-up shows once more. */
+  }
+}

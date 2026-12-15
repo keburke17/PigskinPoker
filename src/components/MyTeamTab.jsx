@@ -12,8 +12,21 @@ import { PeriodBanner } from "./atoms.jsx";
 import { LineupEditor } from "./lineup.jsx";
 import { SchemeForm } from "./scheme.jsx";
 import { NextStepNote } from "./WelcomeOverlay.jsx";
+import { YourSeasonCard } from "./playoffs.jsx";
 
-export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, onGoTo }) {
+export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, onGoTo, onFinalStandings }) {
+  /* Once the champion is crowned the season is over and nothing more is dealt (Scott,
+   * 2026-12-14), so there is no lineup to set and no scheme to pick - just your season. */
+  if (state.playoffConfig && state.playoffConfig.completed) {
+    return (
+      <div>
+        <PeriodBanner state={state} />
+        {onGoTo ? <NextStepNote state={state} role="manager" team={team} onGoTo={onGoTo} /> : null}
+        <YourSeasonCard state={state} myTeam={team} onFinalStandings={onFinalStandings} />
+        <p className="pp-sub" style={{ marginTop: 8 }}>Your last lineup, and every week before it, is on the Rosters tab.</p>
+      </div>
+    );
+  }
   const dealt = state.currentPeriod.phase !== "pre-deal";
   const schemeDisabled = !team.roster || state.rosterLocked;
   /* Both of these used to stop at the fact and leave the person to guess what it meant

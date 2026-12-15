@@ -241,6 +241,12 @@ export async function persistBlob(db, previous, blob, opts) {
     if (CURRENT_PERIOD_ONLY.has(table)) {
       // Absent AND outside this period means unseen, not deleted. Leave it alone.
       if (!curPeriodId) continue;
+      /* A FINISHED current period is the same: its rosters and stat lines are history, not
+       * the blob's. This is the last playoff round once the champion is crowned - the one
+       * finalize that opens no next week - whose blob carries no rosters, so this pass used
+       * to delete the title round's rosters and every player's line in it (OQ-46,
+       * 2026-12-14), leaving the Rosters tab empty and a stat correction nothing to fix. */
+      if (blob.currentPeriod && blob.currentPeriod.phase === "finalized") continue;
       absent = absent.filter((r) => r.period_id === curPeriodId);
     }
     const gone = absent.map((r) => r.id);

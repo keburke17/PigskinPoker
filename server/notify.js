@@ -365,8 +365,8 @@ export async function notifyLeague(db, {
       const teamId = legacyOf.get(r.teamId);
       if (!teamId) continue;
       const facts = factsFor(kind, view, teamId, now, extra);
-      /* Null means this team has nothing to be told - not dealt into this period, which
-       * in the playoffs means knocked out. Issue #57: they hear nothing further. */
+      /* Null means this team has nothing to be told - not dealt into this period. In the
+       * playoffs every team is dealt since 2026-12-14 (OQ-46), so everybody hears. */
       if (!facts) continue;
       withFacts.push({ userId: r.userId, teamId: r.teamId, facts });
     }

@@ -523,12 +523,12 @@ describe("parity with the original artifact", () => {
     it("plays a full season identically (5 weeks + playoffs to a champion), seed " + SEED, () => {
       freezeClock();
 
-      const fillStats = (E, s, seed) => {
+      const fillStats = (E, s, seed, only = null) => {
         const rng = N.seededRng(seed);
-        const ids =
-          s.currentPeriod.type === "playoff"
+        const ids = only ||
+          (s.currentPeriod.type === "playoff"
             ? s.playoffConfig.activeTeamIds
-            : s.teams.map((t) => t.id);
+            : s.teams.map((t) => t.id));
         s.statsEntry = {};
         ids.forEach((tid) => {
           const t = s.teams.find((x) => x.id === tid);
@@ -584,27 +584,31 @@ describe("parity with the original artifact", () => {
           ? E.startPlayoffs(st, 4, [4, 2, 1])
           : E.startPlayoffs(st, 4, [4, 2, 1], R(7000));
 
+        const seeded = JSON.parse(JSON.stringify(st));
+
         let guard = 0;
         while (!st.playoffConfig.completed && guard++ < 10) {
-          const ids = st.playoffConfig.activeTeamIds;
+          /* The artifact deals the bracket alone; since 2026-12-14 every team is dealt
+           * every playoff week (OQ-46), so the new engine is asked who plays. */
+          const ids = isLegacy ? st.playoffConfig.activeTeamIds : N.periodTeamIds(st);
           if (isLegacy) Math.random = R(8000 + guard);
           const d = isLegacy ? E.dealRosters(st, ids) : E.dealRosters(st, ids, R(8000 + guard));
           Object.entries(d.rosters).forEach(([id, ro]) => {
             st.teams.find((t) => t.id === id).roster = ro;
           });
           st.currentPeriod.phase = "dealt";
-          fillStats(E, st, SEED + 8000 + guard);
+          fillStats(E, st, SEED + 8000 + guard, isLegacy ? null : ids);
           if (isLegacy) Math.random = R(9000 + guard);
           const f = isLegacy
             ? E.finalizeCurrentPeriod(st)
             : E.finalizeCurrentPeriod(st, R(9000 + guard));
           st = f.state;
         }
-        return st;
+        return { seeded, end: st };
       };
 
-      const legacyEnd = play(L, true);
-      const newEnd = play(N, false);
+      const { seeded: legacySeeded, end: legacyEnd } = play(L, true);
+      const { seeded: newSeeded, end: newEnd } = play(N, false);
 
       // Sanity: the simulation actually reached a champion.
       expect(legacyEnd.playoffConfig.completed).toBe(true);
@@ -622,9 +626,25 @@ describe("parity with the original artifact", () => {
        * alone, and a whole season replaying to the same champion, with the same weekly
        * results, is that answer holding. The new per-category math is covered in
        * tests/scoring.test.js instead. */
-      expect(withoutSplitKeys(newEnd)).toEqual(legacyEnd);
-      expect(newEnd.playoffConfig.champion).toBe(legacyEnd.playoffConfig.champion);
-      expect(newEnd.weeklyResults).toEqual(legacyEnd.weeklyResults);
+      /* INTENDED DIFFERENCE - THE CONSOLATION GROUP (OQ-46, Scott 2026-11-26 and
+       * 2026-12-14). The regular season and the seeded bracket must still match the
+       * artifact exactly. From the first playoff deal they part on purpose: every team is
+       * dealt every playoff week, not just the bracket; the bracket moves on by fantasy
+       * score alone, a dead-level score going to the higher regular-season finish (the
+       * artifact read the bracket's playoff standings points); no standings points are
+       * paid in a playoff round; and the teams outside the bracket play for final place.
+       * So the comparison stops at the seeding, and the new engine's own playoff run is
+       * checked for being that game instead. */
+      expect(withoutSplitKeys(newSeeded)).toEqual(legacySeeded);
+
+      expect(newEnd.playoffConfig.completed).toBe(true);
+      expect(newSeeded.playoffConfig.activeTeamIds).toContain(newEnd.playoffConfig.champion);
+      const regular = (r) => r.period.type === "week";
+      expect(newEnd.weeklyResults.filter(regular)).toEqual(legacyEnd.weeklyResults.filter(regular));
+      const rounds = newEnd.weeklyResults.filter((r) => r.period.type === "playoff");
+      /* 6 teams, [4, 2, 1]: two rounds, every team scored in each. */
+      expect(rounds).toHaveLength(12);
+      expect(rounds.every((r) => r.standingsPoints === 0)).toBe(true);
     });
   }
 });

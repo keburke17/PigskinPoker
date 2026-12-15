@@ -649,6 +649,35 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
     expect(await countIn("roster_slots", week2)).toBe(slotsBefore);
   });
 
+  /* The one finalize that opens no next week: the last playoff round, crowning the
+   * champion. Its rosters and lines are the title game's, and they used to be deleted
+   * here, because the period they belong to was still "current" (OQ-46, 2026-12-14). */
+  it("keeps the title round's stat lines and rosters when the champion is crowned", async () => {
+    const rows = await fetchLeagueRows(db, leagueId);
+    const v = hydrate(rows);
+    const two = v.teams.slice(0, 2).map((t) => t.id);
+    v.currentPeriod = { ...v.currentPeriod, type: "playoff", number: 1 };
+    v.playoffConfig = { ...v.playoffConfig, started: true, bracketSize: 2, advancement: [2, 1], currentRoundIndex: 0, activeTeamIds: two, seeds: two, completed: false, champion: null };
+    await persistBlob(db, rows, v, { leagueKey: "demo", year: rows.seasons[0].year });
+    const { data: title } = await db.from("periods").select("id").eq("type", "playoff").eq("number", 1).maybeSingle();
+    expect(title).toBeTruthy();
+    const statsBefore = await countIn("stat_lines", title.id);
+    const slotsBefore = await countIn("roster_slots", title.id);
+    expect(statsBefore).toBeGreaterThan(0);
+    expect(slotsBefore).toBeGreaterThan(0);
+
+    const fin = await finalize(leagueId);
+    expect(fin.status).toBe(200);
+    const after = hydrate(await fetchLeagueRows(db, leagueId));
+    expect(after.playoffConfig.completed).toBe(true);
+    expect(after.currentPeriod).toMatchObject({ type: "playoff", number: 1, phase: "finalized" });
+
+    expect(await countIn("stat_lines", title.id)).toBe(statsBefore);
+    expect(await countIn("roster_slots", title.id)).toBe(slotsBefore);
+    // ...and the screens can draw it: the round is in the league's kept weeks.
+    expect((after._meta.pastPeriods || []).some((p) => p.type === "playoff" && p.number === 1)).toBe(true);
+  });
+
   it("keeps a resolved scheme through the finalize that follows it (OQ-9)", async () => {
     const token = await asCommissioner();
 

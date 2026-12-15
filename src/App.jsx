@@ -41,7 +41,8 @@ import { ScoreboardTab } from "./components/ScoreboardTab.jsx";
 import { RulesTab } from "./components/RulesTab.jsx";
 import { WelcomeOverlay } from "./components/WelcomeOverlay.jsx";
 import { isBrandNewLeague, wednesdayBanner } from "./components/guidance.js";
-import { hasBeenWelcomed, hasSeenRecap, markRecapSeen, markWelcomed } from "./storage/firstRun.js";
+import { hasBeenWelcomed, hasSeenPlayoffIntro, hasSeenRecap, markPlayoffIntroSeen, markRecapSeen, markWelcomed } from "./storage/firstRun.js";
+import { PlayoffBanner, PlayoffIntro } from "./components/playoffs.jsx";
 import { readColorScheme, saveColorScheme } from "./storage/colorScheme.js";
 import { RecapReminder, WeeklyRecap } from "./components/weeklyRecap.jsx";
 import { ResultStrip, SchemeTicket } from "./components/schemeTicket.jsx";
@@ -126,8 +127,10 @@ export default function App() {
    * LeagueHomeTab reads it once, at mount, so it is keyed below - without the key,
    * pressing the League pill while already on League would leave you where you were. */
   const [leagueSub, setLeagueSub] = useState(null);
-  const goToTab = (next) => { setLeagueSub(null); setTab(next); };
+  const goToTab = (next) => { setLeagueSub(null); setRulesOpen(null); setTab(next); };
   const goToActivity = () => { setLeagueSub("activity"); setTab("home"); };
+  const goToPlayoffRules = () => { setRulesOpen("playoffs"); setTab("rules"); };
+  const goToFinalStandings = () => { setLeagueSub("final"); setTab("home"); };
   /* The signed-in ACCOUNT, if there is one. Separate from `identity` on purpose:
    * identity is "what may this device do here", which a join code can answer on its
    * own; this is "who is the person", which only an account can. */
@@ -302,6 +305,10 @@ export default function App() {
    * week, so the next week's recap is never mistaken for one already closed. */
   const [recapClosed, setRecapClosed] = useState(null);
   const [recapReopened, setRecapReopened] = useState(null);
+  const [playoffIntroClosed, setPlayoffIntroClosed] = useState(null);
+  /* Which Rules section to open on arrival - the playoffs pop-up and League -> Playoffs
+   * link straight to the playoff rules. */
+  const [rulesOpen, setRulesOpen] = useState(null);
 
   /* Set by a successful redeem so the welcome card can say "you are already in" rather
    * than "you are in" (issue #26). Session-only on purpose: it describes what just
@@ -702,10 +709,24 @@ export default function App() {
   const myRecap = myTeam && recapBox ? recapBox.byTeam[myTeam.id] || null : null;
   const wedBanner = wednesdayBanner(state);
   const recapKey = myRecap ? String(state._meta.seasonId) + ":" + recapBox.week : null;
-  const showRecap = !!myRecap && !showWelcome && (
+  /* Not once the champion is crowned: the season's own write-up is on the Week tab then,
+   * and a regular week's recap saying "On to Week 3" would be out of date. */
+  const seasonOver = !!(state && state.playoffConfig && state.playoffConfig.completed);
+  const showRecap = !!myRecap && !showWelcome && (recapReopened === recapKey || !seasonOver) && (
     recapReopened === recapKey ||
     (recapClosed !== recapKey && !hasSeenRecap(accountId, leagueId, recapKey))
   );
+  /* The playoffs pop-up (Scott, 2026-12-14): once per person per league per season, the
+   * first time they open the league after its playoffs start, never on top of the welcome
+   * card - and ahead of a weekly recap, which waits until it is closed. */
+  const seasonKey = state && state._meta ? state._meta.seasonId : null;
+  const showPlayoffIntro = !lastDigit && !table && !showWelcome && !!leagueId && !!seasonKey &&
+    !!(state.playoffConfig && state.playoffConfig.started && !state.playoffConfig.completed) &&
+    playoffIntroClosed !== seasonKey && !hasSeenPlayoffIntro(accountId, leagueId, seasonKey);
+  const closePlayoffIntro = () => {
+    markPlayoffIntroSeen(accountId, leagueId, seasonKey);
+    setPlayoffIntroClosed(seasonKey);
+  };
   const closeRecap = () => {
     markRecapSeen(accountId, leagueId, recapKey);
     setRecapClosed(recapKey);
@@ -779,7 +800,9 @@ export default function App() {
           onGoTo={setTab}
         />
       ) : null}
-      {showRecap ? <WeeklyRecap recap={myRecap} onClose={closeRecap} onGoTo={goToTab} /> : null}
+      {showPlayoffIntro ? (
+        <PlayoffIntro state={state} team={myTeam} onClose={closePlayoffIntro} onRules={goToPlayoffRules} />
+      ) : showRecap ? <WeeklyRecap recap={myRecap} onClose={closeRecap} onGoTo={goToTab} /> : null}
       <div className="pp-container">
         <div className="pp-header">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -828,6 +851,7 @@ export default function App() {
               * and Log Out lives on the front page, the way Sleeper keeps it on Account. */}
             <button className="pp-btn pp-btn-sm pp-btn-ghost" onClick={() => go({ name: "landing" })}>Home</button>
           </div>
+          {lastDigit || table ? null : <PlayoffBanner state={state} />}
           {lastDigit ? null : <LeagueTracker state={state} />}
           <SaveStatusBar status={saveStatus} lastSavedAt={lastSavedAt} />
           <AccountBar
@@ -916,15 +940,15 @@ export default function App() {
           {myTeam && (tab === "myteam" || tab === "hub") ? (
             <ResultStrip state={state} team={myTeam} onSeeWeek={() => goToTab("results")} />
           ) : null}
-          {tab === "home" && <LeagueHomeTab key={leagueSub || "regular"} state={state} myTeam={myTeam} initialSub={leagueSub} />}
+          {tab === "home" && <LeagueHomeTab key={leagueSub || "default"} state={state} myTeam={myTeam} initialSub={leagueSub} onRules={goToPlayoffRules} />}
           {tab === "myteam" && myTeam && table ? <MySeatCard state={state} team={myTeam} onSetSeat={onSetSeat} lobbyOps={lobbyOps} /> : null}
           {tab === "myteam" && myTeam && (
-            <MyTeamTab state={liveState} team={myTeam} onSwap={(slot, benchIdx) => onSwap(myTeam.id, slot, benchIdx)} onMoveStarter={(from, to, fill) => onMoveStarter(myTeam.id, from, to, fill)} onSubmitScheme={onSubmitScheme} onGoTo={setTab} />
+            <MyTeamTab state={liveState} team={myTeam} onSwap={(slot, benchIdx) => onSwap(myTeam.id, slot, benchIdx)} onMoveStarter={(from, to, fill) => onMoveStarter(myTeam.id, from, to, fill)} onSubmitScheme={onSubmitScheme} onGoTo={setTab} onFinalStandings={goToFinalStandings} />
           )}
           {tab === "myteam" && !myTeam && <EmptyState>Your team couldn't be found - ask your commissioner to check the team list.</EmptyState>}
           {tab === "hub" && <RosterHubTab state={state} liveState={liveState} myTeam={myTeam} />}
-          {tab === "results" && <ScoreboardTab state={liveState} myTeam={myTeam} onSeeAllActivity={goToActivity} onGoTo={goToTab} />}
-          {tab === "rules" && <RulesTab state={state} role={identity.role} />}
+          {tab === "results" && <ScoreboardTab state={liveState} myTeam={myTeam} onSeeAllActivity={goToActivity} onGoTo={goToTab} onFinalStandings={goToFinalStandings} />}
+          {tab === "rules" && <RulesTab key={rulesOpen || "rules"} state={state} role={identity.role} initialOpen={rulesOpen} />}
           {tab === "comm" && isCommissioner && (
             <CommissionerTab
               state={state}

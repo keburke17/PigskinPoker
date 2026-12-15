@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   dealRosters,
   finalizeCurrentPeriod,
+  periodTeamIds,
   playoffWeekSpan,
   playoffsDueToStart,
   savePlayoffSettings,
@@ -22,8 +23,8 @@ function withSeasonTotals(s, pointsByTeam) {
 
 /** Deal, fill stats, finalize - one whole period. */
 function playPeriod(s, seed) {
-  const ids =
-    s.currentPeriod.type === "playoff" ? s.playoffConfig.activeTeamIds : s.teams.map((t) => t.id);
+  /* Every team, in a playoff round too, since 2026-12-14 (the consolation group). */
+  const ids = periodTeamIds(s);
   const dealt = dealRosters(s, ids, seededRng(seed));
   if (dealt.error) throw new Error(dealt.error);
   Object.entries(dealt.rosters).forEach(([id, roster]) => {
@@ -128,15 +129,16 @@ describe("playoff advancement", () => {
     expect(["team_0", "team_1"]).toContain(s.playoffConfig.champion);
   });
 
-  it("scores playoff rounds into playoffCumulative, leaving season totals frozen", () => {
+  /* Before 2026-12-14 a playoff round paid standings points into playoffCumulative. They
+   * mean nothing in the playoffs now - fantasy score alone moves a team on (OQ-46). */
+  it("awards no standings points in a playoff round, leaving season totals frozen", () => {
     let s = baseState(4);
     s = withSeasonTotals(s, { team_0: 50, team_1: 40, team_2: 30, team_3: 20 });
     s = startPlayoffs(s, 4, [4, 2, 1], RNG());
     const seasonBefore = s.teams.map((t) => t.cumulative.standingsPoints);
     s = playPeriod(s, 500);
     expect(s.teams.map((t) => t.cumulative.standingsPoints)).toEqual(seasonBefore);
-    const anyPlayoffPoints = s.teams.some((t) => t.playoffCumulative.standingsPoints > 0);
-    expect(anyPlayoffPoints).toBe(true);
+    expect(s.weeklyResults.filter((r) => r.period.type === "playoff").every((r) => r.standingsPoints === 0)).toBe(true);
   });
 
   it("labels playoff periods as rounds, not weeks", () => {
@@ -147,7 +149,9 @@ describe("playoff advancement", () => {
     expect(result.periodLabel).toBe("Playoff Round 1");
   });
 
-  it("only finalizes the teams still alive in the bracket", () => {
+  /* Before 2026-12-14 only the bracket was scored. Every team plays now (OQ-46), and the
+   * teams outside the bracket rank after it. */
+  it("scores every team, the bracket first", () => {
     let s = baseState(6);
     s = withSeasonTotals(s, {
       team_0: 6, team_1: 5, team_2: 4, team_3: 3, team_4: 2, team_5: 1,
@@ -155,8 +159,8 @@ describe("playoff advancement", () => {
     s = startPlayoffs(s, 4, [4, 2, 1], RNG());
     s = playPeriod(s, 700);
     const scored = s.weeklyResults.filter((r) => r.period.type === "playoff");
-    expect(scored).toHaveLength(4); // the two eliminated teams produced no rows
-    expect(scored.map((r) => r.teamId)).not.toContain("team_5");
+    expect(scored).toHaveLength(6);
+    expect(scored.filter((r) => r.rank > 4).map((r) => r.teamId).sort()).toEqual(["team_4", "team_5"]);
   });
 });
 

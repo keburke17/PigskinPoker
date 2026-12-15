@@ -29,7 +29,21 @@ export function pastRosterPeriods(state) {
  */
 export function pastWeekState(state, period) {
   const past = pastRosterPeriods(state).find((p) => samePeriod(p, period));
-  if (!past) return null;
+  return past ? viewOf(state, past) : null;
+}
+
+/**
+ * The last playoff round once the champion is crowned: the current period, but finished,
+ * with no next week ever coming. Null in every other week. Its rosters are drawn from
+ * what the league kept, exactly as a past week's are.
+ */
+export function finishedSeasonState(state) {
+  if (!state || !state.currentPeriod || state.currentPeriod.phase !== "finalized") return null;
+  const past = ((state._meta && state._meta.pastPeriods) || []).find((p) => samePeriod(p, state.currentPeriod));
+  return past ? viewOf(state, past) : null;
+}
+
+function viewOf(state, past) {
   return {
     ...state,
     currentPeriod: { type: past.type, number: past.number, phase: "finalized" },

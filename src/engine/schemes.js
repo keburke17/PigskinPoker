@@ -144,8 +144,17 @@ export function processSchemes(state, rng = defaultRng) {
 
     if (sc.type === "steal") {
       const victims = [];
+      /* ONE-WAY STEALS IN THE PLAYOFFS (Scott, 2026-11-26). A team still in the bracket may
+       * steal from anybody; a consolation team only from another consolation team, so the
+       * teams playing for nothing but place cannot decide who wins the title. */
+      const bracket =
+        next.currentPeriod && next.currentPeriod.type === "playoff"
+          ? new Set((next.playoffConfig && next.playoffConfig.activeTeamIds) || [])
+          : null;
+      const consolationThief = !!bracket && !bracket.has(teamId);
       teams.forEach((t) => {
         if (t.id === teamId || !t.roster) return;
+        if (consolationThief && bracket.has(t.id)) return;
         /* OQ-36: starters AND bench. Starters are listed first and the bench after, so a
          * team with nobody on the bench at that position offers exactly the list it
          * always did. */

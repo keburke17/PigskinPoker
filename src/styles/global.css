@@ -1605,3 +1605,100 @@
 .pp-sc-effect{ font-size:12px; color:var(--text-dim); margin-top:4px; line-height:1.4; }
 .pp-sc-moved{ color:var(--gold-bright); font-weight:700; }
 .pp-ev-link{ font-size:inherit; font-weight:700; }
+
+/* The playoffs (Scott's mockup rounds, 2026-12-14): the banner under the league name, the
+ * one-time pop-up, League -> Playoffs with its groups, the champion and the final
+ * standings. Variables only, so every colour scheme carries it. src/components/playoffs.jsx. */
+.pp-po-banner{
+  display:flex; align-items:center; gap:8px; margin-top:8px; padding:7px 10px;
+  border:1px solid var(--gold-dim); border-radius:8px; font-size:12.5px; color:var(--text);
+  background:linear-gradient(90deg, rgba(232,194,90,0.20), var(--surface-3));
+}
+.pp-po-banner svg{ color:var(--gold-bright); flex:none; }
+.pp-po-banner b{ color:var(--gold-bright); text-transform:uppercase; letter-spacing:0.6px; font-size:13px; }
+.pp-po-banner-champ{ border-color:var(--gold); background:linear-gradient(90deg, rgba(232,194,90,0.34), var(--surface-3)); }
+
+.pp-po-intro{ text-align:center; padding:22px 18px 14px; border-color:var(--gold); }
+.pp-po-intro-trophy{ color:var(--gold-bright); }
+.pp-po-intro-week{ margin-top:2px; }
+.pp-po-intro-title{ font-family:var(--font-display); font-size:24px; color:var(--gold-bright); margin:4px 0 6px; }
+.pp-po-intro-status{ margin:0 0 12px; font-size:14px; }
+.pp-po-intro-status b{ color:var(--gold-bright); }
+.pp-po-intro-list{ text-align:left; margin:0 0 14px; padding:12px 12px 12px 28px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); display:flex; flex-direction:column; gap:7px; font-size:13.5px; line-height:1.45; color:var(--text-dim); }
+.pp-po-intro-list b{ color:var(--text); }
+.pp-po-intro .pp-overlay-actions{ justify-content:center; }
+.pp-po-intro .pp-overlay-actions .pp-btn{ flex:1; }
+.pp-po-intro-foot{ margin:10px 0 0; font-size:11.5px; color:var(--text-dim); }
+
+.pp-po-roundhead{ display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+.pp-po-roundhead b{ display:block; font-family:var(--font-display); font-size:17px; color:var(--gold-bright); }
+.pp-po-roundhead small{ font-size:12px; color:var(--text-dim); }
+.pp-po-cutpill{ font-size:11px; font-weight:700; border:1px solid var(--gold-dim); color:var(--gold-bright); border-radius:10px; padding:3px 8px; white-space:nowrap; }
+.pp-po-label{ display:flex; justify-content:space-between; gap:8px; font-size:11px; font-weight:800; letter-spacing:0.9px; text-transform:uppercase; color:var(--gold); margin:4px 0 2px; }
+.pp-po-label-dim{ color:var(--text-dim); margin-top:16px; }
+.pp-po-row{ display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--border); font-size:13.5px; }
+.pp-po-row-me{ background:rgba(232,194,90,0.12); margin:0 -8px; padding-left:8px; padding-right:8px; border-radius:4px; }
+.pp-po-row-dim{ color:var(--text-dim); }
+.pp-po-seed{ width:22px; flex:none; font-size:11px; color:var(--text-dim); text-align:center; }
+.pp-po-name{ flex:1; font-weight:700; min-width:0; }
+.pp-po-name small{ display:block; font-weight:500; font-size:11px; color:var(--text-dim); }
+.pp-po-row-dim .pp-po-name{ font-weight:600; }
+.pp-po-you{ margin-left:6px; font-size:10px; font-weight:800; color:var(--gold-bright); letter-spacing:0.5px; }
+.pp-po-score{ font-family:var(--font-mono); white-space:nowrap; }
+.pp-po-cut{ display:flex; align-items:center; gap:8px; margin:2px 0; color:var(--gold); font-size:10.5px; font-weight:800; letter-spacing:0.8px; text-transform:uppercase; }
+.pp-po-cut::before, .pp-po-cut::after{ content:""; flex:1; border-top:1px dashed var(--gold-dim); }
+.pp-po-group{ opacity:0.9; }
+.pp-po-note{ font-size:12px; color:var(--text-dim); line-height:1.45; margin:14px 0 8px; }
+.pp-po-earlier-round{ display:flex; flex-direction:column; gap:2px; padding:7px 0; border-top:1px solid var(--border); font-size:12.5px; }
+.pp-po-earlier-round b{ color:var(--text); font-size:12px; }
+.pp-po-moved{ color:var(--text); font-weight:700; }
+.pp-po-out{ color:var(--text-dim); }
+.pp-po-champline{ display:flex; align-items:center; gap:6px; color:var(--text); }
+.pp-po-champline svg{ color:var(--gold-bright); }
+.pp-po-champline b{ color:var(--gold-bright); }
+
+.pp-po-callout{ margin:0 0 8px; padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface-3); font-size:12.5px; }
+.pp-po-callout b{ color:var(--gold-bright); }
+.pp-wk-table tr.pp-po-cutrow td{ border-top:0; border-bottom:1px dashed var(--gold-dim); color:var(--gold); font-size:10.5px; font-weight:800; letter-spacing:0.8px; text-transform:uppercase; padding:4px 8px; }
+.pp-wk-table tr.pp-po-consrow td{ color:var(--text-dim); font-size:10.5px; font-weight:800; letter-spacing:0.8px; text-transform:uppercase; padding:12px 8px 4px; }
+.pp-wk-table tr.pp-po-dimrow td{ color:var(--text-dim); }
+
+.pp-po-places{ width:100%; border-collapse:collapse; font-size:12.5px; margin:4px 0; }
+.pp-po-places th{ text-align:left; font-size:10.5px; letter-spacing:0.6px; text-transform:uppercase; color:var(--gold); padding:5px 8px; background:var(--surface-3); }
+.pp-po-places td{ padding:6px 8px; border-top:1px solid var(--border); vertical-align:top; }
+.pp-po-places td:first-child{ white-space:nowrap; width:78px; font-weight:700; }
+
+.pp-po-champ{ text-align:center; border-color:var(--gold); background:radial-gradient(circle at 50% 0%, rgba(232,194,90,0.28) 0%, var(--surface-2) 70%); padding-top:20px; }
+.pp-po-champ-trophy{ color:var(--gold-bright); }
+.pp-po-champ-name{ font-family:var(--font-display); font-size:30px; color:var(--gold-bright); margin:4px 0 2px; }
+.pp-po-podium{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; align-items:end; margin-top:16px; }
+.pp-po-step{ border:1px solid var(--border); border-bottom:0; border-radius:8px 8px 0 0; padding:10px 6px; background:var(--surface-3); display:flex; flex-direction:column; gap:4px; }
+.pp-po-step b{ font-family:var(--font-display); font-size:18px; }
+.pp-po-step span{ font-size:12px; font-weight:700; overflow-wrap:anywhere; }
+.pp-po-step-1{ min-height:96px; border-color:var(--gold); background:rgba(232,194,90,0.22); }
+.pp-po-step-1 b{ color:var(--gold-bright); font-size:22px; }
+.pp-po-step-2{ min-height:74px; }
+.pp-po-step-2 b{ color:#d4dde2; }
+.pp-po-step-3{ min-height:62px; }
+.pp-po-step-3 b{ color:#e0b088; }
+.pp-po-mine-head{ font-family:var(--font-display); font-size:18px; margin:4px 0 0; color:var(--text); }
+.pp-po-mine-text{ margin:8px 0 0; line-height:1.5; color:var(--text-dim); font-size:13.5px; }
+.pp-po-mine-stats{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:12px; text-align:center; }
+.pp-po-mine-stats div{ border:1px solid var(--border); border-radius:8px; padding:8px 4px; }
+.pp-po-mine-stats b{ display:block; font-family:var(--font-mono); font-size:16px; }
+.pp-po-mine-stats span{ font-size:11px; color:var(--text-dim); }
+
+.pp-po-final-title{ font-family:var(--font-display); font-size:19px; color:var(--gold-bright); margin:0; }
+.pp-po-final-row{ padding:10px 0; border-top:1px solid var(--border); }
+.pp-po-final-p1{ background:rgba(232,194,90,0.14); border-radius:6px; padding:10px 8px; margin:0 -8px; border-top:0; }
+.pp-po-final-head{ display:flex; align-items:baseline; gap:10px; }
+.pp-po-final-place{ width:36px; flex:none; font-family:var(--font-display); font-weight:700; color:var(--text-dim); }
+.pp-po-final-p1 .pp-po-final-place{ color:var(--gold-bright); }
+.pp-po-final-p2 .pp-po-final-place{ color:#d4dde2; }
+.pp-po-final-p3 .pp-po-final-place{ color:#e0b088; }
+.pp-po-final-name{ flex:1; font-weight:700; }
+.pp-po-final-how{ font-size:11px; color:var(--text-dim); white-space:nowrap; }
+.pp-po-final-p1 .pp-po-final-how{ color:var(--gold-bright); font-weight:700; text-transform:uppercase; }
+.pp-po-final-note{ margin:4px 0 0 46px; font-size:13px; line-height:1.45; color:var(--text-dim); }
+.pp-po-final-note b{ color:var(--text); }
+.pp-po-final-missed .pp-po-final-name{ color:var(--text-dim); }

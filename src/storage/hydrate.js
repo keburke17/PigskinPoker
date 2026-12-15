@@ -561,8 +561,12 @@ export function hydrateLeague(db, opts = {}) {
        * week imported from the artifact with neither - such a week is simply left out.
        * Display only: in _meta because the artifact's shape has nowhere for it, and
        * decompose must never carry it - a finished week is not the blob's to rewrite. */
+      /* The CURRENT period is in here too once it is finalized, which happens exactly once:
+       * the last playoff round, after the champion is crowned, when no next week is ever
+       * opened. Leaving it out hid the title game's rosters from the Rosters tab and from
+       * stat corrections, which then could not re-score the final (OQ-46, 2026-12-14). */
       pastPeriods: periodRows
-        .filter((p) => p.phase === "finalized" && p !== current)
+        .filter((p) => p.phase === "finalized")
         .map((p) => {
           const slots = db.roster_slots.filter((r) => r.period_id === p.id);
           const rosters = {};
