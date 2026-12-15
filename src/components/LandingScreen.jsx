@@ -124,7 +124,7 @@ export function LandingScreen({
       leagueMode === "table"
         ? { mode: "table", seats, fill, tz, startWeek: seasonStartWeek, teamName: myTeamName.trim() || null }
         : leagueMode === "lastdigit"
-          ? { mode: "lastdigit", startWeek: ldStart, teamDraw, teamName: myTeamName.trim() || null }
+          ? { mode: "lastdigit", startWeek: ldStart, teamDraw, teamName: myTeamName.trim() || shortName(profile?.firstName, profile?.lastName) || null }
           : { teamName: myTeamName.trim() || null, startWeek: seasonStartWeek, maxTeams, tz }
     );
     setBusy(false);
@@ -345,7 +345,7 @@ export function LandingScreen({
                     </div>
                     <div className="pp-field">
                       <label className="pp-label">Your Name</label>
-                      <input className="pp-input" type="text" value={myTeamName} onChange={(e) => setMyTeamName(e.target.value)} placeholder="Scott" />
+                      <input className="pp-input" type="text" value={myTeamName} onChange={(e) => setMyTeamName(e.target.value)} placeholder={shortName(profile?.firstName, profile?.lastName) || "Scott"} />
                     </div>
                   </>
                 ) : leagueMode === "table" ? (

@@ -39,9 +39,22 @@ export function useOwnerName(teamId) {
 /** Build the provider's value from the id map and the league's teams. */
 export function ownerNamesValue(byId, teams) {
   const byName = {};
-  for (const t of teams ?? []) if (t && t.name && byId && byId[t.id] && !byName[t.name]) byName[t.name] = byId[t.id];
-  return { byId: byId || {}, byName };
+  const shown = {};
+  for (const t of teams ?? []) {
+    const owner = t && byId ? byId[t.id] : null;
+    if (!owner) continue;
+    /* A team already called by its owner's name - the usual thing in Last Digit, where
+     * the board line IS the player - would read "Dana K. (Dana K.)". Say it once. */
+    if (sameName(t.name, owner)) continue;
+    shown[t.id] = owner;
+    if (t.name && !byName[t.name]) byName[t.name] = owner;
+  }
+  // Teams the league state has not got yet keep their name; nothing to compare it with.
+  for (const id of Object.keys(byId || {})) if (!(teams ?? []).some((t) => t && t.id === id)) shown[id] = byId[id];
+  return { byId: shown, byName };
 }
+
+const sameName = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 
 /** The owner's short name on its own line under a team name. Nothing when unknown. */
 export function OwnerName({ teamId, inline = false }) {
@@ -146,22 +159,29 @@ function NameFields({ first, last, setFirst, setLast, idPrefix }) {
  * @param {(id: string) => void} p.onPickColors
  * @param {(answers: {firstName, lastName, teamName}) => Promise<{ok, message?}>} p.onSubmit
  * @param {() => void} [p.onSkip]    only when the name cannot be saved here (an old database)
+ * @param {boolean} [p.boardName]    Last Digit: the "team" is the player's line on the board,
+ *                                   so it follows the name typed above until it is edited
  */
-export function WelcomeSeat({ needName, profile, email, team, leagueName, game, colorScheme, onPickColors, onSubmit, onSkip = null }) {
+export function WelcomeSeat({ needName, profile, email, team, leagueName, game, colorScheme, onPickColors, onSubmit, onSkip = null, boardName = false }) {
   const [first, setFirst] = useState(profile?.firstName ?? "");
   const [last, setLast] = useState(profile?.lastName ?? "");
   const [teamName, setTeamName] = useState(team?.name ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [teamEdited, setTeamEdited] = useState(false);
   useEffect(() => { if (team?.name) setTeamName((cur) => cur || team.name); }, [team?.name]);
+  /* Last Digit: "Dana K." on the board, written as the name is typed - unless they have
+   * typed one of their own in the box. */
+  const typed = boardName && needName && !teamEdited ? shortName(first, last) : null;
+  const shownTeamName = typed || teamName;
 
-  const ready = (!needName || (first.trim() && last.trim())) && (!team || teamName.trim());
+  const ready = (!needName || (first.trim() && last.trim())) && (!team || (typed || teamName).trim());
   const submit = async (e) => {
     e.preventDefault();
     if (!ready || busy) return;
     setBusy(true);
     setError(null);
-    const r = await onSubmit({ firstName: first, lastName: last, teamName: teamName.trim() });
+    const r = await onSubmit({ firstName: first, lastName: last, teamName: shownTeamName.trim() });
     setBusy(false);
     if (r && r.ok === false) setError(r.message || "Could not save that - try again.");
   };
@@ -174,7 +194,9 @@ export function WelcomeSeat({ needName, profile, email, team, leagueName, game, 
         <h1 className="pp-h1" style={{ fontSize: 28, margin: "4px 0 6px" }}>Welcome to the league.</h1>
         <p className="pp-sub" style={{ marginTop: 0 }}>
           {joining && leagueName
-            ? <>You are joining <strong>{leagueName}</strong>. {needName ? "Tell everyone who you are, name your team, and pick your colors." : "Name your team and pick your colors."}</>
+            ? <>You are joining <strong>{leagueName}</strong>. {needName
+              ? "Tell everyone who you are" + (boardName ? " - that is your name on the board." : game ? ", name your team, and pick your colors." : " and name your team.")
+              : boardName ? "Check your name on the board." : game ? "Name your team and pick your colors." : "Name your team."}</>
             : "One quick thing before you jump in: tell everyone who you are. Team names change - your name doesn't."}
         </p>
 
@@ -187,10 +209,11 @@ export function WelcomeSeat({ needName, profile, email, team, leagueName, game, 
 
         {joining ? (
           <div className="pp-seat-card">
-            <div className="pp-seat-heading">Your team{leagueName ? " in " + leagueName : ""}</div>
+            <div className="pp-seat-heading">{boardName ? "On the board" : "Your team"}{leagueName ? " in " + leagueName : ""}</div>
             <div className="pp-field">
-              <label className="pp-label" htmlFor="seat-team">Team name</label>
-              <input id="seat-team" className="pp-input" maxLength={40} value={teamName} onChange={(e) => setTeamName(e.target.value)} />
+              <label className="pp-label" htmlFor="seat-team">{boardName ? "Your name on the board" : "Team name"}</label>
+              <input id="seat-team" className="pp-input" maxLength={40} value={shownTeamName}
+                onChange={(e) => { setTeamEdited(true); setTeamName(e.target.value); }} />
               <p className="pp-sub" style={{ margin: "6px 0 0" }}>You can change it any time from Settings.</p>
             </div>
             {game ? (

@@ -91,6 +91,7 @@ import {
 import { vkey } from "../src/storage/hydrate.js";
 import { fetchLeagueRows, hydrate, persistBlob } from "./league.js";
 import { selectAll } from "../src/storage/selectAll.js";
+import { shortName } from "../src/storage/profile.js";
 import {
   generateInviteCode,
   hashInviteSecret,
@@ -1362,7 +1363,7 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
   await db.from("profiles").upsert({ user_id: user.id }, { onConflict: "user_id" });
   /* A new team starts as "Mike's Team" when the person has given their name (2026-12-15),
    * else as the front of their email address. They rename it on the very next screen. */
-  const { data: me } = await db.from("profiles").select("first_name").eq("user_id", user.id).maybeSingle();
+  const { data: me } = await db.from("profiles").select("first_name, last_name").eq("user_id", user.id).maybeSingle();
   const startName = cleanTeamName(teamName) || (me?.first_name ? cleanTeamName(me.first_name + "'s Team") : "") || defaultTeamName(user);
 
   /* AN INVITE THAT NAMES NO TEAM MAKES ONE. At a table that is joining the LOBBY, at the
@@ -1409,7 +1410,11 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
       }
     }
     if (!isTable(view)) {
-      const made = await insertTeam(db, invite.league_id, startName);
+      /* In Last Digit the board line is the PLAYER ("Your Name" when the game is made),
+       * so it starts as "Dana K." rather than "Dana's Team" (Scott, 2026-12-15). */
+      const ldName = isLastDigit(view) && !cleanTeamName(teamName) && me?.first_name
+        ? cleanTeamName(shortName(me.first_name, me.last_name)) : "";
+      const made = await insertTeam(db, invite.league_id, ldName || startName);
       if (made.error) return fail(500, made.error);
       teamId = made.id;
     }
