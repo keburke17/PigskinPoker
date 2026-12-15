@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { clockWords, GAME_LABEL, matchesLeague, sortLeagues, weekWords } from "../admin/console.js";
+import { clockWords, GAME_LABEL, matchesLeague, matchesPerson, peopleCsv, personLabel, sortLeagues, weekWords } from "../admin/console.js";
 import { EmptyState, ErrorBanner } from "./atoms.jsx";
 import { ScoreboardTab } from "./ScoreboardTab.jsx";
 import { RosterHubTab } from "./RosterHubTab.jsx";
@@ -160,6 +160,134 @@ export function ProblemsPanel({ store, onOpen }) {
           {cleared.map((a) => <AlertRow key={a.id} a={a} onOpen={onOpen} />)}
         </div>
       ) : null}
+    </>
+  );
+}
+
+
+/* ------------------------------------------------------- overview + people -- */
+/*
+ * Scott, 2026-12-15: "a tracker for how many players are currently playing the game ...
+ * so i can view how many leagues and players are playing", and every person with their
+ * email and the leagues they are in. Both read adminPeople (server/adminConsole.js).
+ */
+
+const ago = (iso, now = Date.now()) => {
+  if (!iso) return "never";
+  const days = Math.floor((now - new Date(iso).getTime()) / 86400000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 14) return days + " days ago";
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+};
+const shortDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "-");
+
+function Tile({ label, value, sub }) {
+  return (
+    <div className="pp-stat-tile" style={{ textAlign: "left", padding: "12px 14px" }}>
+      <span>{label}</span>
+      <strong style={{ fontSize: 28, margin: "2px 0" }}>{value}</strong>
+      {sub ? <span>{sub}</span> : null}
+    </div>
+  );
+}
+
+export function OverviewPanel({ store, onPeople }) {
+  const { data, error, loading, reload } = useAdminRead(() => store.adminPeople(), [store]);
+  const t = data?.totals;
+  return (
+    <>
+      {error ? <ErrorBanner message={{ headline: error }} /> : null}
+      <div className="pp-card">
+        <h3 className="pp-h3">Overview</h3>
+        <p className="pp-sub">
+          Who is playing right now. "Playing" means in at least one league that has not finished its season;
+          "active" means opened a league or signed in during the last 7 days.
+        </p>
+        <button className="pp-btn" disabled={loading} onClick={reload}>{loading ? "..." : "Refresh"}</button>
+      </div>
+      {t ? (
+        <>
+          <div className="pp-stat-tiles" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" }}>
+            <Tile label="People playing" value={t.playing} sub={t.accounts + " accounts in all"} />
+            <Tile label="Active this week" value={t.activeThisWeek} sub="opened a league in 7 days" />
+            <Tile label="Leagues running" value={t.leaguesRunning}
+              sub={t.leaguesByMode.table + " Weekly - " + t.leaguesByMode.season + " Full Season - " + t.leaguesByMode.lastdigit + " Last Digit"} />
+            <Tile label="New this week" value={t.newPeopleThisWeek} sub={"people - and " + t.newLeaguesThisWeek + " new league" + (t.newLeaguesThisWeek === 1 ? "" : "s")} />
+          </div>
+          <div className="pp-card pp-card-tight">
+            <p className="pp-sub" style={{ margin: 0 }}>
+              {t.leaguesFinished} league{t.leaguesFinished === 1 ? " has" : "s have"} finished {t.leaguesFinished === 1 ? "its" : "their"} season.{" "}
+              {t.noNameYet ? <>{t.noNameYet} {t.noNameYet === 1 ? "person has" : "people have"} not given a name yet - each is asked on their next visit. </> : null}
+              <button type="button" className="pp-linkbtn" onClick={onPeople}>See everyone</button>
+            </p>
+          </div>
+        </>
+      ) : loading ? <p className="pp-sub">Loading...</p> : null}
+    </>
+  );
+}
+
+export function PeoplePanel({ store, onOpen }) {
+  const { data, error, loading, reload } = useAdminRead(() => store.adminPeople(), [store]);
+  const [q, setQ] = useState("");
+  const [openId, setOpenId] = useState(null);
+  const all = data?.people ?? [];
+  const shown = all.filter((p) => matchesPerson(p, q));
+  const download = () => {
+    const blob = new Blob([peopleCsv(shown)], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "pigskin-people.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  return (
+    <>
+      {error ? <ErrorBanner message={{ headline: error }} /> : null}
+      <div className="pp-card">
+        <h3 className="pp-h3">People ({all.length})</h3>
+        <p className="pp-sub">Everyone with an account, most recently seen first. Tap a person for their leagues and teams.</p>
+        <div className="pp-settings-row">
+          <input className="pp-input" placeholder="Search by name, email, league or team" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
+          <button className="pp-btn" disabled={!shown.length} onClick={download}>Download</button>
+          <button className="pp-btn" disabled={loading} onClick={reload}>{loading ? "..." : "Refresh"}</button>
+        </div>
+      </div>
+      <div className="pp-card pp-card-tight">
+        {shown.length ? shown.map((p) => {
+          const open = openId === p.userId;
+          return (
+            <div key={p.userId} className="pp-admin-person">
+              <button type="button" className="pp-admin-person-head" aria-expanded={open} onClick={() => setOpenId(open ? null : p.userId)}>
+                <span className="pp-me-lines">
+                  <strong style={p.firstName ? null : { color: "var(--text-dim)" }}>{personLabel(p)}</strong>
+                  <span className="pp-sub">{p.email || "(no email)"}</span>
+                </span>
+                <span className="pp-sub" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  {p.leagues.length} league{p.leagues.length === 1 ? "" : "s"}<br />seen {ago(p.lastSeenAt)}
+                </span>
+              </button>
+              {open ? (
+                <div className="pp-admin-person-body">
+                  <p className="pp-sub" style={{ margin: "0 0 6px" }}>
+                    Joined {shortDate(p.joinedAt)}{p.favoriteTeam ? " - favorite team " + p.favoriteTeam : ""}
+                  </p>
+                  {p.leagues.length ? p.leagues.map((l) => (
+                    <button key={l.leagueId} type="button" className="pp-btn pp-btn-ghost pp-acct-league" onClick={() => onOpen(l.leagueId)}>
+                      <span className="pp-me-lines">
+                        <strong>{l.name}</strong>
+                        <span className="pp-sub">{(l.team || "No team") + (l.role === "commissioner" ? " - commissioner" : "") + (l.finished ? " - season over" : "")}</span>
+                      </span>
+                      <span className="pp-tag">{GAME_LABEL[l.mode] ?? l.mode}</span>
+                    </button>
+                  )) : <p className="pp-sub" style={{ margin: 0 }}>Not in any league.</p>}
+                </div>
+              ) : null}
+            </div>
+          );
+        }) : <p className="pp-sub">{loading ? "Loading..." : q ? "Nobody matches that." : "Nobody yet."}</p>}
+      </div>
     </>
   );
 }

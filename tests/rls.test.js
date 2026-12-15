@@ -351,6 +351,40 @@ gate()("RLS: profiles and league_members", () => {
     expect(error).not.toBeNull();
   });
 
+  /* Player profiles (2026-12-15). The names under team names come from a function that
+   * reads OTHER people's profiles, which RLS rightly hides - so what it hands back, and
+   * to whom, is the whole of the question. */
+  it("names each team's holder as 'First L.' to a member, and to nobody else", async () => {
+    await secret.from("profiles").update({ first_name: "Someone", last_name: "Else" }).eq("user_id", userB.id);
+    const { data: team } = await secret.from("teams").select("legacy_id").eq("id", ids.team).single();
+
+    const { data, error } = await clientA.rpc("pp_league_owner_names", { l: ids.league });
+    expect(error).toBeNull();
+    expect(data).toEqual([{ team_legacy_id: team.legacy_id, owner_name: "Someone E." }]);
+    // Never the whole last name, never an email.
+    expect(JSON.stringify(data)).not.toMatch(/Else|@/);
+
+    // A signed-out visitor cannot call it at all; the league is public-by-link, and its
+    // team names are readable, but the people behind them are not.
+    const anonCall = await anon.rpc("pp_league_owner_names", { l: ids.league });
+    expect(anonCall.error ? true : (anonCall.data ?? []).length === 0).toBe(true);
+
+    // A signed-in account that is not in the league gets nothing.
+    const outsider = await makeUser("rls-out-" + ids.league + "@example.test");
+    const c = createClient(urlForTests, publishableForTests, { auth: { persistSession: false } });
+    await c.auth.signInWithPassword({ email: "rls-out-" + ids.league + "@example.test", password: "rls-test-password-123" });
+    const out = await c.rpc("pp_league_owner_names", { l: ids.league });
+    expect(out.error).toBeNull();
+    expect(out.data).toEqual([]);
+    await secret.auth.admin.deleteUser(outsider.id);
+  });
+
+  it("a signed-in person cannot write their own profile - names go through the server", async () => {
+    await clientA.from("profiles").update({ first_name: "Hacked" }).eq("user_id", userA.id);
+    const { data } = await secret.from("profiles").select("first_name").eq("user_id", userA.id).single();
+    expect(data.first_name).toBeNull();
+  });
+
   it("a signed-in person cannot UPGRADE their own role", async () => {
     await clientA.from("league_members").update({ role: "commissioner" }).eq("user_id", userB.id);
     const { data } = await secret

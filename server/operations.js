@@ -44,6 +44,7 @@ import {
   reminderEligibility,
 } from "./autoCycle.js";
 import { isValidTimeZone } from "./tz.js";
+import { touchLastSeen } from "./profiles.js";
 import { correctionsCloseAt, openCorrectionPeriods, planStatCorrections } from "./statCorrections.js";
 import { isValidNflWeek, nextNflWeek } from "./schedule.js";
 import { selectFeed } from "./feed/index.js";
@@ -452,6 +453,8 @@ export async function whoami(db, { leagueId, token }) {
   const rows = await fetchLeagueRows(db, leagueId);
   if (!rows) return fail(404, "League not found.");
   const team = session.teamId ? (rows.teams.find((t) => t.id === session.teamId) ?? null) : null;
+  /* Opening a league is what "last seen" means on the admin console's People tab. */
+  await touchLastSeen(db, session.userId);
   return good({ role: session.role, teamId: team?.legacy_id ?? null });
 }
 
@@ -1134,7 +1137,7 @@ export async function myLeagues(db, { accountToken }) {
    * here costs the line, never the list: the facts come back empty and the row still
    * opens the league. */
   const { data: seasons } = await db
-    .from("seasons").select("id, league_id, year, status, playoff_completed").in("league_id", leagueIds);
+    .from("seasons").select("id, league_id, year, status, playoff_completed, champion_team_id").in("league_id", leagueIds);
   const seasonIds = (seasons ?? []).map((s) => s.id);
   const { data: periods } = seasonIds.length
     ? await db.from("periods").select("season_id, type, number, phase, kickoffs, dealt_at, nfl_week").in("season_id", seasonIds)
@@ -1153,6 +1156,8 @@ export async function myLeagues(db, { accountToken }) {
         visibility: league?.visibility ?? null,
         role: m.role,
         teamName: teams?.find((t) => t.id === m.team_id)?.name ?? null,
+        /* My Account's "titles" count (2026-12-15): did this person's team win it. */
+        champion: !!m.team_id && (seasons ?? []).some((x) => x.league_id === m.league_id && x.champion_team_id === m.team_id),
         ...leagueHomeFacts({
           league,
           seasons: (seasons ?? []).filter((x) => x.league_id === m.league_id),
@@ -1355,6 +1360,10 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
   }
 
   await db.from("profiles").upsert({ user_id: user.id }, { onConflict: "user_id" });
+  /* A new team starts as "Mike's Team" when the person has given their name (2026-12-15),
+   * else as the front of their email address. They rename it on the very next screen. */
+  const { data: me } = await db.from("profiles").select("first_name").eq("user_id", user.id).maybeSingle();
+  const startName = cleanTeamName(teamName) || (me?.first_name ? cleanTeamName(me.first_name + "'s Team") : "") || defaultTeamName(user);
 
   /* AN INVITE THAT NAMES NO TEAM MAKES ONE. At a table that is joining the LOBBY, at the
    * back of the line (OQ-39): never refused for being full, because the 12 counts the
@@ -1377,7 +1386,7 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
         if (backError) return fail(500, backError.message);
         teamId = back.id;
       } else {
-        const made = await insertTeam(db, invite.league_id, cleanTeamName(teamName) || defaultTeamName(user), place);
+        const made = await insertTeam(db, invite.league_id, startName, place);
         if (made.error) return fail(500, made.error);
         teamId = made.id;
       }
@@ -1400,7 +1409,7 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
       }
     }
     if (!isTable(view)) {
-      const made = await insertTeam(db, invite.league_id, cleanTeamName(teamName) || defaultTeamName(user));
+      const made = await insertTeam(db, invite.league_id, startName);
       if (made.error) return fail(500, made.error);
       teamId = made.id;
     }

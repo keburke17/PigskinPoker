@@ -30,6 +30,7 @@ import { useInjuryNotes } from "./injury.jsx";
 import { TxLines } from "./activity.jsx";
 import { isPastWeek } from "./pastWeek.js";
 import { moveChip, weekMoves } from "./weekMoves.js";
+import { OwnerName } from "./profile.jsx";
 
 /* A FINISHED WEEK CARRIES ITS SCHEMES (Scott, 2026-10-27): each team's chip - Steal,
  * Block, Redraw, Stolen from - and the transaction lines, read back from the week's
@@ -70,6 +71,7 @@ function TeamRosterCard({ team, state, showStats, isMine, move }) {
         <span className="pp-roster-head-name">
           {team.name}
           {isMine ? <span className="pp-you-tag">You</span> : null}
+          <OwnerName teamId={team.id} inline />
           {chip ? <span className={"pp-chip " + chip.cls}>{chip.label}</span> : null}
         </span>
         {showStats && team.roster ? (
@@ -228,6 +230,7 @@ export function RosterGridTab({ state, myTeam }) {
                     <span className="pp-grid-team-name">
                       {t.name}
                       {isMine ? <span className="pp-you-tag">You</span> : null}
+                      <OwnerName teamId={t.id} />
                     </span>
                     {showStats && t.roster ? <span className="pp-grid-total">{teamPeriodScore(state, t)}</span> : null}
                     {chip ? <span className={"pp-chip pp-grid-chip " + chip.cls}>{chip.label}</span> : null}

@@ -22,7 +22,7 @@
 import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TitleBall } from "./games.jsx";
-import { AdminLeague, LeaguesPanel, ProblemsPanel } from "./adminConsole.jsx";
+import { AdminLeague, LeaguesPanel, OverviewPanel, PeoplePanel, ProblemsPanel } from "./adminConsole.jsx";
 
 function CoachRow({ row, onSave, busy }) {
   const [editing, setEditing] = useState(false);
@@ -139,7 +139,9 @@ function Report({ report }) {
  * the list is its own URL, /admin/l/<id>, so it can be bookmarked and sent between the two
  * admins. */
 const SECTIONS = [
+  { key: "overview", label: "Overview" },
   { key: "leagues", label: "Leagues" },
+  { key: "people", label: "People" },
   { key: "problems", label: "Problems" },
   { key: "coaches", label: "Head Coaches" },
 ];
@@ -261,6 +263,10 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
         <div style={{ paddingTop: 14 }}>
           {route.leagueId && store ? (
             <AdminLeague store={store} leagueId={route.leagueId} onBack={() => go({ name: "admin" })} />
+          ) : section === "overview" && store ? (
+            <OverviewPanel store={store} onPeople={() => go({ name: "admin", section: "people" })} />
+          ) : section === "people" && store ? (
+            <PeoplePanel store={store} onOpen={openLeague} />
           ) : section === "problems" && store ? (
             <ProblemsPanel store={store} onOpen={openLeague} />
           ) : section === "coaches" ? (

@@ -30,6 +30,7 @@ import {
 import { CP } from "../engine/constants.js";
 import { ErrorBanner, Tag } from "./atoms.jsx";
 import { CommDeleteLeaguePanel } from "./commissioner.jsx";
+import { OwnerName } from "./profile.jsx";
 
 const LEFT = CP(0x2039);
 const RIGHT = CP(0x203a);
@@ -194,7 +195,7 @@ export function LastDigitBoardTab({ state, myTeam, data, onSeeSchedule }) {
                     <div className="ld-teamrow">
                       <span className="ld-rank">{rankText(r)}</span>
                       <span className="ld-abbr">{r.nflTeam}</span>
-                      <span className="ld-who"><span className="ld-tn">{nflName(r.nflTeam)}</span><span className="ld-mn">{r.name}</span></span>
+                      <span className="ld-who"><span className="ld-tn">{nflName(r.nflTeam)}</span><span className="ld-mn">{r.name}<OwnerName teamId={r.teamId} inline /></span></span>
                     </div>
                   </td>
                   {weeks.map((w) => {

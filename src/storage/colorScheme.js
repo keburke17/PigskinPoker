@@ -1,5 +1,11 @@
 /* Pigskin Poker - which colour scheme this person picked, for each poker game.
  *
+ * SINCE 2026-12-15 THE ACCOUNT IS THE RECORD (Scott: colours "follow the account"). The
+ * pick is saved to profiles.color_schemes through saveProfile, and App.jsx copies the
+ * account's choice down into this file when the profile loads. This browser copy stays,
+ * so the page draws in the right colours before the profile has arrived. What follows
+ * is the original reasoning, which held until then.
+ *
  * Scott, 2026-11-16: each player chooses their own colours from a short list, from the
  * settings button beside their team name, and nobody else sees the choice. It is a
  * per-device setting, kept in this browser, for the same reason the welcome card's
