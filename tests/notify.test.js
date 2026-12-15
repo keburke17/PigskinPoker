@@ -72,6 +72,21 @@ describe("what the emails say", () => {
     expect(m.html).toContain("Jalen Hurts");
   });
 
+  /* Scott, 2026-12-15: starters and bench under their own headings, so the lineup is
+   * never mistaken for the whole roster. */
+  it("shows the bench under its own heading", () => {
+    const m = renderWeekDealt({
+      ...FACTS,
+      recap: null,
+      roster: ["RB - Backup Back (NYJ)"],
+      bench: ["RB - Bijan Robinson (ATL) vs NO"],
+      deadline: "Schemes close Thursday 3am EST.",
+    });
+    expect(m.text).toMatch(/Starting lineup:\n {2}- RB - Backup Back[\s\S]*Bench:\n {2}- RB - Bijan Robinson/);
+    expect(m.html).toContain("<b>Bench</b>");
+    expect(m.html).toContain("Bijan Robinson");
+  });
+
   /* Week 1, and any league whose previous week nobody finalized. An empty recap line
    * reads as "you finished nowhere", which is worse than not mentioning it. */
   it("says nothing about last week when there was no last week", () => {

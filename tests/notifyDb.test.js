@@ -378,6 +378,8 @@ gate()("dealing a week tells the league", () => {
     /* The real roster, rendered - the join between the facts builder, the templates and
      * the lifecycle actually holding, rather than a placeholder. */
     expect(data[0].payload.text).toMatch(/QB - /);
+    /* The whole hand, bench included (Scott, 2026-12-15). */
+    expect(data[0].payload.text).toMatch(/Bench:\n {2}- Coach - /);
     /* And last week's result rode along with it, which is why there is one email here
      * and not two. */
     expect(data[0].payload.text).toMatch(/Week 2 is scored/);

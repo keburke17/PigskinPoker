@@ -136,10 +136,13 @@ function footerText({ leagueName, unsubscribeUrl }) {
  * @param {string} facts.periodLabel   the NEW week: "Week 7"
  * @param {object|null} facts.recap    { periodLabel, rank, teamCount, standingsPoints, rawScore, best }
  * @param {string[]} facts.roster      one line per starter, already worded
+ * @param {string[]} facts.bench       one line per bench player, already worded. Shown
+ *                                     under its own heading so nobody mistakes the
+ *                                     starters for the whole hand (Scott, 2026-12-15).
  * @param {string} facts.deadline      the whole deadline sentence, from the league's settings
  */
 export function renderWeekDealt(facts) {
-  const { teamName, leagueName, periodLabel, recap, roster = [], deadline, site } = facts;
+  const { teamName, leagueName, periodLabel, recap, roster = [], bench = [], deadline, site } = facts;
   const subject = periodLabel + ": your new roster is dealt";
 
   const ordinal = (n) => {
@@ -158,13 +161,22 @@ export function renderWeekDealt(facts) {
   const blocks = [];
   if (recapText) blocks.push(p(esc(recapText)));
   blocks.push(p("<b>" + esc(periodLabel) + "</b> has been dealt. Here is what " + esc(teamName) + " is holding:"));
-  if (roster.length) blocks.push(list(roster.map(esc)));
+  if (roster.length) {
+    if (bench.length) blocks.push(p("<b>Starting lineup</b>"));
+    blocks.push(list(roster.map(esc)));
+  }
+  if (bench.length) {
+    blocks.push(p("<b>Bench</b>"));
+    blocks.push(list(bench.map(esc)));
+  }
   blocks.push(note(esc(deadline)));
 
   const text =
     (recapText ? recapText + "\n\n" : "") +
     periodLabel + " has been dealt. Here is what " + teamName + " is holding:\n" +
+    (bench.length ? "\nStarting lineup:\n" : "") +
     roster.map((r) => "  - " + r).join("\n") + "\n\n" +
+    (bench.length ? "Bench:\n" + bench.map((r) => "  - " + r).join("\n") + "\n\n" : "") +
     deadline + "\n\n" +
     "Pick your scheme: " + site + "\n" +
     footerText(facts);
