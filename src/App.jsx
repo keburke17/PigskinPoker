@@ -943,7 +943,7 @@ export default function App() {
           {tab === "home" && <LeagueHomeTab key={leagueSub || "default"} state={state} myTeam={myTeam} initialSub={leagueSub} onRules={goToPlayoffRules} />}
           {tab === "myteam" && myTeam && table ? <MySeatCard state={state} team={myTeam} onSetSeat={onSetSeat} lobbyOps={lobbyOps} /> : null}
           {tab === "myteam" && myTeam && (
-            <MyTeamTab state={liveState} team={myTeam} onSwap={(slot, benchIdx) => onSwap(myTeam.id, slot, benchIdx)} onMoveStarter={(from, to, fill) => onMoveStarter(myTeam.id, from, to, fill)} onSubmitScheme={onSubmitScheme} onGoTo={setTab} />
+            <MyTeamTab state={liveState} team={myTeam} onSwap={(slot, benchIdx) => onSwap(myTeam.id, slot, benchIdx)} onMoveStarter={(from, to, fill) => onMoveStarter(myTeam.id, from, to, fill)} onSubmitScheme={onSubmitScheme} onGoTo={setTab} onFinalStandings={goToFinalStandings} />
           )}
           {tab === "myteam" && !myTeam && <EmptyState>Your team couldn't be found - ask your commissioner to check the team list.</EmptyState>}
           {tab === "hub" && <RosterHubTab state={state} liveState={liveState} myTeam={myTeam} />}

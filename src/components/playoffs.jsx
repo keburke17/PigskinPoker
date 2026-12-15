@@ -310,8 +310,6 @@ export function ChampionCard({ state, myTeam, onFinalStandings }) {
     .filter((r) => r.period && r.period.type === "playoff" && r.period.number === pic.round)
     .sort((a, b) => a.rank - b.rank);
   const wk = roundNflWeek(state, pic.round);
-  const notes = seasonWriteUps(state) || {};
-  const mine = myTeam ? notes[myTeam.id] : null;
   return (
     <div>
       <div className="pp-card pp-po-champ">
@@ -329,6 +327,19 @@ export function ChampionCard({ state, myTeam, onFinalStandings }) {
           {third ? <div className="pp-po-step pp-po-step-3"><b>3rd</b><span>{third.name}</span></div> : <div />}
         </div>
       </div>
+      <YourSeasonCard state={state} myTeam={myTeam} onFinalStandings={onFinalStandings} />
+    </div>
+  );
+}
+
+/** Your own season's write-up and numbers, once the champion is crowned. Week tab and My Team. */
+export function YourSeasonCard({ state, myTeam, onFinalStandings }) {
+  const pic = playoffPicture(state);
+  if (!pic || !pic.completed) return null;
+  const notes = seasonWriteUps(state) || {};
+  const mine = myTeam ? notes[myTeam.id] : null;
+  return (
+    <>
       {mine ? (
         <div className="pp-card pp-po-mine">
           <div className="pp-eyebrow">Your season - {placeWord(mine.place)} of {pic.places.length}</div>
@@ -346,7 +357,7 @@ export function ChampionCard({ state, myTeam, onFinalStandings }) {
       ) : onFinalStandings ? (
         <button type="button" className="pp-btn pp-btn-block" style={{ marginBottom: 12, minHeight: 44 }} onClick={onFinalStandings}>Final standings - every team&apos;s season</button>
       ) : null}
-    </div>
+    </>
   );
 }
 

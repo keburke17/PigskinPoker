@@ -3205,6 +3205,28 @@ bracket. No migration.
 `src/recap/season.js`, `server/statCorrections.js`, `src/components/playoffs.jsx`.
 `tests/parity.test.js` records the difference; `tests/consolation.test.js` covers the rules.
 
+**The season is over when the champion is crowned** (Scott, 2026-12-14: "the season is
+over and the league is finished until the following season ... no new deals will happen
+after the season ends"). Nothing is dealt again - the last round stays the current period,
+finished, and every deal is refused (the clock's `dealEligibility` and the deal's own phase
+guard). The champion card, the podium and Final Standings stay up. My Team shows your
+season instead of an empty lineup; the Rosters tab shows the title round as it was played;
+the welcome card and next-step box say "The season is over"; no weekly recap pops up.
+
+**Found on the way, and fixed:** crowning the champion is the one finalize that opens no
+next week, so the save that follows treated the title round as the current week and
+DELETED its rosters and every player's stat line. A stat correction to the final then had
+nothing to re-score. The round is now saved as finished and a finished period's rows are
+never the save's to delete (`server/league.js`, `tests/server.test.js`). This was true
+before OQ-46 too.
+
+**The write-ups** follow how a season went - a champion from 1st or from the bottom half
+of the bracket, a final lost by a whisker or a mile, a team out by a few points, the
+regular season's leader knocked out - and `tests/consolation.test.js` plays every bracket
+shape from 4 to 12 teams to a champion and checks no blank is left and no headline repeats.
+
 **Not built:** the pop-up's seen-flag is per device, like the welcome card. A league
 already in its playoffs under the old rules simply starts dealing everybody from its next
-round.
+round. **Renewing a league for next season** (Scott, 2026-12-14: like Yahoo, Sleeper and
+ESPN, a league rests after its season and the commissioner renews it before the next one)
+is the next thing to design - until then a finished league simply stays finished.

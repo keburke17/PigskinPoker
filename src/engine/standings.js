@@ -611,6 +611,10 @@ function finalizePlayoffRound(next, rng) {
     const champ = bracket[0] || null;
     cfg.completed = true;
     cfg.champion = champ ? champ.teamId : null;
+    /* The season is over: no next week is opened, ever, so the round being finished stays
+     * the current one, and it says so. Saving it as "stats" let the save that follows
+     * treat the title round's rosters and lines as the blob's to delete (OQ-46). */
+    next.currentPeriod = Object.assign({}, period, { phase: "finalized" });
     next.activityLog.push({
       id: uid("act", rng),
       period: Object.assign({}, period),

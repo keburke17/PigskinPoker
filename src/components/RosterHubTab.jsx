@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { correctionsOpen, periodTitle } from "../engine/index.js";
 import { PeriodBanner } from "./atoms.jsx";
 import { AllRostersTab, FreeAgentsTab, RosterGridTab } from "./rosterTabs.jsx";
-import { pastRosterPeriods, pastWeekState } from "./pastWeek.js";
+import { finishedSeasonState, pastRosterPeriods, pastWeekState } from "./pastWeek.js";
 
 /* WHAT LEFT THIS HUB, AND WHY. "Live Stats" used to be the third sub-tab here, and it was
  * two screens welded together: a running scoreboard everybody wanted, sitting on top of
@@ -44,7 +44,10 @@ export function RosterHubTab({ state, liveState, myTeam }) {
   const [picked, setPicked] = useState(null);
   const pages = pastRosterPeriods(state);
   const at = picked !== null && picked < pages.length ? picked : pages.length;
-  const past = at < pages.length ? pastWeekState(state, pages[at]) : null;
+  /* After the champion is crowned the last round is finished and nothing more is dealt,
+   * so "now" is that round as the league kept it, not an empty week. */
+  const finished = finishedSeasonState(state);
+  const past = at < pages.length ? pastWeekState(state, pages[at]) : finished;
   const view = past || liveState || state;
   return (
     <div>
@@ -104,7 +107,7 @@ export function WeekPicker({ state, pages, at, onPick }) {
           {/* OQ-45: a past week says nothing until its stat corrections close at Thursday
             * 3am, then "Final" - the same as the Week screen. No "looking back" (Scott,
             * 2026-12-13: "that is not needed"). */}
-          <small>{at < last ? (correctionsOpen(state, pages[at]) ? "" : "Final") : "This week"}</small>
+          <small>{at < last ? (correctionsOpen(state, pages[at]) ? "" : "Final") : state.currentPeriod.phase === "finalized" ? (correctionsOpen(state, state.currentPeriod) ? "" : "Final") : "This week"}</small>
         </div>
         <button type="button" className="pp-wk-btn" onClick={() => onPick(at + 1)} disabled={at === last} aria-label="Next week">{">"}</button>
       </div>

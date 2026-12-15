@@ -146,7 +146,7 @@ function seasonOverStep(state) {
   return {
     headline: "The season is over.",
     detail: (champ ? champ.name + " won the championship. " : "") +
-      "The League tab has every team's final place and season. The next deal comes with next season.",
+      "The League tab has every team's final place and season. The league is finished until next season.",
     tab: null,
   };
 }

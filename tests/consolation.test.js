@@ -18,6 +18,7 @@ import {
   settlePlayoffGroups,
   startPlayoffs,
 } from "../src/engine/index.js";
+import { seasonWriteUps } from "../src/recap/season.js";
 import { baseState, fillStats, team } from "./helpers/fixtures.js";
 
 /* Twelve teams whose regular season finished team_0 first .. team_11 last. */
@@ -182,5 +183,56 @@ describe("stat corrections move teams between groups, never re-deal", () => {
     expect(out.state.playoffConfig.activeTeamIds[0]).toBe("team_8");
     expect(out.state.playoffConfig.activeTeamIds).not.toContain("team_7");
     expect(out.moves).toEqual([{ round: 1, in: ["team_8"], out: ["team_7"] }]);
+  });
+});
+
+/* The season write-ups (Scott, 2026-12-14: "make sure the write ups make sense and are fun
+ * ... there could be 4 teams ... all the way up to 12. all teams could make the playoffs or
+ * only a few can"). Every shape a commissioner can pick, played to a champion: every team
+ * gets a write-up with every blank filled, and no two teams in a league share a headline. */
+describe("season write-ups", () => {
+  const shapes = [
+    [4, 4, [4, 2, 1]], [4, 2, [2, 1]], [5, 4, [4, 2, 1]], [6, 6, [6, 3, 1]], [7, 4, [4, 2, 1]],
+    [8, 4, [4, 1]], [8, 8, [8, 4, 2, 1]], [9, 6, [6, 3, 1]], [10, 8, [8, 4, 2, 1]],
+    [11, 8, [8, 4, 2, 1]], [12, 12, [12, 6, 3, 1]], [12, 6, [6, 4, 2, 1]], [12, 8, [8, 4, 2, 1]],
+  ];
+  shapes.forEach(([n, size, ladder], k) => {
+    it(n + " teams, " + size + " in the bracket, " + ladder.join("-"), () => {
+      let s = baseState(n);
+      s._meta = { seasonId: "season-" + k };
+      const r0 = seededRng(100 + k);
+      s.teams.forEach((t, i) => {
+        t.cumulative.standingsPoints = 200 - i * 10;
+        t.cumulative.weekWins = Math.max(0, Math.round(((n - i) / n) * 4 + r0() * 2 - 1));
+        t.cumulative.bestPlayer = { name: "Player " + i, position: "QB", points: 18 + Math.floor(r0() * 25), periodLabel: "Week " + (1 + i) };
+      });
+      s = startPlayoffs(s, size, ladder, seededRng(k));
+      while (!s.playoffConfig.completed) {
+        const ids = periodTeamIds(s);
+        const d = dealRosters(s, ids, seededRng(200 + k + s.currentPeriod.number));
+        Object.entries(d.rosters).forEach(([id, r]) => { s.teams.find((t) => t.id === id).roster = r; });
+        s.currentPeriod.phase = "stats";
+        const rng = seededRng(300 + k + s.currentPeriod.number);
+        s.statsEntry = {};
+        ids.forEach((id) => {
+          s.statsEntry[id] = {
+            QB: { passYards: String(150 + Math.floor(rng() * 250)), passTds: String(Math.floor(rng() * 4)) },
+            RB: { rushYards: String(Math.floor(rng() * 120)) },
+            WR: { recYards: String(Math.floor(rng() * 130)) },
+          };
+        });
+        s = finalizeCurrentPeriod(s, seededRng(400 + k)).state;
+      }
+      const w = seasonWriteUps(s);
+      const headlines = new Set();
+      s.teams.forEach((t) => {
+        const x = w[t.id];
+        expect(x).toBeTruthy();
+        expect(x.headline + " " + x.text).not.toMatch(/\{\w+\}|undefined|null|NaN|\bseed/i);
+        expect(x.text).not.toMatch(/ 1 points/);
+        headlines.add(x.headline);
+      });
+      expect(headlines.size).toBe(n);
+    });
   });
 });
