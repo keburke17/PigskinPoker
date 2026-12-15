@@ -392,7 +392,7 @@ export default function App() {
     /* `role` and `alreadyMember` used to be dropped on the floor here, which is half of
      * issue #26: re-spending a code you had already used looked exactly like a fresh
      * join, and nothing ever confirmed the join at all. The welcome card reads both. */
-    /* `seat`: a fresh join gets the "Welcome to the table" screen first - team name and
+    /* `seat`: a fresh join gets the "Welcome to the league" screen first - team name and
      * colours, and a name if this is the person's first visit (Scott, 2026-12-15). */
     setJustJoined({ alreadyMember: !!r.alreadyMember, seat: !r.alreadyMember });
     /* A manager's own roster is their business; the league's standings are not, one tap

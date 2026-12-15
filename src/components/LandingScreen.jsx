@@ -262,7 +262,7 @@ export function LandingScreen({
             </div>
             {signedIn ? (
               <>
-                {/* No team name here since 2026-12-15: the "Welcome to the table" screen that
+                {/* No team name here since 2026-12-15: the "Welcome to the league" screen that
                   * follows asks it, with your colours, on one screen (Scott). */}
                 <button className="pp-btn pp-btn-gold" disabled={!code.trim() || busy} onClick={redeem}>
                   {busy ? "Joining..." : "Join League"}

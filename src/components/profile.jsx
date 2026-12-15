@@ -13,7 +13,7 @@
  *     server rebuilds on every write and could not carry them.
  *   - WelcomeSeat: the one screen after sign-in. A first-timer gives a first and last
  *     name; someone arriving from an invite also names their team and picks colours on
- *     the same screen, then takes their seat.
+ *     the same screen, then joins the league.
  *   - MyAccount: the person's own page - name, favourite team, a line about them, their
  *     leagues, sign out. Opened from the initials on the homepage and from Settings.
  *
@@ -123,7 +123,7 @@ function NameFields({ first, last, setFirst, setLast, idPrefix }) {
       <div className="pp-me-card">
         <span className="pp-avatar" aria-hidden="true">{initialsOf(first, last)}</span>
         <span className="pp-me-lines">
-          <span className="pp-sub">The table will see you as</span>
+          <span className="pp-sub">The league will see you as</span>
           <strong>{preview || "your first name and last initial"}</strong>
         </span>
       </div>
@@ -171,11 +171,11 @@ export function WelcomeSeat({ needName, profile, email, team, leagueName, game, 
     <div className="pp-login-wrap">
       <form className="pp-login-card" onSubmit={submit}>
         <div className="pp-eyebrow">Pigskin Poker</div>
-        <h1 className="pp-h1" style={{ fontSize: 28, margin: "4px 0 6px" }}>Welcome to the table.</h1>
+        <h1 className="pp-h1" style={{ fontSize: 28, margin: "4px 0 6px" }}>Welcome to the league.</h1>
         <p className="pp-sub" style={{ marginTop: 0 }}>
           {joining && leagueName
-            ? <>You are joining <strong>{leagueName}</strong>. {needName ? "Tell the table who you are, name your team, and pick your colors." : "Name your team and pick your colors."}</>
-            : "One quick thing before you take a seat: tell everyone who you are. Team names change - your name doesn't."}
+            ? <>You are joining <strong>{leagueName}</strong>. {needName ? "Tell everyone who you are, name your team, and pick your colors." : "Name your team and pick your colors."}</>
+            : "One quick thing before you jump in: tell everyone who you are. Team names change - your name doesn't."}
         </p>
 
         {needName ? (
@@ -206,7 +206,7 @@ export function WelcomeSeat({ needName, profile, email, team, leagueName, game, 
         {email ? <p className="pp-sub" style={{ margin: "0 0 12px" }}>Signed in as <strong>{email}</strong>.</p> : null}
         {error ? <div className="pp-hint-bad" role="alert" style={{ marginBottom: 10 }}>{error}</div> : null}
         <button type="submit" className="pp-btn pp-btn-gold pp-btn-block" disabled={!ready || busy} style={{ minHeight: 48, fontSize: 16 }}>
-          {busy ? "Saving..." : "Take my seat"}
+          {busy ? "Saving..." : joining ? "Join the league" : "Get started"}
         </button>
         {needName ? <p className="pp-sub" style={{ textAlign: "center", margin: "10px 0 0" }}>Favorite team and a line about you can wait - they are in My Account.</p> : null}
         {onSkip ? (
