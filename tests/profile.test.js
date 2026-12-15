@@ -3,6 +3,7 @@
 import { describe, it, expect } from "vitest";
 import { cleanProfile, hasName, profileFromRow, shortName } from "../src/storage/profile.js";
 import { peopleSummary } from "../server/adminConsole.js";
+import { cleanFeedback, FEEDBACK_MAX, topicLabel } from "../src/storage/feedback.js";
 import { matchesPerson, peopleCsv, personLabel } from "../src/admin/console.js";
 
 describe("how a person is shown to the table", () => {
@@ -109,5 +110,19 @@ describe("which teams get a name under them", () => {
     );
     expect(v.byId).toEqual({ t2: "Pat Q." });
     expect(v.byName).toEqual({ "Quinn Dynasty": "Pat Q." });
+  });
+});
+
+describe("checking a feedback note", () => {
+  it("keeps two topics, 500 characters, and short labels", () => {
+    expect(cleanFeedback({ topic: "game", body: " hi ", screen: "My Team", weekLabel: "Week 15", device: "phone" }))
+      .toEqual({ row: { topic: "game", body: "hi", screen: "My Team", week_label: "Week 15", device: "phone" } });
+    expect(cleanFeedback({ topic: "idea", body: "hi" }).error).toBeTruthy();
+    expect(cleanFeedback({ topic: "general", body: "   " }).error).toBeTruthy();
+    expect(cleanFeedback({ topic: "general", body: "x".repeat(FEEDBACK_MAX) }).row).toBeTruthy();
+    expect(cleanFeedback({ topic: "general", body: "x".repeat(FEEDBACK_MAX + 1) }).error).toBeTruthy();
+    expect(cleanFeedback({ topic: "general", body: "a", device: "tablet", screen: "x".repeat(99) }).row)
+      .toMatchObject({ device: null, screen: "x".repeat(40) });
+    expect(topicLabel("game")).toBe("Game issue");
   });
 });

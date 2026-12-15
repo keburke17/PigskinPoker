@@ -15,6 +15,7 @@ import { createSecretClient } from "../../server/supabase.js";
 import * as ops from "../../server/operations.js";
 import * as adminConsole from "../../server/adminConsole.js";
 import * as profiles from "../../server/profiles.js";
+import * as feedback from "../../server/feedback.js";
 
 const json = (status, body) => ({
   statusCode: status,
@@ -61,6 +62,9 @@ const ROUTES = {
    * has no league to resolve a role against. They take an accountToken like createLeague
    * does. */
   adminWhoami: (db, p) => ops.adminWhoami(db, p),
+  sendFeedback: (db, p) => feedback.sendFeedback(db, { accountToken: p.accountToken, feedback: p.feedback }),
+  adminFeedback: (db, p) => feedback.adminFeedback(db, { accountToken: p.accountToken, show: p.show }),
+  adminFeedbackDone: (db, p) => feedback.adminFeedbackDone(db, { accountToken: p.accountToken, id: p.id, done: p.done !== false }),
   listCoaches: (db, p) => ops.listCoaches(db, p),
   setCoach: (db, p) => ops.setCoach(db, p),
   syncCoaches: (db, p) => ops.syncCoaches(db, p),
