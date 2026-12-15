@@ -1199,6 +1199,7 @@
   .ld-board .ld-teamcell{ min-width:0; padding:6px 6px 6px 4px !important; }
   .ld-board .ld-who .ld-tn{ display:none; }
   .ld-board .ld-who .ld-mn{ font-size:12px; font-weight:600; color:var(--text); max-width:72px; overflow:hidden; text-overflow:ellipsis; }
+  .ld-board .ld-who .pp-owner{ font-size:10.5px; max-width:72px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ld-board .ld-rank{ width:22px; font-size:12px; }
   .ld-board .ld-abbr{ width:34px; height:24px; font-size:10px; }
   .ld-board .ld-tot{ min-width:44px; font-size:16px; padding:0 6px !important; }

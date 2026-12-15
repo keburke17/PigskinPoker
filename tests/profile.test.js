@@ -99,3 +99,15 @@ describe("the admin console's people counts", () => {
     expect(csv[1]).toMatch(/^Mike,Dawson,mike@example.test/);
   });
 });
+
+describe("which teams get a name under them", () => {
+  it("skips a team already called by its owner's name - Last Digit's usual case", async () => {
+    const { ownerNamesValue } = await import("../src/components/profile.jsx");
+    const v = ownerNamesValue(
+      { t1: "Dana K.", t2: "Pat Q." },
+      [{ id: "t1", name: "dana k." }, { id: "t2", name: "Quinn Dynasty" }],
+    );
+    expect(v.byId).toEqual({ t2: "Pat Q." });
+    expect(v.byName).toEqual({ "Quinn Dynasty": "Pat Q." });
+  });
+});

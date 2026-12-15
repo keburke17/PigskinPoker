@@ -757,6 +757,9 @@ export default function App() {
   const isCommissioner = identity.role === "commissioner";
   const table = isTable(state);
   const lastDigit = isLastDigit(state);
+  /* Last Digit has no My Team, and a manager who has just joined is sent there - so in
+   * Last Digit it is the board. */
+  const ldTab = lastDigit && tab === "myteam" ? "results" : tab;
   const colorGame = table ? "weekly" : "season";
   const closeSettings = () => setSettingsOpen(false);
   /* A manager's team - and a commissioner's too, when they play: the dealer at a table
@@ -771,7 +774,7 @@ export default function App() {
    * the league. Drawn inside the league's own colours, so a tap on a scheme repaints the
    * page at once. Last Digit has no team name or colours to pick, so it is only ever
    * asked the name. */
-  const seatTeam = justJoined && justJoined.seat && myTeam && !lastDigit ? myTeam : null;
+  const seatTeam = justJoined && justJoined.seat && myTeam ? myTeam : null;
   if (seatTeam || needName) {
     return (
       <div className={"pp-root" + (lastDigit ? " ld-theme" : colorSchemeClasses(colorSchemes[colorGame], colorGame))}>
@@ -781,7 +784,8 @@ export default function App() {
           email={account?.email ?? null}
           team={seatTeam}
           leagueName={state.leagueName}
-          game={seatTeam ? colorGame : null}
+          game={seatTeam && !lastDigit ? colorGame : null}
+          boardName={lastDigit}
           colorScheme={colorSchemes[colorGame]}
           onPickColors={(id) => pickColorScheme(colorGame, id)}
           onSubmit={async ({ firstName, lastName, teamName }) => {
@@ -897,11 +901,11 @@ export default function App() {
     <OwnerNamesProvider value={ownerNamesValue(ownerNames, state.teams)}>
     <div className={"pp-root" + (lastDigit ? " ld-theme" : colorSchemeClasses(colorSchemes[colorGame], colorGame))}>
       {myAccountSheet}
-      {settingsOpen && !lastDigit ? (
+      {settingsOpen ? (
         <TeamSettingsSheet
           team={myTeam}
           onRename={(name) => onRenameMyTeam(myTeam.id, name)}
-          game={colorGame}
+          game={lastDigit ? null : colorGame}
           colorScheme={colorSchemes[colorGame]}
           onPickColors={(id) => pickColorScheme(colorGame, id)}
           onClose={closeSettings}
@@ -961,7 +965,9 @@ export default function App() {
                 * making the title line long enough to push it down. */}
               <div className="pp-badge-role pp-role-row">
                 <span>{isCommissioner ? hostTitle(state) + (myTeam ? " - " + myTeam.name : "") : myTeam ? myTeam.name : "Manager"}</span>
-                {lastDigit ? null : <TeamSettingsButton onClick={() => setSettingsOpen(true)} />}
+                {/* Every game, Last Digit included (Scott, 2026-12-15): the way into the
+                  * name on the board and My Account. Last Digit's sheet has no colours. */}
+                <TeamSettingsButton onClick={() => setSettingsOpen(true)} />
               </div>
             </div>
             {/* HOME, NOT LOG OUT (Scott, 2026-11-04). The league switcher below already
@@ -1001,7 +1007,7 @@ export default function App() {
               {(lastDigit ? LAST_DIGIT_NAV : NAV).map((n) => (
                 <button
                   key={n.key}
-                  className={"pp-nav-btn" + (tab === n.key ? " active" : "")}
+                  className={"pp-nav-btn" + (ldTab === n.key ? " active" : "")}
                   onClick={() => (n.route ? go(n.route) : goToTab(n.key))}
                 >{n.label}{n.count ? <span className="pp-admin-count">{n.count}</span> : null}</button>
               ))}
@@ -1011,7 +1017,7 @@ export default function App() {
 
         {lastDigit ? (
           <div style={{ paddingTop: 14 }}>
-            {tab === "results" && (
+            {ldTab === "results" && (
               <LastDigitBoardTab
                 state={state}
                 myTeam={myTeam}
@@ -1033,7 +1039,7 @@ export default function App() {
                 onDeleteLeague={onDeleteLeague}
               />
             )}
-            {!["results", "schedule", "rules", "comm"].includes(tab) || (tab === "comm" && !isCommissioner) ? (
+            {!["results", "schedule", "rules", "comm"].includes(ldTab) || (tab === "comm" && !isCommissioner) ? (
               <EmptyState>Last Digit has no screen here. <button className="pp-btn pp-btn-sm" onClick={() => goToTab("results")}>Go to the board</button></EmptyState>
             ) : null}
           </div>

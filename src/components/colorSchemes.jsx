@@ -141,7 +141,7 @@ export function TeamSettingsSheet({ team, onRename, game, colorScheme, onPickCol
         <h2 className="pp-h2" style={{ marginBottom: 12 }}>Settings</h2>
         {team ? (
           <form className="pp-settings-section" onSubmit={save}>
-            <label className="pp-label" htmlFor="pp-team-name">Team name</label>
+            <label className="pp-label" htmlFor="pp-team-name">{game ? "Team name" : "Your name on the board"}</label>
             <div className="pp-settings-row">
               <input
                 id="pp-team-name"
@@ -157,13 +157,14 @@ export function TeamSettingsSheet({ team, onRename, game, colorScheme, onPickCol
             {saved ? <div className="pp-settings-note">Saved.</div> : null}
           </form>
         ) : null}
-        <div className="pp-settings-section">
+        {/* No colours in Last Digit (game null): it has one look, its own. */}
+        {game ? <div className="pp-settings-section">
           <div className="pp-label">Your colors</div>
           <p className="pp-sub" style={{ margin: "0 0 10px" }}>
             Only you see these. They follow your account to every phone and computer, in every {game === "weekly" ? "Weekly" : "Full Season"} league you play.
           </p>
           <ColorGrid value={colorScheme} game={game} onPick={onPickColors} />
-        </div>
+        </div> : null}
         {/* ABOUT YOU (Scott, 2026-12-15): the name and line the rest of the table sees.
           * Edited in My Account, because it follows you to every league - this sheet is
           * about THIS league. */}

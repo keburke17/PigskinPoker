@@ -32,6 +32,9 @@ import { ErrorBanner, Tag } from "./atoms.jsx";
 import { CommDeleteLeaguePanel } from "./commissioner.jsx";
 import { OwnerName } from "./profile.jsx";
 
+/* "Dana K., Pat Q." - no second full stop after a name that already ends in one. */
+const waitingList = (rows) => { const t = rows.map((e) => e.name).join(", "); return /\.$/.test(t) ? t : t + "."; };
+
 const LEFT = CP(0x2039);
 const RIGHT = CP(0x203a);
 const DOT = CP(0x00b7);
@@ -195,7 +198,7 @@ export function LastDigitBoardTab({ state, myTeam, data, onSeeSchedule }) {
                     <div className="ld-teamrow">
                       <span className="ld-rank">{rankText(r)}</span>
                       <span className="ld-abbr">{r.nflTeam}</span>
-                      <span className="ld-who"><span className="ld-tn">{nflName(r.nflTeam)}</span><span className="ld-mn">{r.name}<OwnerName teamId={r.teamId} inline /></span></span>
+                      <span className="ld-who"><span className="ld-tn">{nflName(r.nflTeam)}</span><span className="ld-mn">{r.name}</span><OwnerName teamId={r.teamId} /></span>
                     </div>
                   </td>
                   {weeks.map((w) => {
@@ -237,7 +240,7 @@ export function LastDigitBoardTab({ state, myTeam, data, onSeeSchedule }) {
 
       {board.waiting.length ? (
         <p className="pp-sub" style={{ margin: 0 }}>
-          Waiting for a team: {board.waiting.map((e) => e.name).join(", ")}.
+          Waiting for a team: {waitingList(board.waiting)}
         </p>
       ) : null}
 
@@ -252,7 +255,7 @@ export function LastDigitBoardTab({ state, myTeam, data, onSeeSchedule }) {
                 <tbody>
                   {board.rows.map((r) => (
                     <tr key={r.teamId} className={ties.has(r.teamId) ? "tied" : ""}>
-                      <td>{rankText(r)} {r.nflTeam} <span className="ld-tbm">{r.name}</span></td>
+                      <td>{rankText(r)} {r.nflTeam} <span className="ld-tbm">{r.name}<OwnerName teamId={r.teamId} inline /></span></td>
                       <td>{r.total}</td><td>{r.counts[9]}</td><td>{r.counts[8]}</td><td>{r.counts[7]}</td><td>{r.counts[6]}</td>
                     </tr>
                   ))}
@@ -307,7 +310,7 @@ function Champion({ board, year }) {
             <span className="ld-place">{r.tied ? "Tied " + r.rank + (r.rank === 1 ? "st" : "") : ordinal(r.rank)}</span>
             <span className="ld-abbr">{r.nflTeam}</span>
             <span className="ld-step-tm">{nflName(r.nflTeam)}</span>
-            <span className="ld-step-mg">{r.name}</span>
+            <span className="ld-step-mg">{r.name}<OwnerName teamId={r.teamId} /></span>
             <span className="ld-step-pt">{r.total}</span>
           </div>
         ) : <div key={"empty" + i} />))}
@@ -340,7 +343,7 @@ export function LastDigitScheduleTab({ state, data, initialWeek }) {
         <span className="ld-abbr">{team}</span>
         <span className="ld-side-nm">
           <span className="ld-tn">{nflName(team)}</span>
-          {h ? <span className="ld-side-mn">{h.name}</span> : null}
+          {h ? <span className="ld-side-mn">{h.name}<OwnerName teamId={h.teamId} inline /></span> : null}
         </span>
         {h && fin ? <span className="ld-pts">+{score % 10}</span> : null}
         <span className="ld-side-sc">{fin ? score : ""}</span>
@@ -453,7 +456,7 @@ export function LastDigitCommishTab({ state, data, invites, onCreateInvite, onRe
             <div key={e.teamId} className="ld-arow">
               <span className="ld-abbr" style={e.nflTeam ? null : { opacity: 0.3 }}>{e.nflTeam || "--"}</span>
               <span style={{ minWidth: 0 }}>
-                <span className="ld-tn">{e.name}</span>
+                <span className="ld-tn">{e.name}<OwnerName teamId={e.teamId} inline /></span>
                 {teamDraw === "manual" ? (
                   <select
                     id={"ld-pick-" + i}
