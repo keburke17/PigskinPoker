@@ -235,7 +235,7 @@ export function RulesTab({ state, role, initialOpen }) {
             <><strong>Everyone plays every week.</strong> All {teamCount} teams are dealt a roster and play a scheme every playoff week. Missed the cut, or knocked out? You&apos;re in the consolation group, playing for your final place.</>,
             <><strong>Steals.</strong> A playoff team can steal from anyone. A consolation team can only steal from another consolation team. Blocks and redraws work the same for everyone.</>,
             <><strong>Final standings.</strong> Teams finish in groups by how far they got, and a group never passes the one above it. Inside a group, the most fantasy points from the week you joined the consolation group wins.</>,
-            <table className="pp-po-places">
+            <table key="places" className="pp-po-places">
               <thead><tr><th>Places</th><th>Who</th></tr></thead>
               <tbody>
                 {playoffPlacesTable(state).map((r) => (
