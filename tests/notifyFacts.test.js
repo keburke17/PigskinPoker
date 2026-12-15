@@ -246,6 +246,23 @@ describe("assembling a message", () => {
     expect(facts.roster[2]).toBe("WR - Puka Nacua (LAR)");
   });
 
+  /* Scott, 2026-12-15: the email shows the whole hand, not just the starters, so a
+   * manager is not put off by a backup in the lineup with the better player benched. */
+  it("lists the bench as well as the starters, each by his own position", () => {
+    const v = view();
+    v.playerPool.push(
+      { id: "b1", name: "Ben Johnson", position: "Coach", team: "CHI" },
+      { id: "b2", name: "Saquon Barkley", position: "RB", team: "PHI" }
+    );
+    v.teams[0].roster.bench = ["b1", null, "b2"];
+    const facts = factsFor("week_dealt", v, "t1", NOW);
+    expect(facts.roster).toHaveLength(6);
+    expect(facts.bench).toEqual([
+      "Coach - Ben Johnson (CHI)",
+      "RB - Saquon Barkley (PHI) at NYG",
+    ]);
+  });
+
   it("says a slot is empty rather than pretending it is filled", () => {
     const v = view();
     v.teams[0].roster.starters.TE = null;

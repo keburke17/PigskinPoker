@@ -78,6 +78,13 @@ function rosterLine(view, slot, playerId) {
   return slot + " - " + player.name + " (" + player.team + ")" + fixture;
 }
 
+/** One bench line: "RB - Bijan Robinson (ATL) vs NO", labelled by his position. */
+function benchLine(view, playerId) {
+  const player = playerOf(view, playerId);
+  if (!player) return null;
+  return rosterLine(view, player.position || "Bench", playerId);
+}
+
 /**
  * Where this team finished in the week that just ended, or null when there isn't one.
  *
@@ -213,6 +220,15 @@ export function factsFor(kind, view, teamId, now = Date.now(), extra = {}) {
       periodLabel: label,
       recap: recapFor(view, teamId),
       roster: STARTER_SLOTS.map((slot) => rosterLine(view, slot, team.roster.starters[slot])),
+      /* THE BENCH TOO (Scott, 2026-12-15). Starters alone read as the whole hand, and a
+       * deal often starts a backup RB with the better back sitting on the bench - so a
+       * manager could open the email, see a weak lineup and give up on a week he can fix
+       * with a swap. Each bench player is labelled by his own position, since a bench
+       * spot is not a slot he can be scored from. */
+      bench: (team.roster.bench || [])
+        .filter(Boolean)
+        .map((id) => benchLine(view, id))
+        .filter(Boolean),
       deadline: deadlineWords(view, now),
     };
   }
