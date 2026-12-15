@@ -25,6 +25,7 @@ import {
 } from "../engine/index.js";
 import { seasonWriteUps } from "../recap/season.js";
 import { EmptyState } from "./atoms.jsx";
+import { OwnerName } from "./profile.jsx";
 
 export function TrophyIcon({ size = 18, stroke = 1.8 }) {
   return (
@@ -143,6 +144,7 @@ function TeamRow({ x, myTeam, score, sub, dim }) {
       <span className="pp-po-seed" title={"Finished " + placeWord(x.seasonPlace) + " in the regular season"}>{x.seasonPlace}</span>
       <span className="pp-po-name">
         {x.name}{me ? <span className="pp-po-you">YOU</span> : null}
+        <OwnerName teamId={x.teamId} />
         {sub ? <small>{sub}</small> : null}
       </span>
       <span className="pp-po-score">{score == null ? "-" : roundPoints(score)}</span>
@@ -289,7 +291,7 @@ export function FinalStandingsPanel({ state, myTeam }) {
           <div key={x.teamId} className={"pp-po-final-row pp-po-final-" + (x.place <= 3 ? "p" + x.place : x.kind) + (me ? " pp-po-row-me" : "")}>
             <div className="pp-po-final-head">
               <span className="pp-po-final-place">{placeWord(x.place)}</span>
-              <span className="pp-po-final-name">{x.name}{me ? <span className="pp-po-you">YOU</span> : null}</span>
+              <span className="pp-po-final-name">{x.name}{me ? <span className="pp-po-you">YOU</span> : null}<OwnerName teamId={x.teamId} /></span>
               <span className="pp-po-final-how">{finishWords(x)}</span>
             </div>
             {n ? <p className="pp-po-final-note"><b>{n.headline}</b> {n.text}</p> : null}
@@ -316,15 +318,16 @@ export function ChampionCard({ state, myTeam, onFinalStandings }) {
         <div className="pp-po-champ-trophy"><TrophyIcon size={56} stroke={1.4} /></div>
         <div className="pp-eyebrow">{year ? year + " " : ""}Pigskin Poker Champion</div>
         <h2 className="pp-po-champ-name">{first.name}</h2>
+        <OwnerName teamId={first.teamId} />
         {finalRows.length >= 2 ? (
           <div className="pp-sub">
             {roundPoints(finalRows[0].rawScore)} to {roundPoints(finalRows[1].rawScore)} in the {wk ? "Week " + wk + " " : ""}championship
           </div>
         ) : null}
         <div className="pp-po-podium">
-          {second ? <div className="pp-po-step pp-po-step-2"><b>2nd</b><span>{second.name}</span></div> : <div />}
-          <div className="pp-po-step pp-po-step-1"><b>1st</b><span>{first.name}</span></div>
-          {third ? <div className="pp-po-step pp-po-step-3"><b>3rd</b><span>{third.name}</span></div> : <div />}
+          {second ? <div className="pp-po-step pp-po-step-2"><b>2nd</b><span>{second.name}<OwnerName teamId={second.teamId} /></span></div> : <div />}
+          <div className="pp-po-step pp-po-step-1"><b>1st</b><span>{first.name}<OwnerName teamId={first.teamId} /></span></div>
+          {third ? <div className="pp-po-step pp-po-step-3"><b>3rd</b><span>{third.name}<OwnerName teamId={third.teamId} /></span></div> : <div />}
         </div>
       </div>
       <YourSeasonCard state={state} myTeam={myTeam} onFinalStandings={onFinalStandings} />

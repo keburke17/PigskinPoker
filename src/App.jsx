@@ -44,6 +44,8 @@ import { isBrandNewLeague, wednesdayBanner } from "./components/guidance.js";
 import { hasBeenWelcomed, hasSeenPlayoffIntro, hasSeenRecap, markPlayoffIntroSeen, markRecapSeen, markWelcomed } from "./storage/firstRun.js";
 import { PlayoffBanner, PlayoffIntro } from "./components/playoffs.jsx";
 import { readColorScheme, saveColorScheme } from "./storage/colorScheme.js";
+import { hasName } from "./storage/profile.js";
+import { MyAccount, OwnerNamesProvider, WelcomeSeat, meCard, ownerNamesValue } from "./components/profile.jsx";
 import { RecapReminder, WeeklyRecap } from "./components/weeklyRecap.jsx";
 import { ResultStrip, SchemeTicket } from "./components/schemeTicket.jsx";
 import { CommissionerTab } from "./components/commissioner.jsx";
@@ -294,10 +296,53 @@ export default function App() {
    * remembered on this device. Only the root's class reads it. The gear beside the team
    * name opens the sheet that sets it (and renames the team). */
   const [colorSchemes, setColorSchemes] = useState(() => ({ season: readColorScheme("season"), weekly: readColorScheme("weekly") }));
+  /* Since 2026-12-15 the pick follows the ACCOUNT (Scott): kept on this device as before,
+   * so the page draws in the right colours before the profile arrives, and saved to the
+   * profile so the next device picks it up. */
   const pickColorScheme = (game, id) => {
     saveColorScheme(game, id);
     setColorSchemes((cur) => ({ ...cur, [game]: id }));
+    store.saveProfile?.({ colorSchemes: { [game]: id } });
   };
+
+  /* PLAYER PROFILES (Scott, 2026-12-15). `undefined` while asking, `null` when it cannot
+   * be read (signed out, or a database without the profile columns yet - then nobody is
+   * stopped for a name they could not save). */
+  const [profile, setProfile] = useState(undefined);
+  const [accountOpen, setAccountOpen] = useState(false);
+  useEffect(() => {
+    if (!account) { setProfile(account === null ? null : undefined); return; }
+    let cancelled = false;
+    Promise.resolve(store.getProfile?.()).then((p) => {
+      if (cancelled) return;
+      setProfile(p ?? null);
+      /* The account's colours win over this device's, and are copied down to it. */
+      const saved = p?.colorSchemes ?? {};
+      for (const game of ["season", "weekly"]) if (saved[game]) saveColorScheme(game, saved[game]);
+      if (saved.season || saved.weekly) setColorSchemes((cur) => ({ ...cur, ...saved }));
+    }).catch(() => { if (!cancelled) setProfile(null); });
+    return () => { cancelled = true; };
+  }, [account, store]);
+  const saveMyProfile = async (fields) => {
+    const r = await store.saveProfile?.(fields);
+    if (r?.ok) {
+      setProfile(r.profile);
+      setOwnerNamesTry((n) => n + 1);
+    }
+    return r ?? { ok: false, message: "Could not save that." };
+  };
+  const needName = !!account && !!profile && !hasName(profile);
+
+  /* Who holds each team here, "First L." by team - for the names under team names. */
+  const [ownerNames, setOwnerNames] = useState({});
+  const [ownerNamesTry, setOwnerNamesTry] = useState(0);
+  const teamKey = state && Array.isArray(state.teams) ? state.teams.map((t) => t.id).join(",") : "";
+  useEffect(() => {
+    if (!account || !routeLeagueId || !store.ownerNames) { setOwnerNames({}); return; }
+    let cancelled = false;
+    Promise.resolve(store.ownerNames(routeLeagueId)).then((m) => { if (!cancelled) setOwnerNames(m || {}); });
+    return () => { cancelled = true; };
+  }, [account, routeLeagueId, store, teamKey, ownerNamesTry]);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   /* The weekly recap (OQ-31), the same way: which recap was closed in this session, and
@@ -347,7 +392,9 @@ export default function App() {
     /* `role` and `alreadyMember` used to be dropped on the floor here, which is half of
      * issue #26: re-spending a code you had already used looked exactly like a fresh
      * join, and nothing ever confirmed the join at all. The welcome card reads both. */
-    setJustJoined({ alreadyMember: !!r.alreadyMember });
+    /* `seat`: a fresh join gets the "Welcome to the table" screen first - team name and
+     * colours, and a name if this is the person's first visit (Scott, 2026-12-15). */
+    setJustJoined({ alreadyMember: !!r.alreadyMember, seat: !r.alreadyMember });
     /* A manager's own roster is their business; the league's standings are not, one tap
      * after joining. Land a manager on My Team and anyone else on the default tab.
      * REPLACE rather than push - pressing back from a league should not land someone
@@ -504,10 +551,46 @@ export default function App() {
     );
   }
 
+  /* My Account, from the initials on the homepage or from Settings inside a league. */
+  const myAccountSheet = accountOpen && account ? (
+    <MyAccount
+      profile={profile}
+      email={account.email}
+      leagues={myLeagues}
+      onSave={saveMyProfile}
+      onOpenLeague={(id) => { setAccountOpen(false); onOpenLeague(id); }}
+      onSignOut={() => { setAccountOpen(false); onLogout(); }}
+      onClose={() => setAccountOpen(false)}
+    />
+  ) : null;
+  /* Somebody who cannot SAVE a name - a database without the profile columns - never
+   * gets here: getProfile answers null there, and needName is false. */
+  const nameScreen = (extra = {}) => (
+    <WelcomeSeat
+      needName
+      profile={profile}
+      email={account?.email ?? null}
+      team={null}
+      game={null}
+      onPickColors={() => {}}
+      onSubmit={async ({ firstName, lastName }) => saveMyProfile({ firstName, lastName })}
+      {...extra}
+    />
+  );
+
   if (route.name !== "league") {
+    /* THE FIRST SCREEN AFTER SIGN-IN asks who you are (Scott, 2026-12-15). Not while an
+     * invite is waiting to be redeemed: the league's own welcome asks the name together
+     * with the team name and colours, on one screen. */
+    if (needName && route.name !== "join") {
+      return <div className="pp-root">{nameScreen()}</div>;
+    }
     return (
       <div className="pp-root">
+        {myAccountSheet}
         <LandingScreen
+          profile={profile}
+          onOpenAccount={account ? () => setAccountOpen(true) : null}
           account={account}
           leagues={myLeagues}
           leaguesLoading={leaguesLoading}
@@ -683,6 +766,39 @@ export default function App() {
     ? state.teams.find((t) => t.id === identity.teamId) || null
     : null;
 
+  /* WELCOME TO THE TABLE (Scott, 2026-12-15). Just joined by invite: name your team and
+   * pick your colours - and, on a first visit, say who you are - on one screen, before
+   * the league. Drawn inside the league's own colours, so a tap on a scheme repaints the
+   * page at once. Last Digit has no team name or colours to pick, so it is only ever
+   * asked the name. */
+  const seatTeam = justJoined && justJoined.seat && myTeam && !lastDigit ? myTeam : null;
+  if (seatTeam || needName) {
+    return (
+      <div className={"pp-root" + (lastDigit ? " ld-theme" : colorSchemeClasses(colorSchemes[colorGame], colorGame))}>
+        <WelcomeSeat
+          needName={needName}
+          profile={profile}
+          email={account?.email ?? null}
+          team={seatTeam}
+          leagueName={state.leagueName}
+          game={seatTeam ? colorGame : null}
+          colorScheme={colorSchemes[colorGame]}
+          onPickColors={(id) => pickColorScheme(colorGame, id)}
+          onSubmit={async ({ firstName, lastName, teamName }) => {
+            if (needName) {
+              const saved = await saveMyProfile({ firstName, lastName });
+              if (!saved.ok) return saved;
+            }
+            if (seatTeam && teamName && teamName !== seatTeam.name) onRenameMyTeam(seatTeam.id, teamName);
+            setJustJoined((j) => (j ? { ...j, seat: false } : j));
+            setOwnerNamesTry((n) => n + 1);
+            return { ok: true };
+          }}
+        />
+      </div>
+    );
+  }
+
   /* The welcome card - issue #24 from the commissioner's side, #26 from a manager's.
    * Shown once per person per league; `hasBeenWelcomed` is the durable half and reads
    * localStorage, so a new device sees it again. That is a deliberate trade recorded in
@@ -778,7 +894,9 @@ export default function App() {
      * Classic Felt, and each person may pick their own scheme for each game from the gear
      * beside their team name. Pylon Orange was dropped on 2026-11-17. See colorSchemes.jsx
      * for how a pick becomes these classes. Last Digit keeps its own look. */
+    <OwnerNamesProvider value={ownerNamesValue(ownerNames, state.teams)}>
     <div className={"pp-root" + (lastDigit ? " ld-theme" : colorSchemeClasses(colorSchemes[colorGame], colorGame))}>
+      {myAccountSheet}
       {settingsOpen && !lastDigit ? (
         <TeamSettingsSheet
           team={myTeam}
@@ -787,6 +905,8 @@ export default function App() {
           colorScheme={colorSchemes[colorGame]}
           onPickColors={(id) => pickColorScheme(colorGame, id)}
           onClose={closeSettings}
+          me={meCard(profile)}
+          onOpenAccount={account ? () => { setSettingsOpen(false); setAccountOpen(true); } : null}
         />
       ) : null}
       {showWelcome ? (
@@ -969,6 +1089,7 @@ export default function App() {
         )}
       </div>
     </div>
+    </OwnerNamesProvider>
   );
 }
 

@@ -568,14 +568,16 @@
  * Yahoo fantasy has it"). The gear is 30px to look at and 44px to hit: the ::before
  * reaches past it, so a thumb finds it without the header growing a pixel. */
 .pp-role-row{ display:flex; align-items:center; gap:4px; flex-wrap:wrap; min-height:30px; }
+/* Since 2026-12-15 a gold-edged pill that says Settings (Scott: "make more visible"). */
 .pp-team-gear{
-  position:relative; flex:none; display:inline-grid; place-items:center;
-  width:30px; height:30px; padding:0; margin:-4px 0;
-  border:1px solid transparent; border-radius:50%; background:none;
-  color:var(--text-faint); cursor:pointer;
+  position:relative; flex:none; display:inline-flex; align-items:center; gap:5px;
+  height:30px; padding:0 11px 0 9px; margin:-4px 0 -4px 6px;
+  border:1px solid var(--gold-dim); border-radius:15px; background:var(--surface-2);
+  color:var(--gold-bright); cursor:pointer; font:700 12px var(--font-body); letter-spacing:0.2px;
+  text-transform:none;
 }
 .pp-team-gear::before{ content:""; position:absolute; inset:-7px; }
-.pp-team-gear:hover{ color:var(--gold-bright); background:var(--surface-2); }
+.pp-team-gear:hover{ color:var(--gold-bright); background:var(--surface-3); border-color:var(--gold); }
 .pp-team-gear:focus-visible{ outline:2px solid var(--gold-bright); outline-offset:1px; }
 .pp-settings{ max-width:480px; }
 .pp-settings-section + .pp-settings-section{ margin-top:18px; padding-top:16px; border-top:1px solid var(--border); }
@@ -1498,6 +1500,12 @@
   background:#13254a; border-bottom-color:#13254a;
 }
 .pp-root.sn-c-game-day .pp-header .pp-nav-btn:not(.active){ background:rgba(255,255,255,0.06); }
+/* The league switcher sits in that navy header, so it takes the header's white text -
+ * but its box kept the page's white input fill, and the league name vanished until the
+ * list was opened (Scott, 2026-12-15). The box goes navy with the header, and its open
+ * list stays dark so the white words still read. */
+.pp-root.sn-c-game-day .pp-header{ --sn-input:#0e1d3d; }
+.pp-root.sn-c-game-day .pp-header .pp-select{ color-scheme: dark; }
 .pp-root.sn-c-game-day .pp-nav-wrap::after{ background: linear-gradient(90deg, transparent 0%, #13254a 85%); }
 
 /* The light schemes: rules above written for a dark ground. */
@@ -1702,3 +1710,37 @@
 .pp-po-final-note{ margin:4px 0 0 46px; font-size:13px; line-height:1.45; color:var(--text-dim); }
 .pp-po-final-note b{ color:var(--text); }
 .pp-po-final-missed .pp-po-final-name{ color:var(--text-dim); }
+
+/* Player profiles (Scott, 2026-12-15). ---------------------------------------- */
+/* "Mike D." under a team name, everywhere a team is listed. */
+.pp-owner{ display:block; font-size:11.5px; font-weight:400; color:var(--text-dim); line-height:1.25; letter-spacing:0; text-transform:none; }
+.pp-owner-inline{ font-weight:400; color:var(--text-dim); }
+.pp-avatar{
+  flex:none; display:inline-grid; place-items:center; width:40px; height:40px; border-radius:50%;
+  background:var(--gold); color:var(--sn-ink, #061a11); font-weight:800; font-size:14px;
+}
+.pp-avatar-lg{ width:60px; height:60px; font-size:21px; }
+.pp-me-card{ display:flex; align-items:center; gap:10px; padding:10px; border-radius:var(--radius-sm); background:var(--surface-2); }
+.pp-me-lines{ display:flex; flex-direction:column; gap:2px; min-width:0; }
+.pp-me-lines .pp-sub{ margin:0; }
+.pp-seat-card{ background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px; margin-bottom:14px; }
+.pp-seat-card .pp-field:last-child{ margin-bottom:0; }
+.pp-seat-heading{ font-size:11.5px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--gold); margin:0 0 10px; }
+.pp-name-row{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+.pp-account-btn{
+  flex:none; display:inline-grid; place-items:center; width:44px; height:44px; padding:0; border-radius:50%;
+  border:2px solid var(--gold-bright); background:var(--gold); color:#061a11; font-weight:800; font-size:15px; cursor:pointer;
+}
+.pp-stat-tiles{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin:14px 0; }
+.pp-stat-tile{ background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 6px; text-align:center; }
+.pp-stat-tile strong{ display:block; font-size:20px; color:var(--gold); }
+.pp-stat-tile span{ font-size:12px; color:var(--text-dim); }
+.pp-acct-league{ display:flex; align-items:center; gap:10px; width:100%; text-align:left; min-height:44px; margin-bottom:8px; }
+.pp-acct-league .pp-me-lines{ flex:1; }
+.pp-admin-person{ border-bottom:1px solid var(--border); }
+.pp-admin-person:last-child{ border-bottom:0; }
+.pp-admin-person-head{
+  display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; min-height:52px;
+  padding:8px 4px; background:none; border:0; color:var(--text); text-align:left; cursor:pointer; font:inherit;
+}
+.pp-admin-person-body{ padding:0 4px 10px; }

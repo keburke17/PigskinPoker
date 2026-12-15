@@ -34,6 +34,7 @@
 
 import { ICON, abbrFor, isTable, periodTeams, periodWord } from "../engine/index.js";
 import { moveChip, moveHeadline, weekMoves } from "./weekMoves.js";
+import { OwnerName, WithOwners } from "./profile.jsx";
 
 /* The chip is the whole point of the redesign: colour tells you which scheme fired
  * before you have read a word. Types that are not a manager's action - a finalized
@@ -128,7 +129,7 @@ export function ActivityEvent({ entry, myTeamName, onSeeCorrections }) {
       <span className="pp-ev-glyph">{iconFor(entry.type)}</span>
       <p className="pp-ev-line">
         {chip ? <span className={"pp-chip " + chip.cls}>{chip.label}</span> : null}
-        {eventText(entry)}
+        <WithOwners text={eventText(entry)} />
         {link ? (
           <>
             {" "}
@@ -186,7 +187,7 @@ function MoveTile({ state, tm, mine }) {
   return (
     <div className={"pp-mtile " + chip.cls.replace("pp-chip-", "pp-tk-") + (mine ? " pp-mtile-mine" : "") + (tm.hit && !mine ? " pp-mtile-hit" : "")}>
       <div className="pp-mtile-head">
-        <span className="pp-mtile-name">{tm.teamName}</span>
+        <span className="pp-mtile-name">{tm.teamName}<OwnerName teamId={tm.teamId} /></span>
         {mine ? <span className="pp-you">You</span> : null}
         {mine ? <span className={"pp-chip " + chip.cls}>{chip.label}</span> : null}
       </div>

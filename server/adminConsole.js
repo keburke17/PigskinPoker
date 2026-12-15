@@ -258,3 +258,120 @@ export async function adminLeague(db, { accountToken, leagueId }) {
     view,
   });
 }
+
+/* ------------------------------- people --------------------------------- */
+/*
+ * The Overview and People tabs (Scott, 2026-12-15): "a tracker for how many players are
+ * currently playing the game ... so i can view how many leagues and players are
+ * playing", and every person with their email and the leagues they are in.
+ *
+ * Read-only, and behind verifySiteAdmin like everything else in this file. Emails come
+ * from Supabase Auth; names from `profiles`. The counting is `peopleSummary`, pure, so the
+ * rules for "playing" and "active" are testable without a database.
+ */
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const later = (a, b) => (!a ? b ?? null : !b ? a : (a > b ? a : b));
+
+/**
+ * @param {{users: Array<{id, email, created_at, last_sign_in_at}>, profiles: Array,
+ *          members: Array<{league_id, user_id, role, team_id}>, leagues: Array<{id, name, mode, created_at}>,
+ *          seasons: Array<{league_id, status, playoff_completed}>, teams: Array<{id, name}>, now: number}} input
+ */
+export function peopleSummary({ users = [], profiles = [], members = [], leagues = [], seasons = [], teams = [], now = Date.now() }) {
+  const weekAgo = new Date(now - WEEK_MS).toISOString();
+  const profileOf = new Map(profiles.map((p) => [p.user_id, p]));
+  const leagueOf = new Map(leagues.map((l) => [l.id, l]));
+  const teamName = new Map(teams.map((t) => [t.id, t.name]));
+
+  /* A league is FINISHED when its current season has crowned a champion. A Weekly table
+   * and a Last Digit game never do, so they count as running while they exist. */
+  const finished = new Set();
+  for (const s of seasons) if (s.playoff_completed) finished.add(s.league_id);
+
+  const byUser = new Map();
+  for (const m of members) {
+    const l = leagueOf.get(m.league_id);
+    if (!l) continue;
+    if (!byUser.has(m.user_id)) byUser.set(m.user_id, []);
+    byUser.get(m.user_id).push({
+      leagueId: l.id,
+      name: l.name,
+      mode: l.mode ?? "season",
+      role: m.role,
+      team: m.team_id ? (teamName.get(m.team_id) ?? null) : null,
+      finished: finished.has(l.id),
+    });
+  }
+
+  const people = users.map((u) => {
+    const p = profileOf.get(u.id) ?? null;
+    const first = p?.first_name ?? "";
+    const last = p?.last_name ?? "";
+    const leaguesIn = (byUser.get(u.id) ?? []).sort((a, b) => a.name.localeCompare(b.name));
+    return {
+      userId: u.id,
+      email: u.email ?? null,
+      firstName: first,
+      lastName: last,
+      favoriteTeam: p?.favorite_team ?? null,
+      joinedAt: u.created_at ?? p?.created_at ?? null,
+      lastSeenAt: later(p?.last_seen_at ?? null, u.last_sign_in_at ?? null),
+      leagues: leaguesIn,
+    };
+  }).sort((a, b) => String(b.lastSeenAt ?? "").localeCompare(String(a.lastSeenAt ?? "")));
+
+  const playing = people.filter((p) => p.leagues.some((l) => !l.finished));
+  const running = leagues.filter((l) => !finished.has(l.id));
+  const byMode = { season: 0, table: 0, lastdigit: 0 };
+  for (const l of running) byMode[l.mode ?? "season"] = (byMode[l.mode ?? "season"] ?? 0) + 1;
+
+  return {
+    totals: {
+      accounts: people.length,
+      playing: playing.length,
+      activeThisWeek: people.filter((p) => p.lastSeenAt && p.lastSeenAt >= weekAgo).length,
+      newPeopleThisWeek: people.filter((p) => p.joinedAt && p.joinedAt >= weekAgo).length,
+      leaguesRunning: running.length,
+      leaguesFinished: leagues.length - running.length,
+      leaguesByMode: byMode,
+      newLeaguesThisWeek: leagues.filter((l) => l.created_at && l.created_at >= weekAgo).length,
+      noNameYet: people.filter((p) => !p.firstName).length,
+    },
+    people,
+  };
+}
+
+async function allUsers(db) {
+  const out = [];
+  const perPage = 1000;
+  for (let page = 1; page < 1000; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage });
+    if (error) throw new Error("Could not read accounts: " + error.message);
+    const users = data?.users ?? [];
+    out.push(...users.map((u) => ({ id: u.id, email: u.email ?? null, created_at: u.created_at ?? null, last_sign_in_at: u.last_sign_in_at ?? null })));
+    if (users.length < perPage) break;
+  }
+  return out;
+}
+
+/** Every person on the site and the Overview counts. */
+export async function adminPeople(db, { accountToken, now = Date.now() }) {
+  if (!(await verifySiteAdmin(db, accountToken))) return refuse();
+  /* The profile's newer columns arrive with 20261215000000; before then read what exists,
+   * so the tab still lists everybody (with no names) rather than failing. */
+  const readProfiles = async () => {
+    const full = await selectAll(() => db.from("profiles").select("user_id, first_name, last_name, favorite_team, last_seen_at, created_at").order("user_id"));
+    if (!full.error) return full.data ?? [];
+    return must(await selectAll(() => db.from("profiles").select("user_id, created_at").order("user_id")), "profiles");
+  };
+  const [users, profiles, members, leagues, seasons, teams] = await Promise.all([
+    allUsers(db),
+    readProfiles(),
+    selectAll(() => db.from("league_members").select("league_id, user_id, role, team_id").order("id")).then((r) => must(r, "league_members")),
+    selectAll(() => db.from("leagues").select("id, name, mode, created_at").order("id")).then((r) => must(r, "leagues")),
+    selectAll(() => db.from("seasons").select("league_id, status, playoff_completed").order("id")).then((r) => must(r, "seasons")),
+    selectAll(() => db.from("teams").select("id, name").order("id")).then((r) => must(r, "teams")),
+  ]);
+  return good(peopleSummary({ users, profiles, members, leagues, seasons, teams, now }));
+}

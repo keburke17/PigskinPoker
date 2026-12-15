@@ -14,6 +14,7 @@
 import { createSecretClient } from "../../server/supabase.js";
 import * as ops from "../../server/operations.js";
 import * as adminConsole from "../../server/adminConsole.js";
+import * as profiles from "../../server/profiles.js";
 
 const json = (status, body) => ({
   statusCode: status,
@@ -40,6 +41,8 @@ const ROUTES = {
   seasonStartOptions: (db, p) => ops.seasonStartOptions(db, { accountToken: p.accountToken, year: p.year, tz: p.tz }),
   setSeasonStart: (db, p) => ops.setSeasonStart(db, { leagueId: p.leagueId, token: p.token, startWeek: p.startWeek, maxTeams: p.maxTeams }),
   myLeagues: (db, p) => ops.myLeagues(db, p),
+  /* Player profiles (Scott, 2026-12-15): the person's own name, bio and colours. */
+  saveProfile: (db, p) => profiles.saveProfile(db, { accountToken: p.accountToken, profile: p.profile }),
   redeemInvite: (db, p) => ops.redeemInvite(db, p),
   createInvite: (db, p) => ops.createInvite(db, p),
   listInvites: (db, p) => ops.listInvites(db, p),
@@ -66,6 +69,8 @@ const ROUTES = {
    * and any one league whole. */
   adminLeagues: (db, p) => adminConsole.adminLeagues(db, p),
   adminAlerts: (db, p) => adminConsole.adminAlerts(db, { accountToken: p.accountToken }),
+  /* Every person on the site, and the counts on the Overview tab (Scott, 2026-12-15). */
+  adminPeople: (db, p) => adminConsole.adminPeople(db, { accountToken: p.accountToken }),
   adminLeague: (db, p) => adminConsole.adminLeague(db, p),
   /* Part 2: one step in one league - the same steps the commissioner and the clock
    * press, gated by site_admins, every press recorded in admin_actions. */

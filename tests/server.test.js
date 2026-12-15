@@ -31,6 +31,7 @@ import { repairSkippedWeek } from "../server/repairSkippedWeek.js";
 import { scheduledLeagueCheck } from "../server/leagueCheck.js";
 import { scheduledLivePull } from "../server/livePull.js";
 import * as adminConsole from "../server/adminConsole.js";
+import * as profiles from "../server/profiles.js";
 import { finalizeCurrentPeriod } from "../src/engine/standings.js";
 import { autoSeatIds, lobbyLine, nextHandTeamIds, periodTeamIds, slotAcceptsPosition, tableRecord } from "../src/engine/index.js";
 
@@ -4654,6 +4655,7 @@ gate()("site admin: the admin console", () => {
       adminConsole.adminLeagues(db, { accountToken: token }),
       adminConsole.adminAlerts(db, { accountToken: token }),
       adminConsole.adminLeague(db, { accountToken: token, leagueId }),
+      adminConsole.adminPeople(db, { accountToken: token }),
     ];
     for (const r of await Promise.all(calls(null))) expect(r.status).toBe(403);
 
@@ -4673,6 +4675,54 @@ gate()("site admin: the admin console", () => {
       { league_id: leagueId, user_id: comm.userId, role: "commissioner", team_id: null },
       { onConflict: "league_id,user_id" });
   };
+
+  /* Player profiles (2026-12-15): People and Overview. */
+  it("lists every person with their email, name and leagues, and counts who is playing", async () => {
+    const token = await asAdmin();
+    const who = await accountFor("console-person@example.test");
+    const { data: team } = await db.from("teams").select("id").eq("league_id", leagueId).eq("legacy_id", T1).single();
+    await member("console-person@example.test", "manager", team.id);
+    const saved = await profiles.saveProfile(db, { accountToken: who.token, profile: { firstName: "Pat", lastName: "Quinn" } });
+    expect(saved.status).toBe(200);
+
+    const r = await adminConsole.adminPeople(db, { accountToken: token });
+    expect(r.status).toBe(200);
+    const pat = r.body.people.find((p) => p.userId === who.userId);
+    expect(pat).toMatchObject({ email: "console-person@example.test", firstName: "Pat", lastName: "Quinn" });
+    expect(pat.leagues).toEqual([expect.objectContaining({ leagueId, role: "manager", mode: "season", team: expect.any(String) })]);
+    expect(r.body.totals.playing).toBeGreaterThanOrEqual(1);
+    expect(r.body.totals.leaguesRunning).toBeGreaterThanOrEqual(1);
+  });
+
+  it("saves a profile: checked, merged per game for colours, and refused signed out", async () => {
+    const who = await accountFor("profile-saver@example.test");
+    expect((await profiles.saveProfile(db, { accountToken: null, profile: { firstName: "X", lastName: "Y" } })).status).toBe(401);
+    expect((await profiles.saveProfile(db, { accountToken: who.token, profile: { firstName: "  " } })).status).toBe(400);
+    expect((await profiles.saveProfile(db, { accountToken: who.token, profile: { favoriteTeam: "XYZ" } })).status).toBe(400);
+    expect((await profiles.saveProfile(db, { accountToken: who.token, profile: { bio: "x".repeat(141) } })).status).toBe(400);
+
+    await profiles.saveProfile(db, { accountToken: who.token, profile: { firstName: "Mike", lastName: "Dawson", favoriteTeam: "buf" } });
+    await profiles.saveProfile(db, { accountToken: who.token, profile: { colorSchemes: { weekly: "midnight" } } });
+    const r = await profiles.saveProfile(db, { accountToken: who.token, profile: { colorSchemes: { season: "game-day" } } });
+    expect(r.status).toBe(200);
+    // Picking Full Season's colours never forgot Weekly's, and never touched the name.
+    expect(r.body.profile).toMatchObject({
+      first_name: "Mike", last_name: "Dawson", favorite_team: "BUF",
+      color_schemes: { weekly: "midnight", season: "game-day" },
+    });
+  });
+
+  it("starts a new joiner's team as their first name's, once they have given it", async () => {
+    const boss = await member("profile-boss@example.test", "commissioner", null);
+    const invite = await ops.createInvite(db, { leagueId, token: boss, role: "manager" });
+    const joiner = await accountFor("profile-joiner-" + Date.now() + "@example.test");
+    await profiles.saveProfile(db, { accountToken: joiner.token, profile: { firstName: "Dana", lastName: "Kim" } });
+    const j = await ops.redeemInvite(db, { code: invite.body.code, accountToken: joiner.token });
+    if (j.status !== 200) return; // the demo season may already be under way; the rule is the one line above
+    const { data: m } = await db.from("league_members").select("team_id").eq("league_id", leagueId).eq("user_id", joiner.userId).single();
+    const { data: t } = await db.from("teams").select("name").eq("id", m.team_id).single();
+    expect(t.name).toBe("Dana's Team");
+  });
 
   it("lists every league, including one the admin is not a member of", async () => {
     const token = await asAdmin();

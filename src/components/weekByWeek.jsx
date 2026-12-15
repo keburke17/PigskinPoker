@@ -22,6 +22,7 @@ import { Fragment, useState } from "react";
 import { correctionsOpen, isTable, periodLabel, periodTitle, playoffLadder, playoffPicture, playoffRoundSize, projectCurrentPeriod, roundPoints, showingLive, standingsThrough } from "../engine/index.js";
 import { EmptyState } from "./atoms.jsx";
 import { StandingsTable } from "./standings.jsx";
+import { OwnerName } from "./profile.jsx";
 
 const samePeriod = (a, b) => !!a && !!b && a.type === b.type && a.number === b.number;
 
@@ -237,7 +238,7 @@ export function WeekByWeekScoreboard({ state, myTeam }) {
                 ) : null}
                 <tr className={(r.teamId === myId ? "pp-wk-me" : "") + (po && r.rank > poSize ? " pp-po-dimrow" : "")}>
                   <td className="pp-wk-stick1">{po && r.rank > poSize ? r.rank - poSize : r.rank}</td>
-                  <td className="pp-wk-stick2" style={{ fontWeight: 700 }}>{r.teamName}</td>
+                  <td className="pp-wk-stick2" style={{ fontWeight: 700 }}>{r.teamName}<OwnerName teamId={r.teamId} /></td>
                   <td className="pp-wk-num" style={{ fontWeight: 700 }}>{r.rawScore}</td>
                   {table ? null : po
                     ? <td className="pp-wk-num">{r.rank > poSize ? poTotal(r.teamId) : "-"}</td>

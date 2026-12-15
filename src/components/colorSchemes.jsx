@@ -68,7 +68,7 @@ export function colorSchemeClasses(id, game = "season") {
   return " sn-theme sn-c-" + scheme.id + (scheme.light ? " sn-light" : "");
 }
 
-function ColorGrid({ value, game, onPick }) {
+export function ColorGrid({ value, game, onPick }) {
   const current = findColorScheme(value, game).id;
   const fallback = defaultFor(game);
   return (
@@ -95,12 +95,14 @@ function ColorGrid({ value, game, onPick }) {
   );
 }
 
-/* THE GEAR beside your team name in the header (Scott, 2026-11-16: "a subtle button easy
- * to click on a phone, kind of like how Yahoo fantasy has it"). Small to look at, 44px to
- * hit - the hit area is padding, so it does not push the header taller. */
+/* THE SETTINGS BUTTON beside your team name in the header. It was a bare gear (Scott,
+ * 2026-11-16: "a subtle button easy to click on a phone, kind of like how Yahoo fantasy
+ * has it"); on 2026-12-15 he asked for it to be more visible, so it is now a gold-edged
+ * pill that says Settings. Still on the team name's own line, so the header is no taller,
+ * and still 44px to hit. */
 export function TeamSettingsButton({ onClick }) {
   return (
-    <button type="button" className="pp-team-gear" onClick={onClick} aria-label="Team settings: name and colors" title="Team settings">
+    <button type="button" className="pp-team-gear" onClick={onClick} aria-label="Settings: team name, colors and about you" title="Settings">
       <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" focusable="false">
         <path
           fill="currentColor"
@@ -108,6 +110,7 @@ export function TeamSettingsButton({ onClick }) {
           d="M8.6 1.5h2.8l.4 2.2c.5.2 1 .5 1.4.8l2.1-.8 1.4 2.4-1.7 1.5c.1.5.1 1.1 0 1.6l1.7 1.5-1.4 2.4-2.1-.8c-.4.3-.9.6-1.4.8l-.4 2.2H8.6l-.4-2.2c-.5-.2-1-.5-1.4-.8l-2.1.8-1.4-2.4L5 10.3c-.1-.5-.1-1.1 0-1.6L3.3 7.2l1.4-2.4 2.1.8c.4-.3.9-.6 1.4-.8l.4-2.3zM10 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"
         />
       </svg>
+      <span>Settings</span>
     </button>
   );
 }
@@ -115,7 +118,7 @@ export function TeamSettingsButton({ onClick }) {
 /* The sheet the gear opens: your team's name, then your colours. It is drawn inside
  * .pp-root, so a tap on a scheme repaints the page behind it at once - the preview is the
  * screen itself. A commissioner with no team gets the colours alone. */
-export function TeamSettingsSheet({ team, onRename, game, colorScheme, onPickColors, onClose }) {
+export function TeamSettingsSheet({ team, onRename, game, colorScheme, onPickColors, onClose, me = null, onOpenAccount = null }) {
   const [name, setName] = useState(team ? team.name : "");
   const [saved, setSaved] = useState(false);
   useEffect(() => {
@@ -135,7 +138,7 @@ export function TeamSettingsSheet({ team, onRename, game, colorScheme, onPickCol
     <div className="pp-overlay" onClick={onClose}>
       <div className="pp-overlay-card pp-settings" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Team settings">
         <button className="pp-overlay-x" onClick={onClose} aria-label="Close">x</button>
-        <h2 className="pp-h2" style={{ marginBottom: 12 }}>Team Settings</h2>
+        <h2 className="pp-h2" style={{ marginBottom: 12 }}>Settings</h2>
         {team ? (
           <form className="pp-settings-section" onSubmit={save}>
             <label className="pp-label" htmlFor="pp-team-name">Team name</label>
@@ -157,10 +160,30 @@ export function TeamSettingsSheet({ team, onRename, game, colorScheme, onPickCol
         <div className="pp-settings-section">
           <div className="pp-label">Your colors</div>
           <p className="pp-sub" style={{ margin: "0 0 10px" }}>
-            Only you see these, and only on this device. They apply to every {game === "weekly" ? "Weekly" : "Full Season"} league you play here.
+            Only you see these. They follow your account to every phone and computer, in every {game === "weekly" ? "Weekly" : "Full Season"} league you play.
           </p>
           <ColorGrid value={colorScheme} game={game} onPick={onPickColors} />
         </div>
+        {/* ABOUT YOU (Scott, 2026-12-15): the name and line the rest of the table sees.
+          * Edited in My Account, because it follows you to every league - this sheet is
+          * about THIS league. */}
+        {me ? (
+          <div className="pp-settings-section">
+            <div className="pp-label">About you</div>
+            <div className="pp-me-card">
+              <span className="pp-avatar" aria-hidden="true">{me.initials}</span>
+              <span className="pp-me-lines">
+                <strong>{me.short}{me.teamWord ? " - " + me.teamWord + " fan" : ""}</strong>
+                {me.bio ? <span className="pp-sub">"{me.bio}"</span> : <span className="pp-sub">No line about you yet.</span>}
+              </span>
+            </div>
+            {onOpenAccount ? (
+              <button type="button" className="pp-btn pp-btn-ghost pp-btn-block" style={{ marginTop: 8 }} onClick={onOpenAccount}>
+                Edit your name and bio in My Account
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </div>
   );

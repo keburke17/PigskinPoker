@@ -10,6 +10,7 @@
 import { ICON } from "../engine/index.js";
 import { ActivityEvent } from "./activity.jsx";
 import { EmptyState } from "./atoms.jsx";
+import { OwnerName } from "./profile.jsx";
 
 export function StandingsTable({ rows, teams }) {
   if (rows.length === 0) return <EmptyState>No standings yet - finalize a week to populate this table.</EmptyState>;
@@ -35,7 +36,7 @@ export function StandingsTable({ rows, teams }) {
             return (
               <tr key={r.teamId} className={r.rank === 1 ? "pp-standings-first" : ""}>
                 <td>{r.rank === 1 ? <span className="pp-crown">{ICON.crown}</span> : null}{r.rank}</td>
-                <td style={{ fontWeight: 700 }}>{r.teamName}</td>
+                <td style={{ fontWeight: 700 }}>{r.teamName}<OwnerName teamId={r.teamId} /></td>
                 <td style={{ textAlign: "right", fontFamily: "var(--font-mono)", fontWeight: 700, color: "var(--gold-bright)" }}>{r.cum.standingsPoints}</td>
                 <td style={{ textAlign: "right", fontFamily: "var(--font-mono)" }}>{r.cum.weekWins}</td>
                 <td style={{ textAlign: "right", fontFamily: "var(--font-mono)" }}>{r.cum.coachWins}</td>

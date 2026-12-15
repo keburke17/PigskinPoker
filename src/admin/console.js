@@ -51,3 +51,40 @@ export function clockWords(auto) {
   if (!on.length) return "Manual";
   return "Automatic: " + on.join(", ");
 }
+
+/* ---- People (Scott, 2026-12-15) ---- */
+
+/** Case-insensitive match on a person's name, email, or any league or team they are in. */
+export function matchesPerson(person, query) {
+  const q = String(query ?? "").trim().toLowerCase();
+  if (!q) return true;
+  const hay = [
+    person.firstName, person.lastName, (person.firstName || "") + " " + (person.lastName || ""), person.email,
+    ...(person.leagues ?? []).flatMap((l) => [l.name, l.team]),
+  ];
+  return hay.some((h) => String(h ?? "").toLowerCase().includes(q));
+}
+
+/** "Mike D." for the table, "No name yet" when the person has not said. */
+export function personLabel(person) {
+  const f = String(person?.firstName ?? "").trim();
+  const l = String(person?.lastName ?? "").trim();
+  if (!f) return "No name yet";
+  return l ? f + " " + l : f;
+}
+
+const csvCell = (v) => {
+  const s = String(v ?? "");
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+
+/** The People list as a spreadsheet: one row per person per league (or one with none). */
+export function peopleCsv(people) {
+  const rows = [["First name", "Last name", "Email", "Favorite team", "Joined", "Last seen", "League", "Game", "Role", "Team"]];
+  for (const p of people ?? []) {
+    const base = [p.firstName, p.lastName, p.email, p.favoriteTeam, p.joinedAt, p.lastSeenAt];
+    const leagues = p.leagues?.length ? p.leagues : [null];
+    for (const l of leagues) rows.push([...base, l?.name, l ? GAME_LABEL[l.mode] ?? l.mode : "", l?.role, l?.team]);
+  }
+  return rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+}

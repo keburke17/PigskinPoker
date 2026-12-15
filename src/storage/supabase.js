@@ -16,6 +16,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { hydrateLeague, recapPeriodId } from "./hydrate.js";
 import { selectAll } from "./selectAll.js";
+import { profileFromRow } from "./profile.js";
 import { authLinkErrorForThisPageLoad } from "./authCallback.js";
 
 /* schemes must be selected by explicit columns: the column-level grant withholds
@@ -420,6 +421,37 @@ export function createSupabaseStore(config) {
     },
 
 
+    /* Player profiles (Scott, 2026-12-15). The person's own row is read straight from
+     * the database (RLS lets you read your own and nobody else's); every save goes
+     * through the server, which checks it. `null` means "could not read" - a database
+     * without the profile columns yet, or offline - and the screens then never block
+     * anybody on a name they cannot save. */
+    async getProfile() {
+      const { data: u } = await sb.auth.getUser();
+      if (!u?.user) return null;
+      const { data, error } = await sb.from("profiles")
+        .select("user_id, first_name, last_name, favorite_team, bio, color_schemes, created_at")
+        .eq("user_id", u.user.id).maybeSingle();
+      if (error) return null;
+      return profileFromRow(data);
+    },
+    saveProfile: async (profile) => {
+      const r = await callWithAccount("saveProfile", { profile });
+      return r.ok ? { ok: true, profile: profileFromRow(r.profile) } : r;
+    },
+    /* Who holds each team in this league, as "First L.", keyed by the team's legacy id.
+     * Members only - the database answers nobody else (pp_league_owner_names). Empty on
+     * any failure: a missing name is never worth an error. */
+    async ownerNames(forLeagueId = null) {
+      const id = forLeagueId || pinnedLeagueId || leagueId;
+      if (!id) return {};
+      const { data, error } = await sb.rpc("pp_league_owner_names", { l: id });
+      if (error || !Array.isArray(data)) return {};
+      const out = {};
+      for (const row of data) if (row.team_legacy_id && !out[row.team_legacy_id]) out[row.team_legacy_id] = row.owner_name;
+      return out;
+    },
+
     /** What the server says this credential is - the only authority on an account's role. */
     whoami: () => call("whoami", {}),
 
@@ -461,6 +493,7 @@ export function createSupabaseStore(config) {
     adminLeagues: () => callWithAccount("adminLeagues", {}),
     setSeasonStart: (startWeek, maxTeams) => call("setSeasonStart", { startWeek, maxTeams }),
     adminAlerts: () => callWithAccount("adminAlerts", {}),
+    adminPeople: () => callWithAccount("adminPeople", {}),
     adminLeague: (leagueId) => callWithAccount("adminLeague", { leagueId }),
     adminRefreshInjuries: (leagueId) => callWithAccount("adminRefreshInjuries", { leagueId }),
     adminSetLineupLock: (leagueId, mode) => callWithAccount("adminSetLineupLock", { leagueId, mode }),

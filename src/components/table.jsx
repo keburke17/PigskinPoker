@@ -29,6 +29,7 @@ import {
 } from "../engine/index.js";
 import { CP, ICON } from "../engine/constants.js";
 import { EmptyState } from "./atoms.jsx";
+import { OwnerName } from "./profile.jsx";
 
 export const SEAT_LABEL = {
   [SEAT.SEATED]: "Seated",
@@ -121,6 +122,7 @@ export function TableRecordPanel({ state, myTeam }) {
                     <td style={{ fontWeight: myTeam && myTeam.id === r.teamId ? 800 : 700 }}>
                       {i === 0 && r.won > 0 ? <span className="pp-crown">{ICON.crown}</span> : null}
                       {r.name}
+                      <OwnerName teamId={r.teamId} />
                     </td>
                     <td style={{ ...mono, fontWeight: 700, color: gone ? undefined : "var(--gold-bright)" }}>{r.won}</td>
                     <td style={mono}>{r.lost}</td>
@@ -361,7 +363,7 @@ export function TableSeatsPanel({ state, onSetSeat, onRenameTeam, lobbyOps, myTe
       {editing === t.id ? (
         <input className="pp-input" value={name} onChange={(e) => setName(e.target.value)} />
       ) : (
-        <span style={{ fontWeight: 700 }}>{t.name}</span>
+        <span style={{ fontWeight: 700 }}>{t.name}<OwnerName teamId={t.id} /></span>
       )}
       {sub ? <span className="pp-roster-slot-meta">{sub}</span> : null}
     </div>

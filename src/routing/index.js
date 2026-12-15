@@ -55,7 +55,7 @@ export function parsePath(pathname) {
     /* The console's three places: /admin/problems, /admin/coaches, and one league at
      * /admin/l/<id>. A bare /admin, or anything else under it, is the league list. */
     if (parts[1] === "l" && parts[2]) return { name: "admin", leagueId: decodeURIComponent(parts[2]) };
-    if (parts[1] === "problems" || parts[1] === "coaches") return { name: "admin", section: parts[1] };
+    if (parts[1] === "problems" || parts[1] === "coaches" || parts[1] === "overview" || parts[1] === "people") return { name: "admin", section: parts[1] };
     return { name: "admin" };
   }
 
@@ -81,7 +81,7 @@ export function buildPath(route) {
   if (!route) return "/";
   if (route.name === "admin") {
     if (route.leagueId) return "/admin/l/" + encodeURIComponent(route.leagueId);
-    if (route.section === "problems" || route.section === "coaches") return "/admin/" + route.section;
+    if (route.section === "problems" || route.section === "coaches" || route.section === "overview" || route.section === "people") return "/admin/" + route.section;
     return "/admin";
   }
   if (route.name === "join") return route.code ? "/join/" + encodeURIComponent(route.code) : "/join";

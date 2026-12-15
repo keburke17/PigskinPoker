@@ -21,6 +21,8 @@ import { TIME_ZONES, guessTimeZone } from "./timeZones.js";
 import { TABLE_SEATS_MAX } from "../engine/index.js";
 import { ChevronIcon, GAMES, GameIcon, TitleBall, accentForGame, badgeTone, iconForGame } from "./games.jsx";
 import { gameName, leagueStatus, leagueSubtitle } from "./homeStatus.js";
+import { initialsOf } from "./profile.jsx";
+import { shortName } from "../storage/profile.js";
 
 export function LandingScreen({
   account,
@@ -35,6 +37,8 @@ export function LandingScreen({
   onCreateLeague,
   onOpenLeague,
   onSignOut,
+  profile = null,
+  onOpenAccount = null,
   siteAdmin = false,
   adminProblems = 0,
   onOpenAdmin,
@@ -57,9 +61,6 @@ export function LandingScreen({
   const [seats, setSeats] = useState(12);
   const [fill, setFill] = useState("line");
   const [myTeamName, setMyTeamName] = useState("");
-  /* The name of the team an open invite makes for you (OQ-35). Blank is fine: it starts
-   * as the front of your email address. Ignored by an invite for an existing team. */
-  const [joinTeamName, setJoinTeamName] = useState("");
   /* OQ-37, Last Digit: the week it starts in, and how teams are handed out. */
   const [startWeek, setStartWeek] = useState(() => nflWeekGuess());
   const [teamDraw, setTeamDraw] = useState("random");
@@ -112,7 +113,7 @@ export function LandingScreen({
 
   const redeem = async () => {
     setBusy(true);
-    await onRedeemInvite(code, joinTeamName.trim() || null);
+    await onRedeemInvite(code, null);
     setBusy(false);
   };
 
@@ -132,8 +133,18 @@ export function LandingScreen({
   return (
     <div className="pp-login-wrap">
       <div className="pp-login-card">
+        {/* MY ACCOUNT (Scott, 2026-12-15): your initials, top right of the homepage. */}
+        {signedIn && onOpenAccount ? (
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: -36 }}>
+            <button type="button" className="pp-account-btn" onClick={onOpenAccount}
+              aria-label={"My Account" + (shortName(profile?.firstName, profile?.lastName) ? " - " + shortName(profile.firstName, profile.lastName) : "")}
+              title="My Account">
+              {initialsOf(profile?.firstName, profile?.lastName)}
+            </button>
+          </div>
+        ) : null}
         <div style={{ textAlign: "center", marginBottom: 18 }}>
-          <div className="pp-eyebrow">{signedIn ? "Welcome back" : "Welcome to"}</div>
+          <div className="pp-eyebrow">{signedIn ? (profile?.firstName ? "Welcome back, " + profile.firstName : "Welcome back") : "Welcome to"}</div>
           <h1 className="pp-h1 pp-title-with-ball" style={{ fontSize: 32 }}><TitleBall size={32} /> Pigskin Poker</h1>
           <p className="pp-sub">A new hand every week. Play the deal, work the scheme.</p>
         </div>
@@ -251,11 +262,8 @@ export function LandingScreen({
             </div>
             {signedIn ? (
               <>
-                <div className="pp-field">
-                  <label className="pp-label">Your Team Name</label>
-                  <input className="pp-input" type="text" value={joinTeamName} onChange={(e) => setJoinTeamName(e.target.value)} placeholder="Name your team" maxLength={40} />
-                  <span className="pp-sub" style={{ display: "block", marginTop: 4 }}>Leave it blank and it starts as the front of your email address.</span>
-                </div>
+                {/* No team name here since 2026-12-15: the "Welcome to the table" screen that
+                  * follows asks it, with your colours, on one screen (Scott). */}
                 <button className="pp-btn pp-btn-gold" disabled={!code.trim() || busy} onClick={redeem}>
                   {busy ? "Joining..." : "Join League"}
                 </button>
