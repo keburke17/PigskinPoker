@@ -1,5 +1,26 @@
 # Week to Week - the look, round 2 (hand-off)
 
+## BUILT - 2026-12-16, later the same day
+
+Scott answered every open question below in a second chat, from new boards at the bottom
+of the canvas (`CrestBanner`, `GameColors`, `DubsTag`, `HomeFinal`, `HomeCalm`):
+
+- **Logo: Crest "A1"** - the DUBS band is cut to the shield's curve instead of a straight
+  bar whose corners poked out past the outline. `CrestLogo` in `src/components/games.jsx`.
+- **No DUBS tag in the header** - "let the logo carry the DUBS for now".
+- **Game colours, set D**: Full Season tangerine `#ff7a1a`, Weekly blue `#6b95ff`, Last
+  Digit scarlet `#e8283c` - on badges and eyebrow lines only.
+- **The "calmer" homepage**: every PLAY button is turf green, whatever the game. Asked
+  whether game-coloured buttons were "too colorful", he chose one job per colour: green
+  means tap this, the game's colour means which game.
+- **Black & Green is the in-game default** for both Grab Bag games too, not only the
+  homepage: un-parked from `PARKED_COLOR_SCHEMES`, its green brightened to `#3ee07a`.
+  Anyone who already picked keeps their pick. Last Digit's in-game look is unchanged.
+- **Grab Bag** is the name again.
+
+Not built, as before: the "Pick my scheme" banner. The rest of this file is the hand-off
+as it was written, kept for the reasoning.
+
 Written 2026-12-16 at the end of a long design session with Scott, so a NEW chat can build
 this without re-deriving it. Everything here is decided unless it is listed under "Still to
 ask Scott". Work on branch `scott/week-to-week` (pushed, no pull request yet - it also

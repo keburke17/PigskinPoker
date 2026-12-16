@@ -67,6 +67,11 @@ import { useLiveStats } from "./hooks/useLiveStats.js";
 
 
 
+/* THE HOMEPAGE WEARS BLACK AND TURF GREEN for everyone (Scott, 2026-12-16), whatever
+ * colours a person picked inside their leagues - and so does the name screen that comes
+ * before it. It is the Black & Green scheme, which is also both poker games' default. */
+const HOME_THEME = " sn-theme sn-c-black-green";
+
 export default function App() {
   /* THE URL DECIDES WHICH LEAGUE, from Phase 3d.
    *
@@ -602,12 +607,10 @@ export default function App() {
      * invite is waiting to be redeemed: the league's own welcome asks the name together
      * with the team name and colours, on one screen. */
     if (needName && route.name !== "join") {
-      return <div className="pp-root">{nameScreen()}</div>;
+      return <div className={"pp-root" + HOME_THEME}>{nameScreen()}</div>;
     }
     return (
-      /* THE HOMEPAGE WEARS CLASSIC DARK for everyone (Scott, 2026-12-16), whatever
-       * colours a person picked inside their leagues. */
-      <div className="pp-root sn-theme sn-c-classic-dark">
+      <div className={"pp-root" + HOME_THEME}>
         {myAccountSheet}
         <LandingScreen
           scores={myScores}

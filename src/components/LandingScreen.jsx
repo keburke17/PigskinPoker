@@ -137,14 +137,13 @@ export function LandingScreen({
   return (
     <div className="pp-login-wrap">
       <div className="pp-login-card">
-        {/* THE HEADER (Scott, 2026-12-16, from the Week to Week mockups): the Captain's
-          * Shield, the name, and a small DUBS tag - "subtle. but there" - on the left;
-          * your initials, the way into My Account (2026-12-15), on the right. */}
+        {/* THE HEADER (Scott, 2026-12-16, from the Week to Week mockups): the Crest and
+          * the name on the left - no separate DUBS tag, the Crest's band carries it -
+          * and your initials, the way into My Account (2026-12-15), on the right. */}
         <header className="pp-home-header">
           <h1 className="pp-home-brand">
             <TitleBall size={36} />
             <span className="pp-home-brand-name">Week to Week</span>
-            <span className="pp-dubs-tag">DUBS</span>
           </h1>
           {signedIn && onOpenAccount ? (
             <button type="button" className="pp-account-btn" onClick={onOpenAccount}
