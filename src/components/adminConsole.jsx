@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { clockWords, GAME_LABEL, matchesLeague, matchesPerson, peopleCsv, personLabel, sortLeagues, weekWords } from "../admin/console.js";
 import { EmptyState, ErrorBanner } from "./atoms.jsx";
+import { topicLabel } from "../storage/feedback.js";
 import { ScoreboardTab } from "./ScoreboardTab.jsx";
 import { RosterHubTab } from "./RosterHubTab.jsx";
 import { LeagueHomeTab } from "./LeagueHomeTab.jsx";
@@ -164,6 +165,81 @@ export function ProblemsPanel({ store, onOpen }) {
   );
 }
 
+
+/* ----------------------------------------------------------------- feedback -- */
+/*
+ * The Feedback button's notes (Scott, 2026-12-15). New ones carry the red count until
+ * someone marks them done. The sender's email is here for the admins only; nothing on
+ * the player's side promises a reply.
+ */
+
+const SHOW = [
+  { key: "new", label: "New" },
+  { key: "done", label: "Done" },
+  { key: "all", label: "Everything" },
+];
+
+export function FeedbackPanel({ store, onOpen, onCount = () => {} }) {
+  const [show, setShow] = useState("new");
+  const { data, error, loading, reload } = useAdminRead(() => store.adminFeedback(show), [store, show]);
+  const [busyId, setBusyId] = useState(null);
+  const [markError, setMarkError] = useState(null);
+  const items = data?.items ?? [];
+  const counts = data?.counts ?? { new: 0, done: 0 };
+  useEffect(() => { if (data?.counts) onCount(data.counts.new); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const mark = async (item, done) => {
+    setBusyId(item.id);
+    setMarkError(null);
+    const r = await store.adminFeedbackDone(item.id, done);
+    setBusyId(null);
+    if (r?.ok) reload();
+    else setMarkError(r?.message || "That did not save.");
+  };
+
+  return (
+    <>
+      {error ? <ErrorBanner message={{ headline: error }} /> : null}
+      {markError ? <ErrorBanner message={{ headline: markError }} /> : null}
+      <div className="pp-card">
+        <h3 className="pp-h3">Feedback</h3>
+        <p className="pp-sub">
+          What players sent from the Feedback button on the homepage, newest first, with who
+          sent it and from what. The red number is how many are not marked done.
+        </p>
+        <div className="pp-feedback-filter">
+          {SHOW.map((s) => (
+            <button key={s.key} type="button" className={"pp-feedback-topic" + (show === s.key ? " active" : "")} onClick={() => setShow(s.key)}>
+              {s.label}{s.key === "new" ? " (" + counts.new + ")" : s.key === "done" ? " (" + counts.done + ")" : ""}
+            </button>
+          ))}
+          <button className="pp-btn pp-btn-sm" disabled={loading} onClick={reload}>{loading ? "..." : "Refresh"}</button>
+        </div>
+      </div>
+      <div className="pp-card">
+        {items.length ? items.map((f) => (
+          <div key={f.id} className="pp-feedback-item">
+            <div className={"pp-feedback-kind" + (f.topic === "game" ? " game" : "")}>{topicLabel(f.topic).toUpperCase()}</div>
+            <div className="pp-feedback-text">
+              <div className="pp-feedback-said">{f.body}</div>
+              <div className="pp-sub" style={{ margin: 0 }}>
+                {[f.name || "No name yet", f.email, [f.leagueName, f.weekLabel].filter(Boolean).join(", "),
+                  f.screen ? f.screen + " screen" : null, f.device, ago(f.createdAt)].filter(Boolean).join(" - ")}
+                {f.doneAt ? " - done " + ago(f.doneAt) : ""}
+              </div>
+            </div>
+            <div className="pp-feedback-acts">
+              {f.leagueId && f.leagueName ? <button type="button" className="pp-btn pp-btn-sm" onClick={() => onOpen(f.leagueId)}>Open league</button> : null}
+              {f.doneAt
+                ? <button type="button" className="pp-btn pp-btn-sm" disabled={busyId === f.id} onClick={() => mark(f, false)}>Back to new</button>
+                : <button type="button" className="pp-btn pp-btn-sm pp-btn-gold" disabled={busyId === f.id} onClick={() => mark(f, true)}>Mark done</button>}
+            </div>
+          </div>
+        )) : <p className="pp-sub">{loading ? "Loading..." : show === "new" ? "Nothing new." : "Nothing here yet."}</p>}
+      </div>
+    </>
+  );
+}
 
 /* ------------------------------------------------------- overview + people -- */
 /*

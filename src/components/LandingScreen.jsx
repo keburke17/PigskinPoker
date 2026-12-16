@@ -41,6 +41,8 @@ export function LandingScreen({
   onOpenAccount = null,
   siteAdmin = false,
   adminProblems = 0,
+  adminFeedback = 0,
+  feedback = null,
   onOpenAdmin,
   loadStartWeeks,
   error,
@@ -158,11 +160,15 @@ export function LandingScreen({
           * exists. The count is the hourly checker's open problems (2026-11-30): the
           * console emails nobody, so this is where a broken league shows up. */}
         {signedIn && !mode && siteAdmin && onOpenAdmin ? (
-          <button className={"pp-btn pp-btn-block pp-home-tap" + (adminProblems ? " pp-admin-alarm" : "")} style={{ marginBottom: 14 }} onClick={onOpenAdmin}>
+          <button className={"pp-btn pp-btn-block pp-home-tap" + (adminProblems || adminFeedback ? " pp-admin-alarm" : "")} style={{ marginBottom: 14 }} onClick={onOpenAdmin}>
             Admin Console
             {adminProblems
               ? <> - <span className="pp-admin-count">{adminProblems}</span> problem{adminProblems === 1 ? "" : "s"}</>
-              : " - all clear"}
+              : null}
+            {adminFeedback
+              ? <> - <span className="pp-admin-count">{adminFeedback}</span> new feedback</>
+              : null}
+            {!adminProblems && !adminFeedback ? " - all clear" : null}
           </button>
         ) : null}
 
@@ -222,6 +228,8 @@ export function LandingScreen({
             <button className="pp-btn pp-btn-sm pp-btn-ghost" onClick={onSignOut}>Log Out</button>
           </div>
         )}
+        {/* The Feedback button, under Log Out's row and out of its corner (Scott, 2026-12-15). */}
+        {signedIn && !mode ? feedback : null}
 
         {mode === "signin" && (
           <div className="pp-card">

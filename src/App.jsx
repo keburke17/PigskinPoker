@@ -22,6 +22,7 @@ import { viewLeagueId } from "./storage/types.js";
 import { useRoute } from "./routing/useRoute.js";
 import { DEFAULT_TAB } from "./routing/index.js";
 import { LandingScreen } from "./components/LandingScreen.jsx";
+import { FeedbackButton } from "./components/feedback.jsx";
 import { useLeague } from "./hooks/useLeague.js";
 import {
   ICON,
@@ -240,15 +241,18 @@ export default function App() {
    * the console's only alarm, since it emails nobody (Scott, 2026-11-30). Re-asked on
    * every move between screens, which is often enough for something checked hourly. */
   const [adminProblems, setAdminProblems] = useState(0);
+  /* And the Feedback tab's notes nobody has marked done (2026-12-15). */
+  const [adminFeedback, setAdminFeedback] = useState(0);
   useEffect(() => {
     if (!accountChecked) return;
-    if (!account) { setSiteAdmin(false); setAdminProblems(0); return; }
+    if (!account) { setSiteAdmin(false); setAdminProblems(0); setAdminFeedback(0); return; }
     let cancelled = false;
     store.adminWhoami?.()
       .then((r) => {
         if (cancelled) return;
         setSiteAdmin(!!(r?.ok && r.admin));
         setAdminProblems(r?.ok && r.admin ? (r.openProblems ?? 0) : 0);
+        setAdminFeedback(r?.ok && r.admin ? (r.newFeedback ?? 0) : 0);
       })
       .catch(() => { if (!cancelled) setSiteAdmin(false); });
     return () => { cancelled = true; };
@@ -547,6 +551,7 @@ export default function App() {
         go={go}
         store={store}
         problems={adminProblems}
+        feedback={adminFeedback}
       />
     );
   }
@@ -589,6 +594,10 @@ export default function App() {
       <div className="pp-root">
         {myAccountSheet}
         <LandingScreen
+          /* The Feedback button: the homepage only, for now (Scott, 2026-12-15 - "i dont
+           * need it in the game itself"). The server still takes a league, week and
+           * screen, so putting it inside a league later is one line. */
+          feedback={account ? <FeedbackButton store={store} where={{ screen: route.name === "join" ? "Joining" : "Homepage" }} /> : null}
           profile={profile}
           onOpenAccount={account ? () => setAccountOpen(true) : null}
           account={account}
@@ -608,6 +617,7 @@ export default function App() {
           onSignOut={onLogout}
           siteAdmin={!!siteAdmin}
           adminProblems={adminProblems}
+          adminFeedback={adminFeedback}
           onOpenAdmin={() => go({ name: "admin" })}
           loadStartWeeks={store.seasonStartOptions ? (tz) => store.seasonStartOptions(undefined, tz) : null}
           error={loginError}
@@ -872,7 +882,7 @@ export default function App() {
     { key: "schedule", label: "Schedule" },
     { key: "rules", label: "Rules" },
     ...(isCommissioner ? [{ key: "comm", label: "Commish" }] : []),
-    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems }] : []),
+    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems + adminFeedback }] : []),
   ];
   const NAV = [
     { key: "results", label: "Week" },
@@ -885,7 +895,7 @@ export default function App() {
      * coaches are one list shared by every league (issue #40). It rides in the nav
      * because that is where a person looks for it, and it is drawn for the two site
      * admins only, so it costs nobody else a pill. */
-    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems }] : []),
+    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems + adminFeedback }] : []),
   ];
 
   return (

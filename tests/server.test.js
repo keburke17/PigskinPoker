@@ -32,6 +32,7 @@ import { scheduledLeagueCheck } from "../server/leagueCheck.js";
 import { scheduledLivePull } from "../server/livePull.js";
 import * as adminConsole from "../server/adminConsole.js";
 import * as profiles from "../server/profiles.js";
+import * as feedback from "../server/feedback.js";
 import { finalizeCurrentPeriod } from "../src/engine/standings.js";
 import { autoSeatIds, lobbyLine, nextHandTeamIds, periodTeamIds, slotAcceptsPosition, tableRecord } from "../src/engine/index.js";
 
@@ -4656,6 +4657,8 @@ gate()("site admin: the admin console", () => {
       adminConsole.adminAlerts(db, { accountToken: token }),
       adminConsole.adminLeague(db, { accountToken: token, leagueId }),
       adminConsole.adminPeople(db, { accountToken: token }),
+      feedback.adminFeedback(db, { accountToken: token }),
+      feedback.adminFeedbackDone(db, { accountToken: token, id: "00000000-0000-0000-0000-000000000000" }),
     ];
     for (const r of await Promise.all(calls(null))) expect(r.status).toBe(403);
 
@@ -4692,6 +4695,55 @@ gate()("site admin: the admin console", () => {
     expect(pat.leagues).toEqual([expect.objectContaining({ leagueId, role: "manager", mode: "season", team: expect.any(String) })]);
     expect(r.body.totals.playing).toBeGreaterThanOrEqual(1);
     expect(r.body.totals.leaguesRunning).toBeGreaterThanOrEqual(1);
+  });
+
+  /* The Feedback button (Scott, 2026-12-15). */
+  it("takes feedback from anyone signed in, names the league only for a member, and caps an hour", async () => {
+    await db.from("feedback").delete().not("id", "is", null);
+    const who = await accountFor("feedback-sender@example.test");
+    const note = { topic: "game", body: "  The swap did not stick.  ", screen: "My Team", weekLabel: "Week 15", device: "phone", leagueId };
+    expect((await feedback.sendFeedback(db, { accountToken: null, feedback: note })).status).toBe(401);
+    expect((await feedback.sendFeedback(db, { accountToken: who.token, feedback: { ...note, topic: "rant" } })).status).toBe(400);
+    expect((await feedback.sendFeedback(db, { accountToken: who.token, feedback: { ...note, body: "x".repeat(501) } })).status).toBe(400);
+
+    // Not a member of the demo league: the note is kept, the league is not.
+    expect((await feedback.sendFeedback(db, { accountToken: who.token, feedback: note })).status).toBe(200);
+    let { data: rows } = await db.from("feedback").select("*").eq("user_id", who.userId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ topic: "game", body: "The swap did not stick.", screen: "My Team", week_label: "Week 15", device: "phone", league_id: null });
+
+    const { data: team } = await db.from("teams").select("id").eq("league_id", leagueId).eq("legacy_id", T1).single();
+    await member("feedback-sender@example.test", "manager", team.id);
+    await feedback.sendFeedback(db, { accountToken: who.token, feedback: note });
+    ({ data: rows } = await db.from("feedback").select("league_id").eq("user_id", who.userId).order("created_at"));
+    expect(rows[1].league_id).toBe(leagueId);
+
+    for (let i = 2; i < 10; i++) await feedback.sendFeedback(db, { accountToken: who.token, feedback: { topic: "general", body: "n" + i } });
+    expect((await feedback.sendFeedback(db, { accountToken: who.token, feedback: { topic: "general", body: "eleventh" } })).status).toBe(429);
+    await db.from("feedback").delete().not("id", "is", null);
+  });
+
+  it("shows the admins each note with its sender, and counts the new ones until marked done", async () => {
+    await db.from("feedback").delete().not("id", "is", null);
+    const token = await asAdmin();
+    const who = await accountFor("feedback-reader@example.test");
+    await profiles.saveProfile(db, { accountToken: who.token, profile: { firstName: "Robin", lastName: "Hale" } });
+    await feedback.sendFeedback(db, { accountToken: who.token, feedback: { topic: "general", body: "Love it." } });
+
+    expect((await ops.adminWhoami(db, { accountToken: token })).body.newFeedback).toBe(1);
+    let r = await feedback.adminFeedback(db, { accountToken: token });
+    expect(r.status).toBe(200);
+    expect(r.body.counts).toEqual({ new: 1, done: 0 });
+    expect(r.body.items[0]).toMatchObject({ topic: "general", body: "Love it.", name: "Robin H.", email: "feedback-reader@example.test" });
+
+    expect((await feedback.adminFeedbackDone(db, { accountToken: token, id: r.body.items[0].id })).status).toBe(200);
+    expect((await ops.adminWhoami(db, { accountToken: token })).body.newFeedback).toBe(0);
+    r = await feedback.adminFeedback(db, { accountToken: token, show: "done" });
+    expect(r.body.items).toHaveLength(1);
+    expect(r.body.items[0].doneAt).toBeTruthy();
+    // A manager asking whoami learns nothing of it.
+    expect((await ops.adminWhoami(db, { accountToken: who.token })).body.newFeedback).toBeUndefined();
+    await db.from("feedback").delete().not("id", "is", null);
   });
 
   it("saves a profile: checked, merged per game for colours, and refused signed out", async () => {

@@ -379,6 +379,21 @@ gate()("RLS: profiles and league_members", () => {
     await secret.auth.admin.deleteUser(outsider.id);
   });
 
+  /* The Feedback button (2026-12-15). Server-only: not even the sender reads it back. */
+  it("nobody reads or writes feedback from a browser, the sender included", async () => {
+    const { error: seedError } = await secret.from("feedback").insert({ user_id: userA.id, topic: "game", body: "must-never-leak" });
+    expect(seedError).toBeNull();
+    for (const c of [anon, clientA]) {
+      const { data, error } = await c.from("feedback").select("*");
+      expect(error ? true : data.length === 0).toBe(true);
+      expect(JSON.stringify(data ?? [])).not.toMatch(/must-never-leak/);
+    }
+    await clientA.from("feedback").insert({ user_id: userA.id, topic: "general", body: "straight in" });
+    const { data: written } = await secret.from("feedback").select("id").eq("body", "straight in");
+    expect(written).toEqual([]);
+    await secret.from("feedback").delete().eq("user_id", userA.id);
+  });
+
   it("a signed-in person cannot write their own profile - names go through the server", async () => {
     await clientA.from("profiles").update({ first_name: "Hacked" }).eq("user_id", userA.id);
     const { data } = await secret.from("profiles").select("first_name").eq("user_id", userA.id).single();
