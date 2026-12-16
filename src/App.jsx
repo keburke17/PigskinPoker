@@ -1115,6 +1115,7 @@ export default function App() {
               invites={invites} onCreateInvite={onCreateInvite} onRevokeInvite={onRevokeInvite}
               onSwap={onSwap} onMoveStarter={onMoveStarter} onSubmitScheme={onSubmitScheme}
               onSetSeasonStart={onSetSeasonStart} loadStartWeeks={loadStartWeeks}
+              loadSchemeStatus={store.schemeStatus}
               
               onSaveScoring={onSaveScoring}
               onSavePlayoffSettings={onSavePlayoffSettings}
