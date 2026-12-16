@@ -891,7 +891,7 @@ export function CommSetupChecklist({ state }) {
     },
     /* No Deal button since 2026-12-10 (OQ-41). A league with a start week deals itself;
      * one made before start weeks existed is dealt by a site admin. */
-    { done: false, label: periodLabel(state.currentPeriod) + " is dealt for you", note: "Every team gets a fresh random 12-player roster. A Pigskin Poker admin deals this league's first week." },
+    { done: false, label: periodLabel(state.currentPeriod) + " is dealt for you", note: "Every team gets a fresh random 12-player roster. A Week to Week admin deals this league's first week." },
   ];
   const intro = start
     ? "Three steps, in the order they appear below. This league runs itself from the first deal on - this disappears once Week " + start + " is dealt."
@@ -971,7 +971,7 @@ function TableSetupChecklist({ state }) {
       label: "The first week is dealt for you",
       note: (seated >= TABLE_MIN_PLAYERS
         ? seated + " players seated. Everyone seated gets a fresh 12-player roster."
-        : "A week needs at least " + TABLE_MIN_PLAYERS + " players seated - you and one more.") + " A Pigskin Poker admin deals this table's first week.",
+        : "A week needs at least " + TABLE_MIN_PLAYERS + " players seated - you and one more.") + " A Week to Week admin deals this table's first week.",
     },
   ];
   return (

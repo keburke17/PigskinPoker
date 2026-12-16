@@ -20,6 +20,14 @@ itself unchanged.
 
 Live at <https://pigskin.ballsohard.org>.
 
+**Players see it as "Week to Week" since 2026-12-15** (Scott: "Pigskin Poker" implied
+gambling). The two poker games are **Fresh Twelve - Full Season / Weekly** (was Grab Bag,
+`GAME_FAMILY` in `src/components/homeStatus.js`); Last Digit is unchanged. Only words a
+player reads changed. **Left as "Pigskin Poker" on purpose:** the repo, file headers,
+localStorage keys, the engine's default `leagueName` (parity pins the artifact's state
+shape), and the local demo league's name, which `server/operations.js` matches on. The
+domain, the email from-name (`NOTIFY_FROM`) and the hosted sign-in email are Kyle's.
+
 ---
 
 ## Who you are working with

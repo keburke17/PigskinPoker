@@ -623,7 +623,7 @@ export default function App() {
         <div className="pp-login-wrap">
           <div className="pp-login-card">
             <div style={{ textAlign: "center", marginBottom: 14 }}>
-              <div className="pp-eyebrow">Pigskin Poker</div>
+              <div className="pp-eyebrow">Week to Week</div>
               <h1 className="pp-h1" style={{ fontSize: 26 }}>Couldn't load your league</h1>
             </div>
             <div className="pp-card">
@@ -663,7 +663,7 @@ export default function App() {
         <div className="pp-login-wrap">
           <div className="pp-login-card">
             <div style={{ textAlign: "center", marginBottom: 14 }}>
-              <div className="pp-eyebrow">Pigskin Poker</div>
+              <div className="pp-eyebrow">Week to Week</div>
               <h1 className="pp-h1" style={{ fontSize: 26 }}>
                 {account ? "No league here yet" : "Nothing to see here"}
               </h1>
@@ -737,7 +737,7 @@ export default function App() {
   if (loading || !state || !accountChecked || showingAnotherLeague) {
     return (
       <div className="pp-root">
-        <div className="pp-login-wrap"><p className="pp-sub">Loading Pigskin Poker...</p></div>
+        <div className="pp-login-wrap"><p className="pp-sub">Loading Week to Week...</p></div>
       </div>
     );
   }
@@ -946,7 +946,7 @@ export default function App() {
                 * the SEASON / WEEKLY badge after the league name says it now, and saying it twice
                 * cost a phone a whole extra line of header. Only the family name stays here. */}
               <div className="pp-eyebrow pp-eyebrow-row">
-                <span>Pigskin Poker</span>
+                <span>Week to Week</span>
                 {gameNameParts(lastDigit ? "lastdigit" : table ? "table" : "season").slice(0, 1).map((part) => (
                   <Fragment key={part}>
                     <span className="pp-eyebrow-dot" aria-hidden="true" />

@@ -600,7 +600,7 @@ export const HEADLINES = {
   "Stats Don't Lie, Managers Do",
   "The Results Are In",
   "Tales From the Gridiron",
-  "Previously, on Pigskin Poker",
+  "Previously, on Week to Week",
   "Dealer's Choice",
   "The Verdict",
   "The Ledger",

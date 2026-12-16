@@ -316,7 +316,7 @@ export function ChampionCard({ state, myTeam, onFinalStandings }) {
     <div>
       <div className="pp-card pp-po-champ">
         <div className="pp-po-champ-trophy"><TrophyIcon size={56} stroke={1.4} /></div>
-        <div className="pp-eyebrow">{year ? year + " " : ""}Pigskin Poker Champion</div>
+        <div className="pp-eyebrow">{year ? year + " " : ""}Week to Week Champion</div>
         <h2 className="pp-po-champ-name">{first.name}</h2>
         <OwnerName teamId={first.teamId} />
         {finalRows.length >= 2 ? (

@@ -35,7 +35,7 @@
  * what a watch or a screen reader reads out.
  */
 
-const BRAND = "&#9824; Pigskin Poker &#9830;";
+const BRAND = "Week to Week";
 
 /** HTML-escape. Team names and player names are typed by people and land in markup. */
 export function esc(value) {

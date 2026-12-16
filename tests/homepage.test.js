@@ -98,9 +98,9 @@ describe("the status line", () => {
 
   it("subtitles a league by game, role and team, and a table by its seats", () => {
     expect(leagueSubtitle({ game: "season", role: "manager", teamName: "Gridiron Gang" }))
-      .toBe("Grab Bag \u00b7 Full Season - Gridiron Gang");
+      .toBe("Fresh Twelve \u00b7 Full Season - Gridiron Gang");
     expect(leagueSubtitle({ game: "table", role: "commissioner", teamName: "The House", seats: 8, seated: 6 }))
-      .toBe("Grab Bag \u00b7 Weekly - Dealer - The House - 6 of 8 seated");
+      .toBe("Fresh Twelve \u00b7 Weekly - Dealer - The House - 6 of 8 seated");
   });
 });
 
@@ -143,7 +143,7 @@ describe("the homepage screen", () => {
 
   it("puts the football on the title, not the card suits", () => {
     const html = renderToStaticMarkup(React.createElement(LandingScreen, { ...props, account: null, leagues: [] }));
-    expect(html).toContain("Pigskin Poker");
+    expect(html).toContain("Week to Week");
     expect(html).not.toMatch(/[♠♦]/);
   });
 });

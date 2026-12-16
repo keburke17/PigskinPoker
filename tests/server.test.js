@@ -784,7 +784,7 @@ gate()("the player pool belongs to the site admins", () => {
     expect(guy).toMatchObject({ position: "WR", team: "BUF", status: "Active" });
     const { data: row } = await db.from("players").select("source").eq("league_id", leagueId).eq("legacy_id", guy.id).single();
     expect(row.source).toBe("manual");
-    expect(added.body.view.activityLog.some((e) => e.text === "A Pigskin Poker admin added New Guy (WR, BUF) to the player pool.")).toBe(true);
+    expect(added.body.view.activityLog.some((e) => e.text === "A Week to Week admin added New Guy (WR, BUF) to the player pool.")).toBe(true);
 
     const marked = await change({ action: "status", playerId: guy.id, status: "IR" });
     expect(marked.body.view.playerPool.find((p) => p.id === guy.id).status).toBe("IR");
@@ -883,11 +883,11 @@ gate()("managing another team's roster is done in the open", () => {
     const r = await ops.adminManageRoster(db, { accountToken, leagueId, teamId: T1, kind: "swap", slot: a.slot, benchIndex: a.benchIndex });
     expect(r.status).toBe(200);
     expect(r.body.view.teams.find((t) => t.id === T1).roster.starters[a.slot]).toBe(a.incoming.id);
-    expect(lines(r.body.view).some((l) => l.startsWith("A Pigskin Poker admin changed " + a.team.name + "'s lineup: " + a.incoming.name + " into " + a.slot))).toBe(true);
+    expect(lines(r.body.view).some((l) => l.startsWith("A Week to Week admin changed " + a.team.name + "'s lineup: " + a.incoming.name + " into " + a.slot))).toBe(true);
 
     const s = await ops.adminManageRoster(db, { accountToken, leagueId, teamId: T1, kind: "scheme", scheme: { type: "noaction" } });
     expect(s.status).toBe(200);
-    expect(lines(s.body.view)).toContain("A Pigskin Poker admin submitted " + a.team.name + "'s scheme.");
+    expect(lines(s.body.view)).toContain("A Week to Week admin submitted " + a.team.name + "'s scheme.");
 
     /* The manager's own rules hold: a locked player does not move for an admin either. */
     const { data: p } = await db.from("periods").select("id").eq("type", "week").eq("number", 2).single();
@@ -996,7 +996,7 @@ gate()("the commissioner's settings save one thing each", () => {
     const admin = await ops.adminSetPlayoffSettings(db, { accountToken, leagueId, startNflWeek: 16, bracketSize: 2, advancement: [2, 1] });
     expect(admin.status).toBe(200);
     expect(admin.body.view.playoffConfig.startNflWeek).toBe(16);
-    expect(lines(admin.body.view)).toContain("A Pigskin Poker admin set the playoffs to start in NFL week 16.");
+    expect(lines(admin.body.view)).toContain("A Week to Week admin set the playoffs to start in NFL week 16.");
   });
 });
 
@@ -1022,7 +1022,7 @@ gate()("OQ-E: stats cannot be entered while the roster is unlocked", () => {
     // And the normal flow, which locks before stats, is unaffected.
     const relocked = await setRosters(leagueId, true);
     expect(relocked.body.view.rosterLocked).toBe(true);
-    expect(relocked.body.view.activityLog.some((e) => /^A Pigskin Poker admin locked the rosters for Week 2\.$/.test(e.text))).toBe(true);
+    expect(relocked.body.view.activityLog.some((e) => /^A Week to Week admin locked the rosters for Week 2\.$/.test(e.text))).toBe(true);
     const accepted = await ops.adminStatLine(db, { accountToken, leagueId, teamId: T1, slot: "QB", line });
     expect(accepted.status).toBe(200);
     const { data: pressed } = await db.from("admin_actions").select("action, admin_email").eq("league_id", leagueId);
@@ -1038,7 +1038,7 @@ gate()("OQ-E: stats cannot be entered while the roster is unlocked", () => {
     expect(locked.status).toBe(200);
     expect(locked.body.view.lockedPlayerIds[pid]).toBe(true);
     const name = before.playerPool.find((p) => p.id === pid).name;
-    expect(locked.body.view.activityLog.some((e) => e.text === "A Pigskin Poker admin locked " + name + " on " + team.name + ".")).toBe(true);
+    expect(locked.body.view.activityLog.some((e) => e.text === "A Week to Week admin locked " + name + " on " + team.name + ".")).toBe(true);
     const unlocked = await ops.adminSetPlayerLock(db, { accountToken, leagueId, teamId: T1, playerId: pid, locked: false });
     expect(unlocked.body.view.lockedPlayerIds[pid]).toBeFalsy();
     expect((await ops.adminSetPlayerLock(db, { accountToken, leagueId, teamId: T1, playerId: "nobody", locked: true })).status).toBe(404);
@@ -2153,7 +2153,7 @@ gate()("the NFL week mapping", () => {
     expect(cleared.status).toBe(200);
     expect(cleared.body.view._meta.nflWeek).toBe(null);
     expect((await current()).nfl_week).toBe(null);
-    expect(cleared.body.view.activityLog.some((e) => e.text === "A Pigskin Poker admin set Week 2 to no NFL week (it was NFL week 2).")).toBe(true);
+    expect(cleared.body.view.activityLog.some((e) => e.text === "A Week to Week admin set Week 2 to no NFL week (it was NFL week 2).")).toBe(true);
 
     for (const accountToken of [await asCommissioner(), await asManager(T1), undefined]) {
       expect((await ops.adminSetNflWeek(db, { accountToken, leagueId, nflWeek: 4 })).status).toBe(403);
@@ -3969,7 +3969,7 @@ gate()("the scheduled weekly cycle", () => {
 
     // The league is told an admin did it, never which one; admin_actions knows.
     const log = r.body.view.activityLog;
-    expect(log.some((e) => /^A Pigskin Poker admin changed the league's clock: on - process schemes/.test(e.text))).toBe(true);
+    expect(log.some((e) => /^A Week to Week admin changed the league's clock: on - process schemes/.test(e.text))).toBe(true);
     expect(log.some((e) => e.text.includes(CLOCK_ADMIN))).toBe(false);
     const { data: pressed } = await db.from("admin_actions").select("admin_email, action").eq("league_id", leagueId).eq("action", "clock");
     expect(pressed.some((p) => p.admin_email === CLOCK_ADMIN)).toBe(true);
@@ -4845,8 +4845,8 @@ gate()("site admin: the step buttons", () => {
 
     // The league's log says an admin did it - and never which one.
     const log = hydrate(await fetchLeagueRows(db, leagueId)).activityLog;
-    expect(log.some((e) => /by a Pigskin Poker admin/.test(e.text) && e.type === "deal")).toBe(true);
-    expect(log.some((e) => /Schemes for Week 3 were processed by a Pigskin Poker admin/.test(e.text))).toBe(true);
+    expect(log.some((e) => /by a Week to Week admin/.test(e.text) && e.type === "deal")).toBe(true);
+    expect(log.some((e) => /Schemes for Week 3 were processed by a Week to Week admin/.test(e.text))).toBe(true);
     expect(JSON.stringify(log)).not.toContain(ADMIN);
 
     // The record does name them.
@@ -4900,7 +4900,7 @@ gate()("site admin: the step buttons", () => {
     // Shown in the league's own log, saying an admin - never which one.
     const log = hydrate(await fetchLeagueRows(db, leagueId)).activityLog;
     const note = log.find((e) => e.type === "correction");
-    expect(note.text).toMatch(/^Stat correction by a Pigskin Poker admin: .* -> 20.0 points.$/);
+    expect(note.text).toMatch(/^Stat correction by a Week to Week admin: .* -> 20.0 points.$/);
     expect(JSON.stringify(log)).not.toContain(ADMIN);
     expect((await actions()).map((x) => [x.action, x.ok, x.admin_email])).toEqual([["statCorrection", true, ADMIN]]);
 
@@ -5377,7 +5377,7 @@ gate()("live stats (OQ-42)", () => {
     const r = await ops.adminSetLiveStats(db, { leagueId, accountToken, enabled: true });
     expect(r.status).toBe(200);
     expect(r.body.view._meta.liveStats).toBe(true);
-    expect(r.body.view.activityLog.some((e) => e.text === "A Pigskin Poker admin turned live in-game numbers on.")).toBe(true);
+    expect(r.body.view.activityLog.some((e) => e.text === "A Week to Week admin turned live in-game numbers on.")).toBe(true);
     expect((await ops.adminSetLiveStats(db, { leagueId, accountToken, enabled: "yes" })).status).toBe(400);
 
     await setRosters(leagueId, false);

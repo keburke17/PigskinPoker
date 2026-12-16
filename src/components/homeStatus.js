@@ -22,7 +22,7 @@ const SEP = " - ";
  * now share one, Grab Bag, with how long each runs after it. The family name and the
  * length are kept apart because the in-game header shows them as two words of the same
  * line, and the site's own name (Pigskin Poker) may change separately. */
-export const GAME_FAMILY = "Grab Bag";
+export const GAME_FAMILY = "Fresh Twelve";
 const GAME_LENGTH = { season: "Full Season", table: "Weekly" };
 
 /** The game's name in two parts - ["Grab Bag", "Weekly"], or ["Last Digit"]. */

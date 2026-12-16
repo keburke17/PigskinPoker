@@ -145,8 +145,8 @@ export function LandingScreen({
         ) : null}
         <div style={{ textAlign: "center", marginBottom: 18 }}>
           <div className="pp-eyebrow">{signedIn ? (profile?.firstName ? "Welcome back, " + profile.firstName : "Welcome back") : "Welcome to"}</div>
-          <h1 className="pp-h1 pp-title-with-ball" style={{ fontSize: 32 }}><TitleBall size={32} /> Pigskin Poker</h1>
-          <p className="pp-sub">A new hand every week. Play the deal, work the scheme.</p>
+          <h1 className="pp-h1 pp-title-with-ball" style={{ fontSize: 32 }}><TitleBall size={32} /> Week to Week</h1>
+          <p className="pp-sub">A fresh roster every week. Work the scheme, stack the dubs.</p>
         </div>
 
         {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}

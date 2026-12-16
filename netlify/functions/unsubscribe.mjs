@@ -40,11 +40,11 @@ function page({ heading, message, form = "" }) {
   return (
     "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\" />" +
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\" />" +
-    "<title>Pigskin Poker email</title></head>" +
+    "<title>Week to Week email</title></head>" +
     "<body style=\"margin:0;background:#f4f2ec;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;\">" +
     "<div style=\"max-width:460px;margin:48px auto;padding:28px;background:#fff;border:1px solid #ddd8c8;border-radius:10px;\">" +
     "<div style=\"text-align:center;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:bold;color:#1d3024;\">" +
-    "&#9824; Pigskin Poker &#9830;</div>" +
+    "Week to Week</div>" +
     "<h1 style=\"font-size:16px;color:#1d3024;margin:22px 0 10px;\">" + heading + "</h1>" +
     "<p style=\"font-size:14px;color:#33403a;line-height:1.5;\">" + message + "</p>" +
     form +
