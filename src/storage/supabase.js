@@ -552,6 +552,9 @@ export function createSupabaseStore(config) {
      * The switch is the site admins' since 2026-12-11 (adminSetLiveStats above).
      * `liveStats` reads the server's shared snapshot, never the provider. */
     liveStats: () => call("liveStats", {}),
+    /* WHICH teams have a scheme in this week - team ids only, commissioner only (the
+     * server refuses anyone else). See schemeStatus in server/operations.js. */
+    schemeStatus: () => call("schemeStatus", {}),
     setNotifyMembers: (enabled) => call("setNotifyMembers", { enabled }),
     setTimeZone: (tz) => call("setTimeZone", { tz }),
     /* Issue #75 / OQ-39: "seated", "waiting", "sitting_out" or "left", for your own seat -

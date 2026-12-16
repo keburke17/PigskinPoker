@@ -233,6 +233,63 @@ export function CommWeeksPanel({ state, onSetNotifyMembers, onSetTimeZone }) {
   );
 }
 
+/* WHO HAS A SCHEME IN - back on 2026-12-16 (Scott: "just to see who submitted schemes
+ * and who hasnt submitted one yet"). It went with the Process Schemes button on
+ * 2026-12-10 because it lived on the same card; the clock still runs the schemes, so
+ * this is the count without the button.
+ *
+ * It ASKS the server (schemeStatus) rather than reading state.schemes: an unresolved
+ * scheme is hidden from every browser read, the commissioner's included, so the state
+ * only ever knew about his own. The answer is team ids and nothing else - never what
+ * anyone chose. Only while schemes are being collected; a poll, because nothing pushes
+ * this number to a screen sitting open. */
+export function CommSchemeStatusPanel({ state, loadSchemeStatus }) {
+  const teams = periodTeams(state);
+  const collecting = state.currentPeriod.phase === "dealt";
+  const [submitted, setSubmitted] = useState(null);
+  /* A key, not the object: the league state is rebuilt on every refresh, so depending
+   * on state.schemes itself would re-ask (and throw the answer away) on every render. */
+  const ownSchemesKey = Object.keys(state.schemes || {}).sort().join(",");
+  useEffect(() => {
+    if (!collecting || !loadSchemeStatus) return undefined;
+    let alive = true;
+    const ask = async () => {
+      try {
+        const r = await loadSchemeStatus();
+        if (alive && r && r.ok) setSubmitted(r.submittedTeamIds || []);
+      } catch {
+        /* a missed check is not fatal; the next one retries */
+      }
+    };
+    ask();
+    const id = setInterval(ask, 30000);
+    return () => { alive = false; clearInterval(id); };
+    /* state.schemes changes when he submits for a team from Manage Rosters - ask again
+     * at once rather than on the next tick. */
+  }, [collecting, loadSchemeStatus, ownSchemesKey]);
+  if (!collecting || !loadSchemeStatus) return null;
+  const isIn = (t) => !!submitted && submitted.includes(t.id);
+  const inTeams = teams.filter(isIn);
+  const outTeams = teams.filter((t) => !isIn(t));
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Schemes</h3>
+      {submitted == null ? (
+        <p className="pp-sub">Checking who has a scheme in...</p>
+      ) : (
+        <>
+          <p className="pp-sub">{inTeams.length} of {teams.length} teams have submitted a scheme.</p>
+          <p className="pp-sub" style={{ marginBottom: 2 }}><strong>Submitted</strong></p>
+          <p className="pp-sub">{inTeams.length ? inTeams.map((t) => t.name).join(", ") : "Nobody yet."}</p>
+          <p className="pp-sub" style={{ marginBottom: 2 }}><strong>Not yet</strong></p>
+          <p className="pp-sub">{outTeams.length ? outTeams.map((t) => t.name).join(", ") : "Everybody is in."}</p>
+          <p className="pp-sub" style={{ fontSize: 12 }}>This shows only WHO has a scheme in, never what they picked.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function CommManageRostersPanel({ state, onSwap, onMoveStarter, onSubmitScheme }) {
   const teams = periodTeams(state);
   const [teamId, setTeamId] = useState(teams[0] ? teams[0].id : "");
@@ -1087,6 +1144,7 @@ export function CommissionerTab(props) {
           myTeamId={props.myTeamId}
         />
       ) : null}
+      <CommSchemeStatusPanel state={props.state} loadSchemeStatus={props.loadSchemeStatus} />
       <div className="pp-subnav">
         {subs.map((s) => <button key={s} className={"pp-subnav-btn" + (openSub === s ? " active" : "")} onClick={() => setSub(s)}>{labels[s]}</button>)}
       </div>
