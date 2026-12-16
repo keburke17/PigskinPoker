@@ -212,7 +212,7 @@ export const GAMES = [
     accent: "blue",
     name: gameName("table"),
     eyebrow: "Any week",
-    blurb: "A new roster every week. Sit in when you want, sit out when you don't. Win the week, win the night.",
+    blurb: "A new roster every week. Play the weeks you want, skip the ones you don't. Win the week, stack the dubs.",
     great: "Casual groups " + CP(0x00b7) + " 2-12 players a week " + CP(0x00b7) + " Join any week",
   },
   /* OQ-37 (Scott, 2026-11-05). The first of the two coming-soon slots, now live. Named
