@@ -30,7 +30,7 @@ export function LeagueHomeTab({ state, myTeam, initialSub, onRules }) {
     return (
       <div>
         <div className="pp-subnav">
-          <button className={"pp-subnav-btn" + (sub !== "activity" && sub !== "corrections" ? " active" : "")} onClick={() => setSub("regular")}>Table Record</button>
+          <button className={"pp-subnav-btn" + (sub !== "activity" && sub !== "corrections" ? " active" : "")} onClick={() => setSub("regular")}>Leaderboard</button>
           <button className={"pp-subnav-btn" + (sub === "activity" ? " active" : "")} onClick={() => setSub("activity")}>Activity</button>
           <button className={"pp-subnav-btn" + (sub === "corrections" ? " active" : "")} onClick={() => setSub("corrections")}>Stat Corrections</button>
         </div>

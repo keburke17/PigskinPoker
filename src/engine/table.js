@@ -181,10 +181,10 @@ export function tableDealProblem(state) {
   const n = handTeamIds(state).length;
   const most = tableSeats(state) || TABLE_SEATS_MAX;
   if (n > most) {
-    return "A week is at most " + most + " players and " + n + " are seated - sit somebody out first.";
+    return "A week is at most " + most + " players and " + n + " are in - sit somebody out first.";
   }
   if (n < TABLE_MIN_PLAYERS) {
-    return "A week needs at least " + TABLE_MIN_PLAYERS + " players seated - " +
+    return "A week needs at least " + TABLE_MIN_PLAYERS + " players in - " +
       (n === 0 ? "nobody is" : "only 1 is") + ".";
   }
   return null;
@@ -261,9 +261,10 @@ export function tableWeekNumber(state, period) {
   return period.number;
 }
 
-/** The word for the person running the league. Same role underneath. */
-export function hostTitle(state) {
-  return isTable(state) ? "Dealer" : "Commissioner";
+/** The word for the person running the league - Commissioner in every game since
+ * 2026-12-16, when the Weekly game stopped saying Dealer (Scott). Kept as the one seam. */
+export function hostTitle(_state) {
+  return "Commissioner";
 }
 
 /**

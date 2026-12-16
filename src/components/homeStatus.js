@@ -41,10 +41,10 @@ export function gameName(game) {
 export function leagueSubtitle(league) {
   const table = league.game === "table";
   const parts = [gameName(league.game)];
-  if (league.role === "commissioner") parts.push(table ? "Dealer" : "Commissioner");
+  if (league.role === "commissioner") parts.push("Commissioner");
   if (league.teamName) parts.push(league.teamName);
   if (table && Number.isInteger(league.seats) && Number.isInteger(league.seated)) {
-    parts.push(league.seated + " of " + league.seats + " seated");
+    parts.push(league.seated + " of " + league.seats + " in");
   }
   return parts.join(SEP);
 }

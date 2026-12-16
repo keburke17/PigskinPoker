@@ -84,7 +84,7 @@ export function RulesTab({ state, role, initialOpen }) {
   const cfg = Object.assign({}, DEFAULT_SCORING, state.scoringConfig);
   const table = isTable(state);
   const word = "week";
-  const boss = table ? "dealer" : "commissioner";
+  const boss = "commissioner";
   const teamCount = state.teams.length || 0;
   const ladder = currentStandingsPointsArray(state, teamCount || 1);
   const pc = state.playoffConfig || {};
@@ -131,7 +131,7 @@ export function RulesTab({ state, role, initialOpen }) {
       ? <>Set your 6 starters. Every lineup locks at <strong>the {word}&apos;s first kickoff</strong>.</>
       : <>Set your 6 starters. Each locks at <strong>his own kickoff</strong>.</>,
     table
-      ? <>Top score <strong>wins the week</strong>. The table keeps a tally of weeks won and lost.</>
+      ? <>Top score <strong>wins the week</strong>. The Leaderboard keeps a tally of weeks won.</>
       : <>Win the week for <strong>{ladder[0]} standings point{ladder[0] === 1 ? "" : "s"}</strong>; last place gets 1.</>,
     playoffLine,
   ].filter(Boolean);
@@ -192,7 +192,7 @@ export function RulesTab({ state, role, initialOpen }) {
           summary: "Top score takes it",
           body: [
             "The top score wins the week.",
-            "The table keeps a tally of weeks won and lost - no standings points, no playoffs.",
+            "The Leaderboard keeps a tally of weeks won - no standings points, no playoffs.",
           ],
         }
       : {
@@ -215,7 +215,7 @@ export function RulesTab({ state, role, initialOpen }) {
         "The NFL fixes stats for a few days after the games - a yard here, a touchdown moved to another player there. We keep checking.",
         <>Each {word} is scored Tuesday morning. A correction counts if it comes in <strong>before Thursday 3am</strong>.</>,
         <>It re-scores that {word}. <strong>Scores, places{table ? "" : ", standings points"} and the {word} win can all change.</strong></>,
-        <>Every correction is posted in the <strong>Activity</strong> log, and listed by {word} under <strong>{table ? "Table" : "League"} - Stat Corrections</strong>: the player, the stat, the points, and who moved. Bench players and free agents are corrected too - they just don&apos;t change anyone&apos;s score.</>,
+        <>Every correction is posted in the <strong>Activity</strong> log, and listed by {word} under <strong>League - Stat Corrections</strong>: the player, the stat, the points, and who moved. Bench players and free agents are corrected too - they just don&apos;t change anyone&apos;s score.</>,
         <>After Thursday 3am the {word} is <strong>final for good</strong>. A correction the NFL makes later doesn&apos;t count.</>,
       ],
     },
@@ -257,7 +257,7 @@ export function RulesTab({ state, role, initialOpen }) {
           ? "Change your scheme as often as you like until " + schemeDeadlineWords(state) + "."
           : "Change your scheme as often as you like until your " + boss + " processes schemes.",
         table
-          ? <><strong>Week</strong> is the live scoreboard. <strong>Table</strong> has the tally and the activity log - every block, steal and redraw.</>
+          ? <><strong>Week</strong> is the live scoreboard. <strong>League</strong> has the Leaderboard and the activity log - every block, steal and redraw.</>
           : <><strong>Week</strong> is the live scoreboard - the standings column is a projection until the week is scored. <strong>League</strong> has the standings, the bracket, the activity log - every block, steal and redraw - and every stat correction.</>,
         <><strong>Rosters</strong> shows every team&apos;s players and the free agents.</>,
         <>Tap the <strong>gear</strong> beside your team name at the top to rename your team or pick your own colors - only you see the colors.</>,

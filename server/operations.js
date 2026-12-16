@@ -497,12 +497,12 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
   const lastDigit = mode === LAST_DIGIT;
   const seatCount = table ? Number(seats) : null;
   if (table && !(Number.isInteger(seatCount) && seatCount >= TABLE_SEATS_MIN && seatCount <= TABLE_SEATS_MAX)) {
-    return fail(400, "A table deals " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " players a week.");
+    return fail(400, "A weekly league plays " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " players a week.");
   }
   /* OQ-39. Who sits in from the lobby. Optional - a table made without saying gets the
    * line, first come first seated - and the dealer can change it any time (setTableFill). */
   const fillMode = table ? (fill == null ? TABLE_FILL_DEFAULT : fill) : null;
-  if (table && !TABLE_FILLS.includes(fillMode)) return fail(400, "Unknown way to fill seats.");
+  if (table && !TABLE_FILLS.includes(fillMode)) return fail(400, "Unknown way to fill open spots.");
   const firstWeek = lastDigit ? Number(startWeek) : null;
   if (lastDigit && !(Number.isInteger(firstWeek) && firstWeek >= 1 && firstWeek <= LAST_DIGIT_WEEKS)) {
     return fail(400, "Pick a starting week from 1 to " + LAST_DIGIT_WEEKS + ".");
@@ -662,7 +662,7 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
   const made = await insertTeam(db, leagueId, ownTeamName);
   if (made.error) {
     await db.from("leagues").delete().eq("id", leagueId);
-    return fail(500, (table ? "Could not seat you at the table: " : "Could not make your team: ") + made.error);
+    return fail(500, (table ? "Could not add you to the league: " : "Could not make your team: ") + made.error);
   }
   const ownTeamId = made.id;
 
@@ -747,7 +747,7 @@ const OFF_THE_LINE = { lobby_order: null, lobby_ready: false, lobby_hold: false 
 export async function setSeat(db, { leagueId, token, teamId, seat }) {
   const ctx = await context(db, leagueId, token);
   if (ctx.error) return ctx.error;
-  if (!isTable(ctx.view)) return fail(400, "Only a table has seats.");
+  if (!isTable(ctx.view)) return fail(400, "Only a weekly league has this.");
   if (!SEAT_STATES.includes(seat)) return fail(400, "Unknown seat.");
   const team = teamRow(ctx.rows, teamId);
   if (!team || !team.active) return fail(404, "Unknown player.");
@@ -757,17 +757,17 @@ export async function setSeat(db, { leagueId, token, teamId, seat }) {
   const dealer = isCommissioner(ctx.session);
   if (team.removed_at) {
     return fail(409, dealer
-      ? "The dealer removed this player. Send them the invite - they come back with their record when they redeem it."
-      : "The dealer has removed you from this table.", { reason: "removed" });
+      ? "The commissioner removed this player. Send them the invite - they come back with their wins when they redeem it."
+      : "The commissioner removed you from this league.", { reason: "removed" });
   }
   const from = seatOf(ctx.view, teamId);
   if (from === seat) return good({ view: ctx.view });
 
   let update;
   if (seat === SEAT.SEATED) {
-    if (!dealer) return fail(403, "Only the dealer can deal a player in. Join the line and you will be seated when it is your turn.");
+    if (!dealer) return fail(403, "Only the commissioner can put a player in. Join the line and you will get in when it is your turn.");
     if (seatsFree(ctx.view) < 1) {
-      return fail(409, "Every seat for next week is taken - sit somebody out first.", { reason: "full" });
+      return fail(409, "Next week is full - sit somebody out first.", { reason: "full" });
     }
     update = { seat, ...OFF_THE_LINE };
   } else if (seat === SEAT.WAITING) {
@@ -782,10 +782,10 @@ export async function setSeat(db, { leagueId, token, teamId, seat }) {
   if (error) return fail(500, error.message);
 
   const verb = {
-    [SEAT.SEATED]: "was dealt in",
-    [SEAT.WAITING]: from === SEAT.LEFT ? "came back to the lobby" : "joined the line",
+    [SEAT.SEATED]: "was put in",
+    [SEAT.WAITING]: from === SEAT.LEFT ? "came back" : "joined the line",
     [SEAT.SITTING_OUT]: "is sitting out",
-    [SEAT.LEFT]: "left the table",
+    [SEAT.LEFT]: "left the league",
   }[seat];
   await logSeat(db, ctx, team, verb);
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
@@ -797,7 +797,7 @@ async function logSeat(db, ctx, team, verb) {
     season_id: ctx.rows.seasons[0].id,
     period_id: ctx.period?.id ?? null,
     type: "seat",
-    text: team.name + " " + verb + (byDealer ? " (the dealer)" : "") +
+    text: team.name + " " + verb + (byDealer ? " (the commissioner)" : "") +
       (ctx.view.currentPeriod.phase === "pre-deal" ? "." : " from next week."),
   });
 }
@@ -806,7 +806,7 @@ async function logSeat(db, ctx, team, verb) {
 async function dealerContext(db, leagueId, token) {
   const ctx = await context(db, leagueId, token);
   if (ctx.error) return { error: ctx.error };
-  if (!isTable(ctx.view)) return { error: fail(400, "Only a table has a lobby.") };
+  if (!isTable(ctx.view)) return { error: fail(400, "Only a weekly league has a line.") };
   if (!isCommissioner(ctx.session)) {
     return { error: fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error) };
   }
@@ -822,15 +822,15 @@ async function dealerContext(db, leagueId, token) {
 export async function setTableFill(db, { leagueId, token, fill }) {
   const { ctx, error: refused } = await dealerContext(db, leagueId, token);
   if (refused) return refused;
-  if (!TABLE_FILLS.includes(fill)) return fail(400, "Unknown way to fill seats.");
+  if (!TABLE_FILLS.includes(fill)) return fail(400, "Unknown way to fill open spots.");
   const { error } = await db.from("leagues").update({ table_fill: fill }).eq("id", leagueId);
   if (error) return fail(500, error.message);
-  const words = { dealer: "the dealer decides", line: "first come, first seated", player: "players say I'm In" };
+  const words = { dealer: "the commissioner picks", line: "next in line", player: "players opt in" };
   await db.from("events").insert({
     season_id: ctx.rows.seasons[0].id,
     period_id: ctx.period?.id ?? null,
     type: "seat",
-    text: "Who sits in: " + words[fill] + ".",
+    text: "How players get in each week: " + words[fill] + ".",
   });
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
@@ -853,11 +853,11 @@ export async function setTableSeats(db, { leagueId, token, seats }) {
   if (refused) return refused;
   const n = Number(seats);
   if (!(Number.isInteger(n) && n >= TABLE_SEATS_MIN && n <= TABLE_SEATS_MAX)) {
-    return fail(400, "A table deals " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " players a week.");
+    return fail(400, "A weekly league plays " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " players a week.");
   }
   const seatedNow = seatsTaken(ctx.view);
   if (n < seatedNow) {
-    return fail(409, seatedNow + " players are seated for next week - sit somebody out before going down to " + n + ".", { reason: "seated" });
+    return fail(409, seatedNow + " players are in for next week - sit somebody out before going down to " + n + ".", { reason: "seated" });
   }
   const before = tableSeats(ctx.view);
   if (n === before) return good({ view: ctx.view });
@@ -867,7 +867,7 @@ export async function setTableSeats(db, { leagueId, token, seats }) {
     season_id: ctx.rows.seasons[0].id,
     period_id: ctx.period?.id ?? null,
     type: "seat",
-    text: "Most players a week: " + before + " -> " + n + ", from next week.",
+    text: "Players each week: " + before + " -> " + n + ", from next week.",
   });
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
@@ -906,7 +906,7 @@ export async function reorderLobby(db, { leagueId, token, order }) {
 export async function setLobbyFlag(db, { leagueId, token, teamId, flag, value }) {
   const ctx = await context(db, leagueId, token);
   if (ctx.error) return ctx.error;
-  if (!isTable(ctx.view)) return fail(400, "Only a table has a lobby.");
+  if (!isTable(ctx.view)) return fail(400, "Only a weekly league has a line.");
   if (!["ready", "hold"].includes(flag)) return fail(400, "Unknown lobby setting.");
   const team = teamRow(ctx.rows, teamId);
   if (!team || !team.active) return fail(404, "Unknown player.");
@@ -941,13 +941,13 @@ export async function removeFromTable(db, { leagueId, token, teamId }) {
   const team = teamRow(ctx.rows, teamId);
   if (!team || !team.active) return fail(404, "Unknown player.");
   if (team.removed_at) return good({ view: ctx.view });
-  if (ctx.session.teamId === team.id) return fail(400, "That is your own seat - sit out instead.");
+  if (ctx.session.teamId === team.id) return fail(400, "That is your own team - sit out instead.");
 
   const { data: members, error: memberError } = await db
     .from("league_members").select("id, user_id, role").eq("league_id", leagueId).eq("team_id", team.id);
   if (memberError) return fail(500, memberError.message);
   if ((members ?? []).some((m) => m.role === "commissioner")) {
-    return fail(409, "That player is a dealer here too. Make them a player first.");
+    return fail(409, "That player is a commissioner here too. Make them a player first.");
   }
 
   const inHand = ctx.view.currentPeriod.phase !== "pre-deal" && periodTeamIds(ctx.view).includes(teamId);
@@ -963,7 +963,7 @@ export async function removeFromTable(db, { leagueId, token, teamId }) {
     const { error: delError } = await db.from("league_members").delete().in("id", members.map((m) => m.id));
     if (delError) return fail(500, delError.message);
   }
-  await logSeat(db, ctx, team, inHand ? "was removed from the table, after this week" : "was removed from the table");
+  await logSeat(db, ctx, team, inHand ? "was removed from the league, after this week" : "was removed from the league");
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
 
@@ -1291,7 +1291,7 @@ export async function createInvite(db, { leagueId, token, teamId = null, role = 
    * and whoever redeems it makes a team of their own. Naming a team is still allowed -
    * it is how a team whose manager quit is handed to somebody new. */
   if (role === "manager" && isTable(ctx.view)) {
-    if (teamId != null) return fail(400, "At a table, an invite is for a seat, not a team.");
+    if (teamId != null) return fail(400, "In a weekly league, an invite is for a player, not a team.");
   } else if (role === "manager" && teamId != null) {
     const team = teamRow(ctx.rows, teamId);
     if (!team) return fail(404, "That team is not in this league.");
@@ -2243,7 +2243,7 @@ function applyDeal({ poolRefresh, feed, by = "commissioner", now = null }) {
       text:
         "Rosters dealt" + (by === "commissioner" ? "" : by === BY_ADMIN ? " by a Week to Week admin" : " automatically") + " for " + label +
         " (" + teamIds.length + " team" + (teamIds.length === 1 ? "" : "s") +
-        (fromLine.length ? ", " + fromLine.length + " from the lobby" : "") + ")." +
+        (fromLine.length ? ", " + fromLine.length + " from the line" : "") + ")." +
         poolRefreshNote(poolRefresh),
     });
 
@@ -3801,7 +3801,7 @@ async function moveSeasonStart(db, ctx, leagueId, from, to, why) {
     text: why
       ? "The league did not start in Week " + from + " - " + why + ". It now starts in Week " + to +
         ", dealt that Tuesday at 6am."
-      : "The " + (isTable(ctx.view) ? "dealer" : "commissioner") + " moved the start to Week " + to + ", dealt that Tuesday at 6am.",
+      : "The commissioner moved the start to Week " + to + ", dealt that Tuesday at 6am.",
   });
   const out = await runLifecycle(db, leagueId, ctx, async () => ({
     blob,
@@ -3851,7 +3851,7 @@ export async function setSeasonStart(db, { leagueId, token, startWeek, maxTeams,
   const league = ctx.rows.leagues[0];
   if (!["season", "table"].includes(league.mode ?? "season")) return fail(400, "Only a season league or a Weekly table has a start week.");
   /* A table's limit is its Most players a week (setTableSeats), which moves any time. */
-  if (league.mode === "table" && maxTeams != null) return fail(400, "Change a table's limit with Most players a week.");
+  if (league.mode === "table" && maxTeams != null) return fail(400, "Change a weekly league's limit with Players each week.");
   if (!league.season_start_week) return fail(409, "This league was made before start weeks - deal its first week yourself.");
   if (!seasonOpening(ctx)) return fail(409, "The season has started, so the start week is fixed.", { reason: "started" });
 

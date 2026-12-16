@@ -158,8 +158,8 @@ function dealerStep(state) {
   const NAME = periodName(state);
   if (phase === "pre-deal" && periodTeamIds(state).length < TABLE_MIN_PLAYERS) {
     return {
-      headline: "Get a second player to the table.",
-      detail: "A week needs at least " + TABLE_MIN_PLAYERS + " players. Dealer " + ARROWED + " Invite makes one code for the whole table - everyone who redeems it joins the lobby with a team of their own, and Dealer " + ARROWED + " Lobby is where you seat them.",
+      headline: "Get a second player in.",
+      detail: "A week needs at least " + TABLE_MIN_PLAYERS + " players. Commish " + ARROWED + " Invite makes one code for the whole league - everyone who redeems it joins with a team of their own, and Commish " + ARROWED + " Players is where you put them in.",
       tab: "comm",
     };
   }
@@ -172,12 +172,12 @@ function dealerStep(state) {
     return clockWillDeal(state)
       ? {
           headline: NAME + " is dealt for you at " + advanceDeadlineWords(state) + ".",
-          detail: "Nothing to press - the clock deals it to whoever is seated then, filling open seats from the lobby the way you chose, refreshing the player pool first.",
+          detail: "Nothing to press - the clock deals it to whoever is in then, filling open spots from the line the way you chose, refreshing the player pool first.",
           tab: "comm",
         }
       : {
           headline: NAME + " is dealt for you.",
-          detail: admin + " deals this table's first week. Invite everyone first - Dealer " + ARROWED + " Invite.",
+          detail: admin + " deals this league's first week. Invite everyone first - Commish " + ARROWED + " Invite.",
           tab: "comm",
         };
   }
@@ -219,8 +219,8 @@ function playerStep(state, team) {
 
   if (seat === SEAT.LEFT && !inHand) {
     return {
-      headline: "You have left the table.",
-      detail: "Your team and your record are kept. Rejoin the lobby from My Team any time.",
+      headline: "You have left this league.",
+      detail: "Your team and your wins are kept. Rejoin from My Team any time.",
       tab: "myteam",
     };
   }
@@ -228,12 +228,12 @@ function playerStep(state, team) {
     return seat === SEAT.SITTING_OUT
       ? {
           headline: "You are sitting out " + hand + ".",
-          detail: "You're in the lobby but not in line. Tap I'm Back on My Team to get in line for a seat.",
+          detail: "You're not in line. Tap I'm Back on My Team to get in line for a spot.",
           tab: "myteam",
         }
       : {
-          headline: "You are in the lobby for " + hand + ".",
-          detail: "My Team shows your place in line, and whether you'll be dealt in.",
+          headline: "You are waiting in line for " + hand + ".",
+          detail: "My Team shows your place in line, and whether you'll get in.",
           tab: "myteam",
         };
   }
@@ -243,7 +243,7 @@ function playerStep(state, team) {
           detail:
             (clockWillDeal(state)
               ? hand + " is dealt automatically on " + advanceDeadlineWords(state) + "."
-              : hand + " is dealt for your table by a Week to Week admin.") +
+              : hand + " is dealt for your league by a Week to Week admin.") +
             " You will get 12 players - 6 starters and 6 bench - and then you set your lineup and pick a scheme.",
           tab: null,
         };
@@ -252,9 +252,9 @@ function playerStep(state, team) {
     return {
       headline: "You are not in " + hand + ".",
       detail: seat === SEAT.SEATED
-        ? "It was dealt before you were seated. You are in next week."
+        ? "It was dealt before you got in. You are in next week."
         : seat === SEAT.WAITING
-          ? "It was dealt before you got a seat. You're in the lobby - My Team shows your place in line."
+          ? "It was dealt before you got a spot. You're waiting in line - My Team shows your place."
           : "You were sitting out when it was dealt. Tap I'm Back on My Team to get in line for the next one.",
       tab: "myteam",
     };
@@ -264,7 +264,7 @@ function playerStep(state, team) {
   const step = managerStep(state, team);
   return {
     ...step,
-    detail: step.detail.replace(/the commissioner/g, "the dealer").replace(/your commissioner/g, "the dealer"),
+    detail: step.detail,
   };
 }
 

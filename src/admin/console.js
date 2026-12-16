@@ -5,7 +5,7 @@
  * reaches the browser bundle - tests/bundle.test.js).
  */
 
-export const GAME_LABEL = { season: "Full Season", table: "Weekly Table", lastdigit: "Last Digit" };
+export const GAME_LABEL = { season: "Full Season", table: "Weekly", lastdigit: "Last Digit" };
 
 const PHASE_WORDS = {
   "pre-deal": "not dealt",
