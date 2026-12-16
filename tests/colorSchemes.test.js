@@ -20,10 +20,13 @@ const CSS = fs.readFileSync(
 );
 
 describe("colour schemes", () => {
-  it("offers eight, and both games open in the Classic Felt", () => {
+  it("offers eight, and both games open in Classic Dark (Scott, 2026-12-16)", () => {
     expect(COLOR_SCHEMES).toHaveLength(8);
     expect(new Set(COLOR_SCHEMES.map((s) => s.id)).size).toBe(8);
-    expect(DEFAULT_COLOR_SCHEME).toEqual({ season: "felt", weekly: "felt" });
+    expect(DEFAULT_COLOR_SCHEME).toEqual({ season: "classic-dark", weekly: "classic-dark" });
+    /* A person who never picked gets Classic Dark; nothing about the felt is lost. */
+    expect(colorSchemeClasses(undefined, "season")).toBe(" sn-theme sn-c-classic-dark");
+    expect(colorSchemeClasses("felt", "weekly")).toBe("");
   });
 
   it("has a CSS block for every scheme except the two built-in looks - parked ones too", () => {
@@ -33,23 +36,23 @@ describe("colour schemes", () => {
     }
   });
 
-  it("does not offer a parked scheme, and draws the felt for one saved before it was parked", () => {
+  it("does not offer a parked scheme, and draws the default (Classic Dark) for one saved before it was parked", () => {
     const offered = new Set(COLOR_SCHEMES.map((s) => s.id));
     for (const s of PARKED_COLOR_SCHEMES) {
       expect(offered.has(s.id), s.id).toBe(false);
-      expect(colorSchemeClasses(s.id, "season")).toBe("");
+      expect(colorSchemeClasses(s.id, "season")).toBe(" sn-theme sn-c-classic-dark");
     }
   });
 
-  it("draws an unpicked league of either game in the felt", () => {
-    expect(colorSchemeClasses(null, "season")).toBe("");
-    expect(colorSchemeClasses(null, "weekly")).toBe("");
+  it("draws an unpicked league of either game in Classic Dark", () => {
+    expect(colorSchemeClasses(null, "season")).toBe(" sn-theme sn-c-classic-dark");
+    expect(colorSchemeClasses(null, "weekly")).toBe(" sn-theme sn-c-classic-dark");
   });
 
-  it("no longer offers Pylon Orange, and draws the felt for a phone that saved it", () => {
+  it("no longer offers Pylon Orange, and draws the default (Classic Dark) for a phone that saved it", () => {
     expect(COLOR_SCHEMES.some((s) => s.id === "pylon")).toBe(false);
-    expect(colorSchemeClasses("pylon", "season")).toBe("");
-    expect(colorSchemeClasses("pylon", "weekly")).toBe("");
+    expect(colorSchemeClasses("pylon", "season")).toBe(" sn-theme sn-c-classic-dark");
+    expect(colorSchemeClasses("pylon", "weekly")).toBe(" sn-theme sn-c-classic-dark");
   });
 
   it("builds every other scheme on sn-theme, and marks the light ones", () => {
@@ -58,8 +61,8 @@ describe("colour schemes", () => {
   });
 
   it("falls back to the game's default for an id that no longer exists", () => {
-    expect(findColorScheme("a-removed-scheme", "season").id).toBe("felt");
-    expect(findColorScheme("a-removed-scheme", "weekly").id).toBe("felt");
+    expect(findColorScheme("a-removed-scheme", "season").id).toBe("classic-dark");
+    expect(findColorScheme("a-removed-scheme", "weekly").id).toBe("classic-dark");
   });
 
   it("keeps the injury tags off the accent, so no scheme can recolour QUES", () => {

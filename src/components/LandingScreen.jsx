@@ -22,11 +22,13 @@ import { TABLE_SEATS_MAX } from "../engine/index.js";
 import { ChevronIcon, GAMES, GameIcon, TitleBall, accentForGame, badgeTone, iconForGame } from "./games.jsx";
 import { gameName, leagueStatus, leagueSubtitle } from "./homeStatus.js";
 import { initialsOf } from "./profile.jsx";
+import { ordinal } from "./weeklyRecap.jsx";
 import { shortName } from "../storage/profile.js";
 
 export function LandingScreen({
   account,
   leagues,
+  scores = {},
   leaguesLoading,
   leaguesFailed = false,
   onRetryLeagues,
@@ -135,20 +137,26 @@ export function LandingScreen({
   return (
     <div className="pp-login-wrap">
       <div className="pp-login-card">
-        {/* MY ACCOUNT (Scott, 2026-12-15): your initials, top right of the homepage. */}
-        {signedIn && onOpenAccount ? (
-          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: -36 }}>
+        {/* THE HEADER (Scott, 2026-12-16, from the Week to Week mockups): the Captain's
+          * Shield, the name, and a small DUBS tag - "subtle. but there" - on the left;
+          * your initials, the way into My Account (2026-12-15), on the right. */}
+        <header className="pp-home-header">
+          <h1 className="pp-home-brand">
+            <TitleBall size={36} />
+            <span className="pp-home-brand-name">Week to Week</span>
+            <span className="pp-dubs-tag">DUBS</span>
+          </h1>
+          {signedIn && onOpenAccount ? (
             <button type="button" className="pp-account-btn" onClick={onOpenAccount}
               aria-label={"My Account" + (shortName(profile?.firstName, profile?.lastName) ? " - " + shortName(profile.firstName, profile.lastName) : "")}
               title="My Account">
               {initialsOf(profile?.firstName, profile?.lastName)}
             </button>
-          </div>
-        ) : null}
-        <div style={{ textAlign: "center", marginBottom: 18 }}>
-          <div className="pp-eyebrow">{signedIn ? (profile?.firstName ? "Welcome back, " + profile.firstName : "Welcome back") : "Welcome to"}</div>
-          <h1 className="pp-h1 pp-title-with-ball" style={{ fontSize: 32 }}><TitleBall size={32} /> Week to Week</h1>
-          <p className="pp-sub">A fresh roster every week. Work the scheme, stack the dubs.</p>
+          ) : null}
+        </header>
+        <div style={{ marginBottom: 16 }}>
+          <div className="pp-eyebrow">{signedIn ? (profile?.firstName ? "Welcome back, " + profile.firstName : "Welcome back") : "Welcome to Week to Week"}</div>
+          <p className="pp-sub" style={{ margin: "2px 0 0" }}>A fresh roster every week. Work the scheme, stack the dubs.</p>
         </div>
 
         {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
@@ -174,7 +182,7 @@ export function LandingScreen({
 
         {signedIn && !mode && (
           <section className="pp-home-section">
-            <h2 className="pp-h2 pp-home-h">Your Leagues</h2>
+            <h2 className="pp-h2 pp-home-h">My Leagues</h2>
             {leaguesFailed && leagues.length === 0 ? (
               <div className="pp-card pp-card-tight">
                 <p className="pp-sub" style={{ margin: 0 }}>
@@ -192,7 +200,7 @@ export function LandingScreen({
                 You are not in a league yet. Start a game below, or redeem an invite someone sent you.
               </p>
             ) : (
-              leagues.map((l) => <LeagueRow key={l.id} league={l} onOpen={() => onOpenLeague(l.id)} />)
+              leagues.map((l) => <LeagueRow key={l.id} league={l} score={scores[l.id]} onOpen={() => onOpenLeague(l.id)} />)
             )}
             <button className="pp-btn pp-btn-ghost pp-btn-block pp-home-tap" onClick={() => { setMode("code"); setError(null); }}>
               Redeem an invite
@@ -510,8 +518,9 @@ export function nflWeekGuess(now = new Date()) {
 /* One of your leagues: its game's picture, its name, who you are in it, and what is
  * happening this week. The whole row is the button - a 44px-plus target, unlike the
  * header pills OQ-8 is about. */
-function LeagueRow({ league, onOpen }) {
+function LeagueRow({ league, score, onOpen }) {
   const status = leagueStatus(league);
+  const stats = scoreStats(score);
   return (
     <button type="button" className="pp-home-row" onClick={onOpen}>
       <span className={"pp-league-badge pp-accent pp-accent-" + accentForGame(league.game)}>
@@ -522,9 +531,48 @@ function LeagueRow({ league, onOpen }) {
         <span className="pp-home-row-sub">{leagueSubtitle(league)}</span>
         {status ? <span className="pp-home-row-status">{status}</span> : null}
       </span>
+      {stats.length ? (
+        <span className="pp-home-row-stats">
+          {stats.map((st) => (
+            <span key={st.label} className="pp-home-stat">
+              <span className="pp-home-stat-num">{st.num}</span>
+              <span className="pp-home-stat-label">{st.label}</span>
+            </span>
+          ))}
+        </span>
+      ) : null}
       <ChevronIcon />
     </button>
   );
+}
+
+/**
+ * The two numbers on the right of a league row (Scott, 2026-12-16), from the
+ * myLeagueScores route (server/homeScores.js). Exported for the test.
+ *
+ *   Full Season  this week's score, and your place in the season standings
+ *   Weekly       this week's score, and the place it puts you this week
+ *   Last Digit   your points, and your place
+ *
+ * A number that is not known yet - no week dealt, or not in this week's game - is left
+ * off rather than shown as 0.
+ */
+export function scoreStats(score) {
+  if (!score) return [];
+  const place = (p) => (p.tied ? "T-" : "") + ordinal(p.place);
+  const out = [];
+  if (score.kind === "lastdigit") {
+    out.push({ num: String(score.points), label: "points" });
+    out.push({ num: place(score), label: "of " + score.of });
+    return out;
+  }
+  if (score.week) out.push({ num: String(score.week.score), label: "this week" });
+  if (score.kind === "season" && score.standings) {
+    out.push({ num: place(score.standings), label: "of " + score.standings.of + " overall" });
+  } else if (score.kind === "table" && score.week) {
+    out.push({ num: place(score.week), label: "of " + score.week.of + " this week" });
+  }
+  return out;
 }
 
 /* Every game on the site. A coming-soon game is drawn but is NOT a button: there is

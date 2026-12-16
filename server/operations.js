@@ -33,6 +33,7 @@ import { planNewsRows } from "./injuryNews.js";
 import { balldontlie, balldontlieKey } from "./feed/balldontlie.js";
 import { pullEligibility, summarize } from "./autoPull.js";
 import { readLiveForLeague } from "./livePull.js";
+import { homeScore } from "./homeScores.js";
 import {
   advanceEligibility,
   dealEligibility,
@@ -1142,7 +1143,7 @@ export async function myLeagues(db, { accountToken }) {
     .from("seasons").select("id, league_id, year, status, playoff_completed, champion_team_id").in("league_id", leagueIds);
   const seasonIds = (seasons ?? []).map((s) => s.id);
   const { data: periods } = seasonIds.length
-    ? await db.from("periods").select("season_id, type, number, phase, kickoffs, dealt_at, nfl_week").in("season_id", seasonIds)
+    ? await db.from("periods").select("season_id, type, number, phase, kickoffs, dealt_at, nfl_week, corrections_close_at").in("season_id", seasonIds)
     : { data: [] };
   const tableIds = (leagues ?? []).filter((l) => l.mode === "table").map((l) => l.id);
   const { data: seatedTeams } = tableIds.length
@@ -1169,6 +1170,52 @@ export async function myLeagues(db, { accountToken }) {
       };
     }),
   });
+}
+
+/**
+ * Your score and place in each of your leagues, for the homepage's My Leagues rows
+ * (Scott, 2026-12-16). READ ONLY. The numbers are server/homeScores.js's, which makes the
+ * league screens' own engine calls - see the note there.
+ *
+ * A SEPARATE ROUTE FROM myLeagues ON PURPOSE. This one hydrates each league (a full read,
+ * as opening it would) and, for Last Digit, reads the NFL's games; myLeagues stays the
+ * cheap read that draws the list at once, and these numbers fill in after. One league
+ * failing costs that league's numbers, never the others' or the list.
+ *
+ * Only leagues where the caller has a team: a commissioner with no team has no score.
+ */
+export async function myLeagueScores(db, { accountToken, feed }) {
+  const user = await verifyAccount(db, accountToken);
+  if (!user) return fail(401, "Sign in to see your leagues.");
+  const { data: members, error } = await db
+    .from("league_members").select("league_id, team_id").eq("user_id", user.id);
+  if (error) return fail(500, error.message);
+
+  const scores = {};
+  await Promise.all(
+    (members ?? []).filter((m) => m.team_id).map(async (m) => {
+      try {
+        const rows = await fetchLeagueRows(db, m.league_id);
+        if (!rows) return;
+        const view = hydrate(rows);
+        const team = rows.teams.find((t) => t.id === m.team_id);
+        if (!view || !team) return;
+        const period = rows.periods.find((p) => p.id === view?._meta?.periodId) ?? null;
+        let live = null;
+        let games = null;
+        if (isLastDigit(view)) {
+          games = await seasonGames(view._meta.seasonYear, feed);
+        } else {
+          try { live = await readLiveForLeague(db, { rows, period }); } catch { live = null; }
+        }
+        const score = homeScore(view, team.legacy_id, { live, games });
+        if (score) scores[m.league_id] = score;
+      } catch {
+        /* No numbers for this league - the row still shows its name and status. */
+      }
+    })
+  );
+  return good({ scores });
 }
 
 /**

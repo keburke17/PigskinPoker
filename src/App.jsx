@@ -227,6 +227,20 @@ export default function App() {
     return () => { cancelled = true; };
   }, [route.name, account, store, leaguesTry]);
 
+  /* YOUR SCORE AND PLACE on each homepage row (Scott, 2026-12-16). A second read, after
+   * the list: it hydrates each league, so the list must never wait on it, and a failure
+   * only leaves the rows without numbers. Not asked inside a league - the switcher there
+   * lists leagues but shows no scores. */
+  const [myScores, setMyScores] = useState({});
+  useEffect(() => {
+    if (!account || route.name === "league" || !store.myLeagueScores) { if (!account) setMyScores({}); return; }
+    let cancelled = false;
+    Promise.resolve(store.myLeagueScores())
+      .then((r) => { if (!cancelled && r?.ok) setMyScores(r.scores ?? {}); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [route.name, account, store, leaguesTry]);
+
   /* SITE ADMIN, issue #40. A role that is not a league role - see server/auth.js.
    *
    * Asked of the server for the signed-in account and nothing else: the client is told
@@ -591,9 +605,12 @@ export default function App() {
       return <div className="pp-root">{nameScreen()}</div>;
     }
     return (
-      <div className="pp-root">
+      /* THE HOMEPAGE WEARS CLASSIC DARK for everyone (Scott, 2026-12-16), whatever
+       * colours a person picked inside their leagues. */
+      <div className="pp-root sn-theme sn-c-classic-dark">
         {myAccountSheet}
         <LandingScreen
+          scores={myScores}
           /* The Feedback button: the homepage only, for now (Scott, 2026-12-15 - "i dont
            * need it in the game itself"). The server still takes a league, week and
            * screen, so putting it inside a league later is one line. */

@@ -541,6 +541,30 @@
 .pp-home-row-name{ font-weight:700; font-size:15px; }
 .pp-home-row-sub{ font-size:12.5px; color:var(--text-dim); line-height:1.35; }
 .pp-home-row-status{ font-size:12px; font-weight:700; color:var(--gold-bright); }
+/* Your score and place, right of each league row (Scott, 2026-12-16). */
+.pp-home-row-stats{ flex:none; display:flex; gap:12px; text-align:right; }
+.pp-home-stat{ display:flex; flex-direction:column; align-items:flex-end; gap:2px; }
+.pp-home-stat-num{ font-family:var(--font-display); font-weight:800; font-size:20px; line-height:1; color:var(--text); }
+.pp-home-stat-label{ font-size:11px; color:var(--text-dim); white-space:nowrap; }
+
+/* THE HOMEPAGE HEADER (Scott, 2026-12-16): the Captain's Shield, the name, and the DUBS
+ * tag - "subtle. but there" - in the faint text colour, with your initials opposite. */
+.pp-home-header{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid var(--border); }
+.pp-home-brand{ display:flex; align-items:center; gap:10px; min-width:0; margin:0; font-family:var(--font-display); font-weight:800; font-size:24px; color:var(--text); }
+.pp-home-brand-name{ text-transform:uppercase; letter-spacing:0.5px; white-space:nowrap; }
+.pp-dubs-tag{ flex:none; font-size:11px; font-style:italic; font-weight:800; letter-spacing:1.2px; color:var(--text-dim); border:1px solid var(--border); border-radius:4px; padding:2px 5px 1px; line-height:1.2; }
+/* A phone: the name, DUBS and your initials share one line, and a league row keeps room
+ * for its name beside the two numbers. */
+@media (max-width: 440px){
+  .pp-home-brand{ font-size:19px; gap:8px; }
+  .pp-home-brand .pp-shield-logo{ width:26px !important; height:30px !important; }
+  .pp-dubs-tag{ font-size:9.5px; letter-spacing:0.8px; padding:1px 4px 0; }
+  .pp-home-row{ gap:10px; padding:12px; }
+  .pp-home-row .pp-league-badge{ width:34px; height:34px; }
+  .pp-home-row-stats{ gap:10px; }
+  .pp-home-stat-num{ font-size:18px; }
+  .pp-home-stat-label{ font-size:10.5px; }
+}
 
 .pp-league-badge, .pp-game-badge{ flex:none; display:flex; align-items:center; justify-content:center; }
 .pp-league-badge{ width:42px; height:42px; border-radius:10px; background:var(--text); }

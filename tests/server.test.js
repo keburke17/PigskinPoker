@@ -1275,6 +1275,24 @@ gate()("creating a league", () => {
     await cleanupLeagues("Mine A");
     await cleanupLeagues("Theirs B");
   });
+
+  /* The homepage's score and place (Scott, 2026-12-16): only your own leagues, only where
+   * you have a team, and a season's standings place before anything is dealt. */
+  it("gives your score and place in your own leagues only", async () => {
+    const { token: mine } = await makeAccount("scores-mine@example.test");
+    const { token: theirs } = await makeAccount("scores-theirs@example.test");
+    const a = await ops.createLeague(db, { accountToken: mine, name: "Scores A", year: 2034, teamName: "My Team" });
+    const b = await ops.createLeague(db, { accountToken: theirs, name: "Scores B", year: 2034, teamName: "Their Team" });
+
+    const r = await ops.myLeagueScores(db, { accountToken: mine });
+    expect(r.status).toBe(200);
+    expect(r.body.scores[a.body.leagueId]).toMatchObject({ kind: "season", week: null, standings: { place: 1, of: 1 } });
+    expect(r.body.scores[b.body.leagueId]).toBeUndefined();
+    expect((await ops.myLeagueScores(db, { accountToken: null })).status).toBe(401);
+
+    await cleanupLeagues("Scores A");
+    await cleanupLeagues("Scores B");
+  });
 });
 
 

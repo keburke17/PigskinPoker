@@ -118,9 +118,57 @@ export function GameIcon({ icon, size, tone }) {
   return <Icon size={size} tone={tone} />;
 }
 
-/** The football that now stands where the spade and diamond were, beside every title. */
+/**
+ * THE CAPTAIN'S SHIELD - the Week to Week logo (Scott, 2026-12-16, logo 18 of the
+ * mockup canvas): a shield, W2W across the top, a sash and a captain's star.
+ *
+ * IT FOLLOWS THE PLAYER'S COLORS (Scott chose "follow the colors" the same day): every
+ * part is drawn from the colour scheme's own variables, so a player in Game Day gets a
+ * Game Day shield, and the homepage - which wears Classic Dark - gets the charcoal one.
+ * No scheme needs a line of its own for it.
+ *
+ *   shield  --surface      trim and star  --gold
+ *   sash    --gold         W2W            --text
+ *
+ * `TitleBall` keeps its name so every title that drew the football draws this instead;
+ * Last Digit keeps its goalpost (App.jsx).
+ */
+export function ShieldLogo({ size = 28 }) {
+  return (
+    <svg
+      className="pp-shield-logo"
+      viewBox="0 0 42 48"
+      style={{ width: typeof size === "number" ? size * 0.875 : "calc(" + size + " * 0.875)", height: size, flex: "none" }}
+      role="img"
+      aria-label="Week to Week"
+    >
+      <path
+        d="M21 2l17 6v14c0 12-8 20-17 24C12 42 4 34 4 22V8z"
+        style={{ fill: "var(--surface)", stroke: "var(--gold)" }}
+        strokeWidth="2.2"
+      />
+      <path d="M5.5 25L21 19l15.5 6v4.5L21 23.5 5.5 29.5z" style={{ fill: "var(--gold)" }} />
+      <text
+        x="21"
+        y="16"
+        textAnchor="middle"
+        fontFamily="inherit"
+        fontWeight="800"
+        fontSize="10.5"
+        style={{ fill: "var(--text)" }}
+      >
+        W2W
+      </text>
+      <path
+        d="M21 31l1.3 2.7 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z"
+        style={{ fill: "var(--gold)" }}
+      />
+    </svg>
+  );
+}
+
 export function TitleBall({ size = 28 }) {
-  return <FootballIcon size={size} tone="title" />;
+  return <ShieldLogo size={size} />;
 }
 
 /**

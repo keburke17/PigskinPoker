@@ -1,7 +1,7 @@
 /* Pigskin Poker UI - Your Colors, and the team settings sheet it lives in.
  *
  * Scott, 2026-11-16. Eight schemes, chosen from four rounds of mockups, offered in both
- * poker games, which both open in the Classic Felt until a person picks. Each scheme is a block of CSS variables in global.css (.sn-c-<id>); this
+ * poker games, which both open in Classic Dark (since 2026-12-16) until a person picks. Each scheme is a block of CSS variables in global.css (.sn-c-<id>); this
  * file is the list, the names, and the three swatches the picker draws.
  *
  * HOW A SCHEME REACHES THE SCREEN. The Classic Felt is the stylesheet's own :root, so it
@@ -23,12 +23,14 @@
 
 import { useEffect, useState } from "react";
 
-/* Each game's look until the person picks another. BOTH ARE THE CLASSIC FELT (Scott,
- * 2026-11-16): Full Season used to open in Pylon Orange so it could not be mistaken for
- * a Weekly table, and he chose one shared starting look instead - the SEASON / WEEKLY
- * badge beside the league name still tells them apart. Kept per game so either can move
- * on its own again with one word. */
-export const DEFAULT_COLOR_SCHEME = { season: "felt", weekly: "felt" };
+/* Each game's look until the person picks another. BOTH ARE CLASSIC DARK since
+ * 2026-12-16 (Scott, with the Week to Week look: "classic dark is the default if nothing
+ * is selected in game"). Anyone who already picked keeps their pick - only a person who
+ * never chose moves from the felt to Classic Dark. Last Digit has its own look and never
+ * reads this. Before that both were the Classic Felt (2026-11-16), and Full Season had
+ * opened in Pylon Orange before that. Kept per game so either can move on its own again
+ * with one word. */
+export const DEFAULT_COLOR_SCHEME = { season: "classic-dark", weekly: "classic-dark" };
 
 /* [background, card, highlight] - drawn as the three squares beside each name. */
 export const COLOR_SCHEMES = [

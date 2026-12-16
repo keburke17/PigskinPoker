@@ -42,6 +42,8 @@ const ROUTES = {
   seasonStartOptions: (db, p) => ops.seasonStartOptions(db, { accountToken: p.accountToken, year: p.year, tz: p.tz }),
   setSeasonStart: (db, p) => ops.setSeasonStart(db, { leagueId: p.leagueId, token: p.token, startWeek: p.startWeek, maxTeams: p.maxTeams }),
   myLeagues: (db, p) => ops.myLeagues(db, p),
+  /* Your score and place in each league, for the homepage rows (2026-12-16). */
+  myLeagueScores: (db, p) => ops.myLeagueScores(db, { accountToken: p.accountToken }),
   /* Player profiles (Scott, 2026-12-15): the person's own name, bio and colours. */
   saveProfile: (db, p) => profiles.saveProfile(db, { accountToken: p.accountToken, profile: p.profile }),
   redeemInvite: (db, p) => ops.redeemInvite(db, p),
