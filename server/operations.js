@@ -33,6 +33,7 @@ import { planNewsRows } from "./injuryNews.js";
 import { balldontlie, balldontlieKey } from "./feed/balldontlie.js";
 import { pullEligibility, summarize } from "./autoPull.js";
 import { readLiveForLeague } from "./livePull.js";
+import { homeScore } from "./homeScores.js";
 import {
   advanceEligibility,
   dealEligibility,
@@ -1142,7 +1143,7 @@ export async function myLeagues(db, { accountToken }) {
     .from("seasons").select("id, league_id, year, status, playoff_completed, champion_team_id").in("league_id", leagueIds);
   const seasonIds = (seasons ?? []).map((s) => s.id);
   const { data: periods } = seasonIds.length
-    ? await db.from("periods").select("season_id, type, number, phase, kickoffs, dealt_at, nfl_week").in("season_id", seasonIds)
+    ? await db.from("periods").select("season_id, type, number, phase, kickoffs, dealt_at, nfl_week, corrections_close_at").in("season_id", seasonIds)
     : { data: [] };
   const tableIds = (leagues ?? []).filter((l) => l.mode === "table").map((l) => l.id);
   const { data: seatedTeams } = tableIds.length
@@ -1169,6 +1170,52 @@ export async function myLeagues(db, { accountToken }) {
       };
     }),
   });
+}
+
+/**
+ * Your score and place in each of your leagues, for the homepage's My Leagues rows
+ * (Scott, 2026-12-16). READ ONLY. The numbers are server/homeScores.js's, which makes the
+ * league screens' own engine calls - see the note there.
+ *
+ * A SEPARATE ROUTE FROM myLeagues ON PURPOSE. This one hydrates each league (a full read,
+ * as opening it would) and, for Last Digit, reads the NFL's games; myLeagues stays the
+ * cheap read that draws the list at once, and these numbers fill in after. One league
+ * failing costs that league's numbers, never the others' or the list.
+ *
+ * Only leagues where the caller has a team: a commissioner with no team has no score.
+ */
+export async function myLeagueScores(db, { accountToken, feed }) {
+  const user = await verifyAccount(db, accountToken);
+  if (!user) return fail(401, "Sign in to see your leagues.");
+  const { data: members, error } = await db
+    .from("league_members").select("league_id, team_id").eq("user_id", user.id);
+  if (error) return fail(500, error.message);
+
+  const scores = {};
+  await Promise.all(
+    (members ?? []).filter((m) => m.team_id).map(async (m) => {
+      try {
+        const rows = await fetchLeagueRows(db, m.league_id);
+        if (!rows) return;
+        const view = hydrate(rows);
+        const team = rows.teams.find((t) => t.id === m.team_id);
+        if (!view || !team) return;
+        const period = rows.periods.find((p) => p.id === view?._meta?.periodId) ?? null;
+        let live = null;
+        let games = null;
+        if (isLastDigit(view)) {
+          games = await seasonGames(view._meta.seasonYear, feed);
+        } else {
+          try { live = await readLiveForLeague(db, { rows, period }); } catch { live = null; }
+        }
+        const score = homeScore(view, team.legacy_id, { live, games });
+        if (score) scores[m.league_id] = score;
+      } catch {
+        /* No numbers for this league - the row still shows its name and status. */
+      }
+    })
+  );
+  return good({ scores });
 }
 
 /**
@@ -1626,7 +1673,7 @@ async function writeStatLine(db, ctx, leagueId, team, teamId, slot, fields) {
  * not his own puts a line in the league's activity log, which every manager reads. A
  * scheme's line says only that one was submitted - its contents stay secret until it
  * resolves, the commissioner's included. A site admin does the same from Tools
- * (adminManageRoster) and is logged as "a Pigskin Poker admin". */
+ * (adminManageRoster) and is logged as "a Week to Week admin". */
 async function noteRosterHelp(db, ctx, team, out, kind) {
   const { note, ...res } = out;
   const s = ctx.session;
@@ -2194,7 +2241,7 @@ function applyDeal({ poolRefresh, feed, by = "commissioner", now = null }) {
       ts: new Date().toISOString(),
       type: "deal",
       text:
-        "Rosters dealt" + (by === "commissioner" ? "" : by === BY_ADMIN ? " by a Pigskin Poker admin" : " automatically") + " for " + label +
+        "Rosters dealt" + (by === "commissioner" ? "" : by === BY_ADMIN ? " by a Week to Week admin" : " automatically") + " for " + label +
         " (" + teamIds.length + " team" + (teamIds.length === 1 ? "" : "s") +
         (fromLine.length ? ", " + fromLine.length + " from the lobby" : "") + ")." +
         poolRefreshNote(poolRefresh),
@@ -2288,7 +2335,7 @@ function applyProcessSchemes({ by = "commissioner" } = {}) {
         ts: new Date().toISOString(),
         type: "auto",
         text: by === BY_ADMIN
-          ? "Schemes for " + label + " were processed by a Pigskin Poker admin. Rosters are now locked."
+          ? "Schemes for " + label + " were processed by a Week to Week admin. Rosters are now locked."
           : "Schemes for " + label + " were processed automatically at the " +
             deadlineWords(schemeDeadlineOfPeriod(ctx.rows.leagues[0], ctx.period)) +
             " deadline. Rosters are now locked.",
@@ -2351,7 +2398,7 @@ function applyFinalize({ feed, by = "commissioner" } = {}) {
         /* "Scored", never "final": a regular week takes stat corrections until Thursday
          * 3am, and Scott does not want it called final before then (OQ-45). */
         text: by === BY_ADMIN
-          ? label + " was scored by a Pigskin Poker admin."
+          ? label + " was scored by a Week to Week admin."
           : label + " was scored automatically - every game of NFL week " +
             ctx.period.nfl_week + " is over.",
       });
@@ -4015,8 +4062,8 @@ export async function adminSetPlayoffSettings(db, { accountToken, leagueId, star
     admin, ctx, leagueId,
     action: "playoffSettings",
     text: out.body.was === out.body.now
-      ? "A Pigskin Poker admin changed the playoff settings."
-      : "A Pigskin Poker admin set the playoffs to start in NFL week " + (out.body.now ?? "(none)") + ".",
+      ? "A Week to Week admin changed the playoff settings."
+      : "A Week to Week admin set the playoffs to start in NFL week " + (out.body.now ?? "(none)") + ".",
   });
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
@@ -4216,7 +4263,7 @@ export async function syncCoaches(db, { accountToken }) {
  *
  * EVERY PRESS IS RECORDED in `admin_actions` with the admin's email, whether it worked
  * or not - server-only, because the league's own activity log is read by its managers
- * and says only "a Pigskin Poker admin". A failed record never stops the step: the
+ * and says only "a Week to Week admin". A failed record never stops the step: the
  * league's activity log already has the line that matters.
  */
 
@@ -4266,7 +4313,7 @@ export async function adminSetLineupLock(db, { accountToken, leagueId, mode }) {
       season_id: season.id,
       period_id: ctx.period?.id ?? null,
       type: "auto",
-      text: "A Pigskin Poker admin changed the lineup lock: " + words + ".",
+      text: "A Week to Week admin changed the lineup lock: " + words + ".",
     });
     await recordAdminAction(db, {
       league_id: leagueId,
@@ -4336,7 +4383,7 @@ export async function adminSetClock(db, { accountToken, leagueId, ...wanted }) {
         season_id: season.id,
         period_id: ctx.period?.id ?? null,
         type: "auto",
-        text: "A Pigskin Poker admin changed the league's clock: " + said.join("; ") + ".",
+        text: "A Week to Week admin changed the league's clock: " + said.join("; ") + ".",
       });
     }
     await recordAdminAction(db, {
@@ -4367,7 +4414,7 @@ const pts = (n) => (Math.round(Number(n || 0) * 10) / 10).toFixed(1);
  * last numbers go in at once if it has any, and the next pull takes over either way.
  *
  * SHOWN, NOT HIDDEN: one line in the league's own activity log with the player and the
- * points before and after, saying "a Pigskin Poker admin"; which admin is in admin_actions.
+ * points before and after, saying "a Week to Week admin"; which admin is in admin_actions.
  */
 export async function adminStatLine(db, { accountToken, leagueId, teamId, slot, line = null, revert = false }) {
   const admin = await verifySiteAdmin(db, accountToken);
@@ -4432,7 +4479,7 @@ export async function adminStatLine(db, { accountToken, leagueId, teamId, slot, 
   const text = revert
     ? "Stat correction: " + player.name + " (" + viewTeam.name + "), " + label + ", handed back to the stats feed" +
       (after !== before ? " - " + pts(before) + " -> " + pts(after) + " points." : ".")
-    : "Stat correction by a Pigskin Poker admin: " + player.name + " (" + viewTeam.name + "), " + label + ", " +
+    : "Stat correction by a Week to Week admin: " + player.name + " (" + viewTeam.name + "), " + label + ", " +
       pts(before) + " -> " + pts(after) + " points.";
   await db.from("events").insert({
     season_id: ctx.rows.seasons[0].id,
@@ -4457,7 +4504,7 @@ export async function adminStatLine(db, { accountToken, leagueId, teamId, slot, 
  * commissioners do not"). None of the three is pressed in an ordinary week: processing
  * schemes locks the rosters, each player locks at his own kickoff, and the live numbers
  * are a per-league display switch. They are here to fix a league. Like every admin
- * switch, the league's activity log says "a Pigskin Poker admin" and admin_actions says
+ * switch, the league's activity log says "a Week to Week admin" and admin_actions says
  * which one. */
 
 /** The checks every one-league admin switch starts with. */
@@ -4525,7 +4572,7 @@ export async function adminSetRosterLock(db, { accountToken, leagueId, locked })
     await adminNote(db, {
       admin, ctx, leagueId,
       action: locked ? "rosterLock" : "rosterUnlock",
-      text: "A Pigskin Poker admin " + (locked ? "locked" : "unlocked") + " the rosters for " + periodWords(ctx.period) + ".",
+      text: "A Week to Week admin " + (locked ? "locked" : "unlocked") + " the rosters for " + periodWords(ctx.period) + ".",
     });
   }
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
@@ -4559,7 +4606,7 @@ export async function adminSetPlayerLock(db, { accountToken, leagueId, teamId, p
     await adminNote(db, {
       admin, ctx, leagueId,
       action: locked ? "playerLock" : "playerUnlock",
-      text: "A Pigskin Poker admin " + (locked ? "locked " : "unlocked ") + player.name + " on " + team.name + ".",
+      text: "A Week to Week admin " + (locked ? "locked " : "unlocked ") + player.name + " on " + team.name + ".",
     });
   }
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
@@ -4580,7 +4627,7 @@ export async function adminSetLiveStats(db, { accountToken, leagueId, enabled })
     await adminNote(db, {
       admin, ctx, leagueId,
       action: enabled ? "liveStatsOn" : "liveStatsOff",
-      text: "A Pigskin Poker admin turned live in-game numbers " + (enabled ? "on" : "off") + ".",
+      text: "A Week to Week admin turned live in-game numbers " + (enabled ? "on" : "off") + ".",
     });
   }
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
@@ -4603,7 +4650,7 @@ export async function adminSetNflWeek(db, { accountToken, leagueId, nflWeek, fee
       await adminNote(db, {
         admin, ctx, leagueId,
         action: "nflWeek",
-        text: "A Pigskin Poker admin set " + periodWords(ctx.period) + " to " +
+        text: "A Week to Week admin set " + periodWords(ctx.period) + " to " +
           (after == null ? "no NFL week" : "NFL week " + after) + (before == null ? "." : " (it was NFL week " + before + ")."),
       });
       return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
@@ -4646,23 +4693,23 @@ export async function adminPoolPlayer(db, { accountToken, leagueId, action, play
     if (!POOL_POSITIONS.includes(position)) return fail(400, "Position is QB, RB, WR, TE or Coach.");
     const id = uid("pl");
     blob.playerPool.push({ id, name: clean(name), position, team: clean(team).toUpperCase(), status: "Active" });
-    text = "A Pigskin Poker admin added " + clean(name) + " (" + position + ", " + clean(team).toUpperCase() + ") to the player pool.";
+    text = "A Week to Week admin added " + clean(name) + " (" + position + ", " + clean(team).toUpperCase() + ") to the player pool.";
   } else if (action === "status") {
     if (!POOL_STATUSES.includes(status)) return fail(400, "Status is Active, OUT, IR or BYE.");
     if (player.status === status) return good({ view: ctx.view });
     player.status = status;
-    text = "A Pigskin Poker admin marked " + player.name + " " + status + ".";
+    text = "A Week to Week admin marked " + player.name + " " + status + ".";
   } else if (action === "rename") {
     if (!clean(name) || !clean(team)) return fail(400, "A player needs a name and an NFL team.");
     const was = player.name + " (" + player.team + ")";
     player.name = clean(name);
     player.team = clean(team).toUpperCase();
-    text = "A Pigskin Poker admin changed " + was + " to " + player.name + " (" + player.team + ").";
+    text = "A Week to Week admin changed " + was + " to " + player.name + " (" + player.team + ").";
   } else if (action === "restore") {
     if (!player.retired) return fail(400, player.name + " is not retired.");
     player.retired = false;
     player.status = "Active";
-    text = "A Pigskin Poker admin put " + player.name + " back in the player pool.";
+    text = "A Week to Week admin put " + player.name + " back in the player pool.";
   } else if (action === "delete") {
     blob.playerPool = blob.playerPool.filter((p) => p.id !== playerId);
     for (const t of blob.teams) {
@@ -4675,7 +4722,7 @@ export async function adminPoolPlayer(db, { accountToken, leagueId, action, play
     for (const teamId of Object.keys(blob.schemes || {})) {
       if (blob.schemes[teamId] && blob.schemes[teamId].playerId === playerId) delete blob.schemes[teamId];
     }
-    text = "A Pigskin Poker admin deleted " + player.name + " from the player pool.";
+    text = "A Week to Week admin deleted " + player.name + " from the player pool.";
   } else {
     return fail(400, "Unknown player pool change.");
   }
@@ -4717,8 +4764,8 @@ export async function adminManageRoster(db, { accountToken, leagueId, teamId, ki
     admin, ctx, leagueId,
     action: "roster:" + kind,
     text: kind === "scheme"
-      ? "A Pigskin Poker admin submitted " + team.name + "'s scheme."
-      : "A Pigskin Poker admin changed " + team.name + "'s lineup: " + note + ".",
+      ? "A Week to Week admin submitted " + team.name + "'s scheme."
+      : "A Week to Week admin changed " + team.name + "'s lineup: " + note + ".",
   });
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }

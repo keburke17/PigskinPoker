@@ -118,9 +118,67 @@ export function GameIcon({ icon, size, tone }) {
   return <Icon size={size} tone={tone} />;
 }
 
-/** The football that now stands where the spade and diamond were, beside every title. */
+/**
+ * THE CREST - the Week to Week logo (Scott, 2026-12-16, logo 3 of the mockup canvas, as
+ * "A1"): a shield outline, one big W, and a DUBS band across the bottom. The band is cut
+ * to the shield's own curve, so nothing pokes out past the outline - Scott asked for that
+ * after seeing a straight bar's corners stick out. The outline is drawn LAST, over the
+ * band, so the two meet cleanly. It replaced the Captain's Shield the same day.
+ *
+ * It resembles ESPN's fantasy icon (an outlined shield with one letter). Scott was shown
+ * that, side by side with three alternatives, and chose this one anyway.
+ *
+ * IT FOLLOWS THE PLAYER'S COLORS (Scott chose "follow the colors" for the logo the same
+ * day): every part is drawn from the colour scheme's own variables, so a player in Game
+ * Day gets a Game Day crest and the homepage - black and turf green - gets the green one.
+ * No scheme needs a line of its own for it.
+ *
+ *   shield fill   --surface      outline and band   --gold
+ *   W             --text         DUBS               --surface
+ *
+ * The homepage header's separate DUBS tag went at the same time: the band carries it.
+ *
+ * `TitleBall` keeps its name so every title that drew the football draws this instead;
+ * Last Digit keeps its goalpost (App.jsx).
+ */
+const CREST_SHIELD = "M21 2l17 6v14c0 12-8 20-17 24C12 42 4 34 4 22V8z";
+export function CrestLogo({ size = 28 }) {
+  return (
+    <svg
+      className="pp-crest-logo"
+      viewBox="0 0 42 48"
+      style={{ width: typeof size === "number" ? size * 0.875 : "calc(" + size + " * 0.875)", height: size, flex: "none" }}
+      role="img"
+      aria-label="Week to Week"
+    >
+      <path d={CREST_SHIELD} style={{ fill: "var(--surface)" }} />
+      <path
+        d="M10 14l4 13 7-10 7 10 4-13"
+        fill="none"
+        strokeWidth="3.2"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        style={{ stroke: "var(--text)" }}
+      />
+      <path d="M5.7 31H36.3C35.2 35 33 38 30.2 40H11.8C9 38 6.8 35 5.7 31z" style={{ fill: "var(--gold)" }} />
+      <text
+        x="21"
+        y="38"
+        textAnchor="middle"
+        fontFamily="inherit"
+        fontWeight="800"
+        fontSize="8"
+        style={{ fill: "var(--surface)" }}
+      >
+        DUBS
+      </text>
+      <path d={CREST_SHIELD} fill="none" strokeWidth="2.4" style={{ stroke: "var(--gold)" }} />
+    </svg>
+  );
+}
+
 export function TitleBall({ size = 28 }) {
-  return <FootballIcon size={size} tone="title" />;
+  return <CrestLogo size={size} />;
 }
 
 /**
@@ -131,16 +189,17 @@ export const GAMES = [
   /* Each card is a name, a line of what the game is (`blurb`) and a line of who it suits
    * (`great`, drawn after a "Great for" label) - Scott, 2026-11-12. The eyebrow says how
    * long a game runs; "Full season" means this one, since there is no other to play.
-   * `accent` is each game's colour ON THE HOMEPAGE ONLY - its card and the badge on each
-   * of your leagues: Full Season gold, Weekly teal, Last Digit red (Scott, 2026-11-12).
-   * Full Season went to Pylon orange on 2026-11-14 to match its in-league look, and back
-   * to gold on 2026-11-16 when both poker games started opening in the Classic Felt -
-   * Scott: "leave it at gold until I change the whole home page again". */
+   * `accent` is each game's colour ON THE HOMEPAGE ONLY - the badge on its card and on
+   * each of your leagues, and the small eyebrow line. Since 2026-12-16 (Scott, set "D" of
+   * the mockups): Full Season tangerine, Weekly blue, Last Digit scarlet. Every PLAY
+   * button is the site's turf green whatever the game - Scott chose the "calmer" homepage:
+   * green means tap this, the game's colour means which game. Before that: gold, teal and
+   * red (2026-11-12), with Full Season briefly Pylon orange. */
   {
     key: "season",
     mode: "season",
     icon: "trophy",
-    accent: "gold",
+    accent: "orange",
     name: gameName("season"),
     eyebrow: "Full season",
     blurb: "A fresh 12-man roster every week. Block, steal or redraw, climb the standings, win the playoffs.",
@@ -150,7 +209,7 @@ export const GAMES = [
     key: "table",
     mode: "table",
     icon: "football",
-    accent: "teal",
+    accent: "blue",
     name: gameName("table"),
     eyebrow: "Any week",
     blurb: "A new roster every week. Sit in when you want, sit out when you don't. Win the week, win the night.",
@@ -162,7 +221,7 @@ export const GAMES = [
     key: "lastdigit",
     mode: "lastdigit",
     icon: "goalpost",
-    accent: "red",
+    accent: "scarlet",
     name: gameName("lastdigit"),
     eyebrow: "Full season",
     blurb: "Hold one NFL team all season. Score the last digit of its final score, every week.",
@@ -178,15 +237,15 @@ export const GAMES = [
 ];
 
 /** The picture a league's row shows: its game's. */
-/** A game's homepage colour - "gold", "teal" or "red" - from its GAMES entry. */
+/** A game's homepage colour - "orange", "blue" or "scarlet" - from its GAMES entry. */
 export function accentForGame(game) {
   const entry = GAMES.find((g) => g.mode === (game === "table" || game === "lastdigit" ? game : "season"));
   return (entry && entry.accent) || "gold";
 }
 
-/** The icon ink that reads on an accent's badge: light on red, dark on orange and teal. */
+/** The icon ink that reads on an accent's badge: light on scarlet, dark on orange and blue. */
 export function badgeTone(accent) {
-  return accent === "red" ? "light" : "gold";
+  return accent === "scarlet" ? "light" : "gold";
 }
 
 export function iconForGame(game) {

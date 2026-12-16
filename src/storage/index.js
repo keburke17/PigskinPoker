@@ -67,7 +67,7 @@ export function createStore(env = import.meta.env, options = {}) {
     const them = missing.length > 1 ? "them" : "it";
 
     throw new Error(
-      "Pigskin Poker is not configured: " + missing.join(" and ") + " " + are + " missing. " +
+      "Week to Week is not configured: " + missing.join(" and ") + " " + are + " missing. " +
       (env?.PROD
         ? "Set " + them + " in your host's environment variables and redeploy."
         : "Start the local stack with `npm run dev`, which writes .env.local for you " +

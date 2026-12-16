@@ -474,6 +474,7 @@ export function createSupabaseStore(config) {
     createLeague: (name, year, visibility, opts = {}) =>
       callWithAccount("createLeague", { name, year, visibility, ...opts }),
     myLeagues: () => callWithAccount("myLeagues", {}),
+    myLeagueScores: () => callWithAccount("myLeagueScores", {}),
     /* OQ-41: the NFL weeks a new season league may start in. */
     seasonStartOptions: (year, tz) => callWithAccount("seasonStartOptions", { year, tz }),
     /* `teamName` names the team an open invite makes for you; ignored when the invite

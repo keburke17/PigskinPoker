@@ -46,7 +46,7 @@ describe("nextStep, as a commissioner", () => {
   it("says the week is dealt for him once there are teams", () => {
     const step = nextStep(stateWith(), "commissioner", null);
     expect(step.headline).toMatch(/Week 1 is dealt for you/);
-    expect(step.detail).toMatch(/Pigskin Poker admin/);
+    expect(step.detail).toMatch(/Week to Week admin/);
   });
 
   it("names the round, not the week, in the playoffs", () => {
@@ -250,7 +250,7 @@ describe("nextStep, when the week runs on a clock", () => {
     state.weeklyResults = [];
     const step = nextStep(state, "commissioner", null);
     expect(step.headline).not.toMatch(/at Tuesday/i);
-    expect(step.detail).toMatch(/Pigskin Poker admin deals this league's first week/i);
+    expect(step.detail).toMatch(/Week to Week admin deals this league's first week/i);
   });
 
   it("does promise one once a week has been played", () => {

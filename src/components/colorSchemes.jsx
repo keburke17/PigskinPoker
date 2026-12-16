@@ -1,7 +1,8 @@
 /* Pigskin Poker UI - Your Colors, and the team settings sheet it lives in.
  *
  * Scott, 2026-11-16. Eight schemes, chosen from four rounds of mockups, offered in both
- * poker games, which both open in the Classic Felt until a person picks. Each scheme is a block of CSS variables in global.css (.sn-c-<id>); this
+ * poker games; a ninth, Black & Green, joined on 2026-12-16 as the default both games
+ * open in until a person picks. Each scheme is a block of CSS variables in global.css (.sn-c-<id>); this
  * file is the list, the names, and the three swatches the picker draws.
  *
  * HOW A SCHEME REACHES THE SCREEN. The Classic Felt is the stylesheet's own :root, so it
@@ -23,15 +24,20 @@
 
 import { useEffect, useState } from "react";
 
-/* Each game's look until the person picks another. BOTH ARE THE CLASSIC FELT (Scott,
- * 2026-11-16): Full Season used to open in Pylon Orange so it could not be mistaken for
- * a Weekly table, and he chose one shared starting look instead - the SEASON / WEEKLY
- * badge beside the league name still tells them apart. Kept per game so either can move
- * on its own again with one word. */
-export const DEFAULT_COLOR_SCHEME = { season: "felt", weekly: "felt" };
+/* Each game's look until the person picks another. BOTH ARE BLACK & GREEN since later on
+ * 2026-12-16 (Scott, with the Week to Week look in black and turf green - the homepage
+ * wears it too). Anyone who already picked keeps their pick; only a person who never chose
+ * moves. Last Digit has its own look and never reads this. Earlier the same day both had
+ * become Classic Dark; before that both were the Classic Felt (2026-11-16), and Full
+ * Season had opened in Pylon Orange before that. Kept per game so either can move on its
+ * own again with one word. */
+export const DEFAULT_COLOR_SCHEME = { season: "black-green", weekly: "black-green" };
 
 /* [background, card, highlight] - drawn as the three squares beside each name. */
 export const COLOR_SCHEMES = [
+  /* Un-parked 2026-12-16 to be the default (Scott knew it was being held back to sell, and
+   * chose it anyway), its green brightened to the homepage's turf green. */
+  { id: "black-green", name: "Black & Green", light: false, swatch: ["#0a0b0d", "#111316", "#3ee07a"] },
   { id: "felt", name: "Classic Felt", light: false, swatch: ["#061a11", "#0c2318", "#e8c25a"] },
   { id: "classic-dark", name: "Classic Dark", light: false, swatch: ["#121316", "#1b1e22", "#e8eaed"] },
   { id: "midnight", name: "Midnight", light: false, swatch: ["#0c1a30", "#10223b", "#5cc8ff"] },
@@ -47,7 +53,6 @@ export const COLOR_SCHEMES = [
  * CSS blocks stay in global.css, so offering one is moving its line up into COLOR_SCHEMES.
  * Nothing draws from this list. */
 export const PARKED_COLOR_SCHEMES = [
-  { id: "black-green", name: "Black & Green", light: false, swatch: ["#0a0b0d", "#111316", "#2fbf71"] },
   { id: "blue-silver", name: "Blue & Silver", light: false, swatch: ["#0a2c42", "#0e3954", "#c3cad0"] },
   { id: "blue-silver-light", name: "Blue & Silver Light", light: true, swatch: ["#ebeced", "#fbfcfc", "#1f7fc0"] },
 ];

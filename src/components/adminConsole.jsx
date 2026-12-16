@@ -595,7 +595,7 @@ function FixIt({ data, store, leagueId, onDone }) {
           steps the clock runs, and refuse the same way: a button that does not fit where the
           week is will not run, and if the week has already moved, yours is turned away rather
           than run twice. The league's activity log will
-          say "a Pigskin Poker admin"; which of you it was is kept below.
+          say "a Week to Week admin"; which of you it was is kept below.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {STEPS.map((s) => {
@@ -951,7 +951,7 @@ function ManageRosterTool({ data, store, leagueId, onDone }) {
       <p className="pp-sub">
         Set any team's lineup or scheme for this week, for a manager who can't get in. Every
         lock and rule the manager's own screen has still applies. The activity log says "a
-        Pigskin Poker admin" changed it; a scheme's line never says what it is.
+        Week to Week admin" changed it; a scheme's line never says what it is.
         A commissioner can do the same for his league, also in the open.
       </p>
       {!dealt ? <p className="pp-hint">Not now - there is no dealt week to change.</p> : (

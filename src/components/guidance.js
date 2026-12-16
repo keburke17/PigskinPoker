@@ -167,7 +167,7 @@ function dealerStep(state) {
    * deals, processes, pulls the stats and finalizes, and a site admin presses any step a
    * league is missing. So every line here says what happens next and who does it - never
    * a button. */
-  const admin = "A Pigskin Poker admin";
+  const admin = "A Week to Week admin";
   if (phase === "pre-deal") {
     return clockWillDeal(state)
       ? {
@@ -243,7 +243,7 @@ function playerStep(state, team) {
           detail:
             (clockWillDeal(state)
               ? hand + " is dealt automatically on " + advanceDeadlineWords(state) + "."
-              : hand + " is dealt for your table by a Pigskin Poker admin.") +
+              : hand + " is dealt for your table by a Week to Week admin.") +
             " You will get 12 players - 6 starters and 6 bench - and then you set your lineup and pick a scheme.",
           tab: null,
         };
@@ -289,7 +289,7 @@ function commissionerStep(state) {
    * deals, processes, pulls the stats and finalizes, and a site admin presses any step a
    * league is missing. So every line here says what happens next and who does it - never
    * a button. */
-  const admin = "A Pigskin Poker admin";
+  const admin = "A Week to Week admin";
   if (phase === "pre-deal") {
     return clockWillDeal(state)
       ? {
@@ -343,7 +343,7 @@ function managerStep(state, team) {
       detail:
         (clockWillDeal(state)
           ? period + " is dealt automatically on " + advanceDeadlineWords(state) + "."
-          : period + " is dealt for your league by a Pigskin Poker admin.") +
+          : period + " is dealt for your league by a Week to Week admin.") +
         " You will get 12 players - 6 starters and 6 bench - and then you set your lineup and pick a scheme.",
       tab: null,
     };

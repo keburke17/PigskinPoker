@@ -286,11 +286,11 @@ otp_expiry = 3600
 # The same file serves both: it uses only {{ .ConfirmationURL }}, which both provide,
 # and in a passwordless app confirming a signup IS signing in.
 [auth.email.template.magic_link]
-subject = "Sign in to Pigskin Poker"
+subject = "Sign in to Week to Week"
 content_path = "./supabase/templates/magic_link.html"
 
 [auth.email.template.confirmation]
-subject = "Sign in to Pigskin Poker"
+subject = "Sign in to Week to Week"
 content_path = "./supabase/templates/magic_link.html"
 
 # Uncomment to customize notification email template

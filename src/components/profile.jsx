@@ -190,7 +190,7 @@ export function WelcomeSeat({ needName, profile, email, team, leagueName, game, 
   return (
     <div className="pp-login-wrap">
       <form className="pp-login-card" onSubmit={submit}>
-        <div className="pp-eyebrow">Pigskin Poker</div>
+        <div className="pp-eyebrow">Week to Week</div>
         <h1 className="pp-h1" style={{ fontSize: 28, margin: "4px 0 6px" }}>Welcome to the league.</h1>
         <p className="pp-sub" style={{ marginTop: 0 }}>
           {joining && leagueName

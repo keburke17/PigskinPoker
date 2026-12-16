@@ -81,7 +81,7 @@ export function WelcomeOverlay({ state, role, team, leagueName, alreadyMember, o
       <div className="pp-overlay" onClick={close}>
         <div className="pp-overlay-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Welcome">
           <button className="pp-overlay-x" onClick={close} aria-label="Close">x</button>
-          <h2 className="pp-h2" style={{ marginBottom: 4 }}>Welcome to Pigskin Poker</h2>
+          <h2 className="pp-h2" style={{ marginBottom: 4 }}>Welcome to Week to Week</h2>
           <p className="pp-sub" style={{ marginBottom: 12 }}>{leagueName} - you&apos;re the commissioner.</p>
 
           <div className="pp-welcome-label">How it plays</div>
@@ -117,7 +117,7 @@ export function WelcomeOverlay({ state, role, team, leagueName, alreadyMember, o
       <div className="pp-overlay" onClick={close}>
         <div className="pp-overlay-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Welcome">
           <button className="pp-overlay-x" onClick={close} aria-label="Close">x</button>
-          <h2 className="pp-h2" style={{ marginBottom: 4 }}>{alreadyMember ? "You're already in" : "Welcome to Pigskin Poker"}</h2>
+          <h2 className="pp-h2" style={{ marginBottom: 4 }}>{alreadyMember ? "You're already in" : "Welcome to Week to Week"}</h2>
           <p className="pp-sub" style={{ marginBottom: 12 }}>{leagueName}{team ? " - you're " + team.name : ""}.</p>
 
           <div className="pp-welcome-label">How it plays</div>
@@ -231,9 +231,9 @@ function clockSentence(state) {
   if (schemes && week) {
     return "Schemes process at " + schemeDeadlineWords(state) + ", and the week is finalized and the next one dealt at " + advanceDeadlineWords(state) + ".";
   }
-  if (schemes) return "Schemes process at " + schemeDeadlineWords(state) + "; a Pigskin Poker admin finalizes and deals.";
-  if (week) return "The week is finalized and the next one dealt at " + advanceDeadlineWords(state) + "; a Pigskin Poker admin processes the schemes.";
-  return "A Pigskin Poker admin deals, processes and finalizes each week.";
+  if (schemes) return "Schemes process at " + schemeDeadlineWords(state) + "; a Week to Week admin finalizes and deals.";
+  if (week) return "The week is finalized and the next one dealt at " + advanceDeadlineWords(state) + "; a Week to Week admin processes the schemes.";
+  return "A Week to Week admin deals, processes and finalizes each week.";
 }
 
 /* The quieter, permanent version of the same sentence. #26 asked for this specifically:

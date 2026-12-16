@@ -622,7 +622,7 @@ function finalizePlayoffRound(next, rng) {
       ts: nowStamp(),
       type: "champion",
       text: champ
-        ? ICON.trophy + " " + champ.teamName + " wins the Pigskin Poker championship!"
+        ? ICON.trophy + " " + champ.teamName + " wins the Week to Week championship!"
         : "Playoffs complete.",
     });
     return { state: next };

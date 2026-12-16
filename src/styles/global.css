@@ -541,6 +541,29 @@
 .pp-home-row-name{ font-weight:700; font-size:15px; }
 .pp-home-row-sub{ font-size:12.5px; color:var(--text-dim); line-height:1.35; }
 .pp-home-row-status{ font-size:12px; font-weight:700; color:var(--gold-bright); }
+/* Your score and place, right of each league row (Scott, 2026-12-16). */
+.pp-home-row-stats{ flex:none; display:flex; gap:12px; text-align:right; }
+.pp-home-stat{ display:flex; flex-direction:column; align-items:flex-end; gap:2px; }
+.pp-home-stat-num{ font-family:var(--font-display); font-weight:800; font-size:20px; line-height:1; color:var(--text); }
+.pp-home-stat-label{ font-size:11px; color:var(--text-dim); white-space:nowrap; }
+
+/* THE HOMEPAGE HEADER (Scott, 2026-12-16): the Crest and the name, with your initials
+ * opposite. There was a small DUBS tag beside the name until the Crest's own band said
+ * DUBS - Scott: "let the logo carry the DUBS for now". */
+.pp-home-header{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid var(--border); }
+.pp-home-brand{ display:flex; align-items:center; gap:10px; min-width:0; margin:0; font-family:var(--font-display); font-weight:800; font-size:24px; color:var(--text); }
+.pp-home-brand-name{ text-transform:uppercase; letter-spacing:0.5px; white-space:nowrap; }
+/* A phone: the name and your initials share one line, and a league row keeps room
+ * for its name beside the two numbers. */
+@media (max-width: 440px){
+  .pp-home-brand{ font-size:19px; gap:8px; }
+  .pp-home-brand .pp-crest-logo{ width:26px !important; height:30px !important; }
+  .pp-home-row{ gap:10px; padding:12px; }
+  .pp-home-row .pp-league-badge{ width:34px; height:34px; }
+  .pp-home-row-stats{ gap:10px; }
+  .pp-home-stat-num{ font-size:18px; }
+  .pp-home-stat-label{ font-size:10.5px; }
+}
 
 .pp-league-badge, .pp-game-badge{ flex:none; display:flex; align-items:center; justify-content:center; }
 .pp-league-badge{ width:42px; height:42px; border-radius:10px; background:var(--text); }
@@ -1276,39 +1299,41 @@
 .pp-game-great{ margin-top:3px; font-size:12px; color:var(--text); line-height:1.4; }
 .pp-game-great b{ color:var(--gold-bright); font-size:10.5px; letter-spacing:1px; text-transform:uppercase; margin-right:5px; }
 
-/* EACH GAME'S COLOUR ON THE HOMEPAGE (Scott, 2026-11-12): Grab Bag Full Season orange,
-   Grab Bag Weekly teal, Last Digit red - on the Start a Game cards, the New League card and
-   the badge of each of your leagues. Full Season was gold until 2026-11-14, when Scott gave
-   it Pylon orange inside the league (.sn-theme) and the homepage followed - and gold again
-   from 2026-11-16, when both poker games began opening in the felt. .pp-accent-orange
-   stays for whenever the homepage is redone; the felt's gold eyebrow is its green. */
-.pp-accent-gold{ --acc:var(--gold); --acc-hi:var(--gold-bright); --acc-hover:linear-gradient(180deg, #ffe79a, #efcb63); --acc-edge:var(--gold-dim); --acc-text:var(--gold-bright); --acc-eyebrow:var(--ok); --acc-ink:#1c1a08; }
-.pp-accent-orange{ --acc:#ff7a30; --acc-hi:#ff9a5c; --acc-hover:linear-gradient(180deg, #ffb07f, #ff8a45); --acc-edge:#c25a1f; --acc-text:#ff9a5c; --acc-eyebrow:#ff9a5c; --acc-ink:#1a0d05; }
-.pp-accent-teal{ --acc:#3fb4a8; --acc-hi:#7ad8cd; --acc-hover:linear-gradient(180deg, #95e4da, #52c4b8); --acc-edge:#2d8a80; --acc-text:#7ad8cd; --acc-eyebrow:#7ad8cd; --acc-ink:#06221f; }
-.pp-accent-red{ --acc:#c8362f; --acc-hi:#e0605a; --acc-hover:linear-gradient(180deg, #ea7770, #d4483f); --acc-edge:#9b2a24; --acc-text:#f08a82; --acc-eyebrow:#f08a82; --acc-ink:#fbf7ee; }
+/* EACH GAME'S COLOUR ON THE HOMEPAGE (Scott, 2026-12-16, set "D"): Grab Bag Full Season
+   tangerine, Grab Bag Weekly blue, Last Digit scarlet - the badge on the Start a Game cards,
+   the New League card and each of your leagues, and the small eyebrow and "Great for"
+   lines. THE PLAY BUTTONS ARE NOT GAME-COLOURED: Scott chose the "calmer" homepage, where
+   turf green means tap this and the game's colour means which game, so .pp-play-btn keeps
+   the scheme's own green. None of the three is green, so no game blends into the site.
+   Before this: gold / teal / red (2026-11-12), Full Season briefly Pylon orange.
+   .pp-accent-gold follows the scheme, for anything with no game of its own. */
+.pp-accent-gold{ --acc:var(--gold); --acc-hi:var(--gold-bright); --acc-text:var(--gold-bright); --acc-eyebrow:var(--ok); }
+.pp-accent-orange{ --acc:#ff7a1a; --acc-hi:#ff9645; --acc-text:#ffa25c; --acc-eyebrow:#ffa25c; }
+.pp-accent-blue{ --acc:#6b95ff; --acc-hi:#8fb0ff; --acc-text:#a3bfff; --acc-eyebrow:#a3bfff; }
+.pp-accent-scarlet{ --acc:#e8283c; --acc-hi:#f04f60; --acc-text:#ff7d8a; --acc-eyebrow:#ff7d8a; }
 .pp-accent .pp-game-badge, .pp-league-badge.pp-accent{ background: linear-gradient(180deg, var(--acc-hi), var(--acc)); }
 .pp-accent .pp-game-eyebrow{ color:var(--acc-eyebrow); }
 .pp-accent .pp-game-great b{ color:var(--acc-text); }
-.pp-accent .pp-play-btn{ border-color:var(--acc-edge); background: linear-gradient(180deg, var(--acc-hi), var(--acc)); color:var(--acc-ink); }
-.pp-accent .pp-play-btn:hover{ background:var(--acc-hover); }
 
 /* ---------------------------------------------------------------------------------------
    THE TABLE'S LOBBY (OQ-39, Scott 2026-11-12). The Dealer > Lobby list - who sits in, the
-   next hand, the line, sitting out, gone - and a player's own lobby card on My Team. Teal
-   is Grab Bag Weekly's colour; it marks the lobby here the way it marks the game on the
-   homepage.
+   next hand, the line, sitting out, gone - and a player's own lobby card on My Team. It
+   FOLLOWS THE PLAYER'S COLOURS (Scott, 2026-12-16: "follow my colours"): the stripe, the
+   place in line, the "dealt in automatically" pill and the lobby card all read the
+   scheme's accent. It was a fixed teal, Weekly's old homepage colour, which sat beside
+   turf green as a slightly wrong green once Weekly went blue on the homepage.
    --------------------------------------------------------------------------------------- */
 .pp-lobby-fill{ display:flex; flex-direction:column; gap:8px; margin:6px 0 14px; padding:12px; border:1px solid var(--gold-dim); border-radius: var(--radius); background: var(--surface-2); }
 .pp-lobby-fill-choices{ display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:8px; }
 .pp-lobby-fill-choice{ display:flex; gap:8px; align-items:flex-start; padding:9px 10px; border:1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); cursor:pointer; min-width:0; }
 .pp-lobby-fill-choice.on{ border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
 .pp-lobby-fill-choice input{ margin-top:3px; flex:none; accent-color: var(--gold); }
-.pp-lobby-hint{ border-left:3px solid #3fb4a8; padding:4px 0 4px 9px; margin:0; }
+.pp-lobby-hint{ border-left:3px solid var(--gold); padding:4px 0 4px 9px; margin:0; }
 .pp-lobby-status{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
 .pp-lobby-chip{ display:inline-block; font-size:11.5px; font-weight:700; line-height:1.3; border-radius:999px; padding:2px 9px; background: var(--surface-3); color: var(--text); white-space:nowrap; font-variant-numeric:tabular-nums; }
 .pp-lobby-chip.gold{ background: var(--gold); color:#2a1f05; }
 .pp-lobby-chip.full{ background: var(--red-dim); color:#f6c4bf; }
-.pp-lobby-chip.new{ background:#1d5a52; color:#c9f3ec; }
+.pp-lobby-chip.new{ background: color-mix(in srgb, var(--gold) 22%, var(--surface)); color: var(--text); }
 .pp-lobby-chip.ok{ background:#1f5a3a; color:#d8f5e4; }
 .pp-lobby-sect{ margin-top:14px; }
 .pp-lobby-sect-h{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
@@ -1318,15 +1343,15 @@
 .pp-lobby-who .pp-roster-slot-meta{ margin-top:1px; }
 .pp-lobby-chips{ display:flex; gap:4px; flex-wrap:wrap; }
 .pp-lobby-btns{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
-.pp-lobby-pos{ font-family: var(--font-display); font-weight:700; color:#7ad8cd; min-width:20px; text-align:center; font-variant-numeric:tabular-nums; }
+.pp-lobby-pos{ font-family: var(--font-display); font-weight:700; color:var(--gold-bright); min-width:20px; text-align:center; font-variant-numeric:tabular-nums; }
 .pp-lobby-grip{ cursor:grab; color: var(--text-faint); letter-spacing:-3px; padding:6px 6px 6px 2px; touch-action:none; user-select:none; flex:none; }
 .pp-lobby-row.dragging{ opacity:.55; border-color: var(--gold); }
-.pp-lobby-row.drop-at{ border-color:#3fb4a8; box-shadow: 0 -3px 0 #3fb4a8; }
+.pp-lobby-row.drop-at{ border-color:var(--gold); box-shadow: 0 -3px 0 var(--gold); }
 .pp-lobby-row.pp-lobby-gone{ opacity:.7; }
 .pp-lobby-empty{ border:1px dashed var(--border); border-radius: var(--radius-sm); padding:8px 10px; color: var(--text-faint); font-size:13px; margin-bottom:6px; }
-.pp-lobby-card{ border-color:#3fb4a8; }
-.pp-lobby-eyebrow{ color:#7ad8cd; }
-.pp-lobby-place{ font-family: var(--font-display); font-size:28px; font-weight:700; color:#7ad8cd; line-height:1.1; margin:2px 0 6px; }
+.pp-lobby-card{ border-color:var(--gold); }
+.pp-lobby-eyebrow{ color:var(--gold-bright); }
+.pp-lobby-place{ font-family: var(--font-display); font-size:28px; font-weight:700; color:var(--gold-bright); line-height:1.1; margin:2px 0 6px; }
 .pp-lobby-card .pp-lobby-btns{ margin-top:8px; }
 .pp-table-gone td{ color: var(--text-faint); }
 
@@ -1430,14 +1455,16 @@
   --sn-btn-hover:#35373a; --sn-gold-hover:linear-gradient(180deg, #f08984, #e9524b); --sn-input:#08080a; --sn-mine-a:#4d1e1e;
   --sn-mine-b:#2b1819; --sn-me-row:#3c1b1c; --sn-grid-total:#08080a; --sn-game-soon:rgba(17,19,22,0.55);
 }
-/* PARKED - finished but not offered yet (PARKED_COLOR_SCHEMES in colorSchemes.jsx). */
+/* BLACK & GREEN - the default for both poker games and what the homepage always wears
+ * (Scott, 2026-12-16). It was parked until then; its green went from #2fbf71 to the
+ * homepage mockup's turf green #3ee07a when it came off the shelf. */
 .pp-root.sn-theme.sn-c-black-green{
   --bg:#0a0b0d; --bg-2:#050607; --surface:#111316; --surface-2:#1b1c1f;
   --surface-3:#26282b; --border:#303234; --text:#f3f3f1; --text-dim:#9fa3a7;
-  --text-faint:#696d73; --gold:#2fbf71; --gold-bright:#63cf94; --gold-dim:#21864f;
-  --sn-ink:#071d11; --sn-acc-rgb:47,191,113; --sn-glow:#1e1f20; --sn-hdr-top:#050607;
-  --sn-btn-hover:#35373a; --sn-gold-hover:linear-gradient(180deg, #82d9aa, #48c782); --sn-input:#08080a; --sn-mine-a:#19432f;
-  --sn-mine-b:#152821; --sn-me-row:#173528; --sn-grid-total:#08080a; --sn-game-soon:rgba(17,19,22,0.55);
+  --text-faint:#696d73; --gold:#3ee07a; --gold-bright:#6ee89a; --gold-dim:#279a52;
+  --sn-ink:#0a0c0e; --sn-acc-rgb:62,224,122; --sn-glow:#1e1f20; --sn-hdr-top:#050607;
+  --sn-btn-hover:#35373a; --sn-gold-hover:linear-gradient(180deg, #8bf0b0, #52e58a); --sn-input:#08080a; --sn-mine-a:#1a4a30;
+  --sn-mine-b:#152a20; --sn-me-row:#183a29; --sn-grid-total:#08080a; --sn-game-soon:rgba(17,19,22,0.55);
 }
 /* PARKED - finished but not offered yet (PARKED_COLOR_SCHEMES in colorSchemes.jsx). */
 .pp-root.sn-theme.sn-c-blue-silver{

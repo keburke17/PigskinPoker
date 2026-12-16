@@ -189,7 +189,7 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
         <div className="pp-login-wrap">
           <div className="pp-login-card">
             <div style={{ textAlign: "center", marginBottom: 14 }}>
-              <div className="pp-eyebrow">Pigskin Poker</div>
+              <div className="pp-eyebrow">Week to Week</div>
               <h1 className="pp-h1" style={{ fontSize: 26 }}>Admin</h1>
             </div>
             <div className="pp-card">
@@ -222,7 +222,7 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
         <div className="pp-login-wrap">
           <div className="pp-login-card">
             <div style={{ textAlign: "center", marginBottom: 14 }}>
-              <div className="pp-eyebrow">Pigskin Poker</div>
+              <div className="pp-eyebrow">Week to Week</div>
               <h1 className="pp-h1" style={{ fontSize: 26 }}>Nothing here for you</h1>
             </div>
             <div className="pp-card">
@@ -247,7 +247,7 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
         <div className="pp-header">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div>
-              <h1 className="pp-h1 pp-title-with-ball"><TitleBall size="1.05em" /> Pigskin Poker</h1>
+              <h1 className="pp-h1 pp-title-with-ball"><TitleBall size="1.05em" /> Week to Week</h1>
               <span className="pp-badge-role">Admin</span>
             </div>
             <button className="pp-btn pp-btn-sm pp-btn-ghost" onClick={onLeave}>My Leagues</button>

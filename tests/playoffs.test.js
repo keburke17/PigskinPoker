@@ -114,7 +114,7 @@ describe("playoff advancement", () => {
     expect(s.playoffConfig.activeTeamIds).toHaveLength(2); // frozen at the final field
 
     const champLog = s.activityLog.find((e) => e.type === "champion");
-    expect(champLog.text).toMatch(/wins the Pigskin Poker championship!/);
+    expect(champLog.text).toMatch(/wins the Week to Week championship!/);
     const champ = team(s, s.playoffConfig.champion);
     expect(champLog.text).toContain(champ.name);
   });

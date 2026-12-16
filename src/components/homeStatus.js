@@ -21,7 +21,8 @@ const SEP = " - ";
  * "Season League" and "Weekly Table", which described them rather than naming them. They
  * now share one, Grab Bag, with how long each runs after it. The family name and the
  * length are kept apart because the in-game header shows them as two words of the same
- * line, and the site's own name (Pigskin Poker) may change separately. */
+ * line, and the site's own name (Pigskin Poker) may change separately. It was Fresh
+ * Twelve for a day (2026-12-15) and came back to Grab Bag on 2026-12-16 (Scott). */
 export const GAME_FAMILY = "Grab Bag";
 const GAME_LENGTH = { season: "Full Season", table: "Weekly" };
 

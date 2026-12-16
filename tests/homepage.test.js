@@ -143,7 +143,7 @@ describe("the homepage screen", () => {
 
   it("puts the football on the title, not the card suits", () => {
     const html = renderToStaticMarkup(React.createElement(LandingScreen, { ...props, account: null, leagues: [] }));
-    expect(html).toContain("Pigskin Poker");
+    expect(html).toContain("Week to Week");
     expect(html).not.toMatch(/[♠♦]/);
   });
 });

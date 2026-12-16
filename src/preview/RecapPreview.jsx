@@ -73,7 +73,7 @@ export function RecapPreview() {
         <div className="pp-header">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div>
-              <div className="pp-eyebrow">Pigskin Poker</div>
+              <div className="pp-eyebrow">Week to Week</div>
               <h1 className="pp-h1 pp-league-title pp-title-with-ball"><TitleBall size="1.05em" /> {state.leagueName}</h1>
               <span className="pp-badge-role">{myTeam.name}</span>
             </div>

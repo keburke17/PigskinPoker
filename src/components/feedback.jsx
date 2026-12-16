@@ -87,7 +87,7 @@ export function FeedbackSheet({ store, where = {}, onClose }) {
           <form onSubmit={send}>
             <h2 className="pp-h2" style={{ marginBottom: 8 }}>Send feedback</h2>
             <p className="pp-sub" style={{ marginTop: 0 }}>
-              Tell us about a problem with the game, or anything else on your mind. It helps us make Pigskin Poker better.
+              Tell us about a problem with the game, or anything else on your mind. It helps us make Week to Week better.
             </p>
             <div className="pp-label">Topic</div>
             <div className="pp-feedback-topics" role="radiogroup" aria-label="Topic">

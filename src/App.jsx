@@ -67,6 +67,11 @@ import { useLiveStats } from "./hooks/useLiveStats.js";
 
 
 
+/* THE HOMEPAGE WEARS BLACK AND TURF GREEN for everyone (Scott, 2026-12-16), whatever
+ * colours a person picked inside their leagues - and so does the name screen that comes
+ * before it. It is the Black & Green scheme, which is also both poker games' default. */
+const HOME_THEME = " sn-theme sn-c-black-green";
+
 export default function App() {
   /* THE URL DECIDES WHICH LEAGUE, from Phase 3d.
    *
@@ -224,6 +229,20 @@ export default function App() {
       })
       .catch(() => { if (!cancelled) setLeaguesFailed(true); })
       .finally(() => { if (!cancelled) setLeaguesLoading(false); });
+    return () => { cancelled = true; };
+  }, [route.name, account, store, leaguesTry]);
+
+  /* YOUR SCORE AND PLACE on each homepage row (Scott, 2026-12-16). A second read, after
+   * the list: it hydrates each league, so the list must never wait on it, and a failure
+   * only leaves the rows without numbers. Not asked inside a league - the switcher there
+   * lists leagues but shows no scores. */
+  const [myScores, setMyScores] = useState({});
+  useEffect(() => {
+    if (!account || route.name === "league" || !store.myLeagueScores) { if (!account) setMyScores({}); return; }
+    let cancelled = false;
+    Promise.resolve(store.myLeagueScores())
+      .then((r) => { if (!cancelled && r?.ok) setMyScores(r.scores ?? {}); })
+      .catch(() => {});
     return () => { cancelled = true; };
   }, [route.name, account, store, leaguesTry]);
 
@@ -588,12 +607,13 @@ export default function App() {
      * invite is waiting to be redeemed: the league's own welcome asks the name together
      * with the team name and colours, on one screen. */
     if (needName && route.name !== "join") {
-      return <div className="pp-root">{nameScreen()}</div>;
+      return <div className={"pp-root" + HOME_THEME}>{nameScreen()}</div>;
     }
     return (
-      <div className="pp-root">
+      <div className={"pp-root" + HOME_THEME}>
         {myAccountSheet}
         <LandingScreen
+          scores={myScores}
           /* The Feedback button: the homepage only, for now (Scott, 2026-12-15 - "i dont
            * need it in the game itself"). The server still takes a league, week and
            * screen, so putting it inside a league later is one line. */
@@ -633,7 +653,7 @@ export default function App() {
         <div className="pp-login-wrap">
           <div className="pp-login-card">
             <div style={{ textAlign: "center", marginBottom: 14 }}>
-              <div className="pp-eyebrow">Pigskin Poker</div>
+              <div className="pp-eyebrow">Week to Week</div>
               <h1 className="pp-h1" style={{ fontSize: 26 }}>Couldn't load your league</h1>
             </div>
             <div className="pp-card">
@@ -673,7 +693,7 @@ export default function App() {
         <div className="pp-login-wrap">
           <div className="pp-login-card">
             <div style={{ textAlign: "center", marginBottom: 14 }}>
-              <div className="pp-eyebrow">Pigskin Poker</div>
+              <div className="pp-eyebrow">Week to Week</div>
               <h1 className="pp-h1" style={{ fontSize: 26 }}>
                 {account ? "No league here yet" : "Nothing to see here"}
               </h1>
@@ -747,7 +767,7 @@ export default function App() {
   if (loading || !state || !accountChecked || showingAnotherLeague) {
     return (
       <div className="pp-root">
-        <div className="pp-login-wrap"><p className="pp-sub">Loading Pigskin Poker...</p></div>
+        <div className="pp-login-wrap"><p className="pp-sub">Loading Week to Week...</p></div>
       </div>
     );
   }
@@ -956,7 +976,7 @@ export default function App() {
                 * the SEASON / WEEKLY badge after the league name says it now, and saying it twice
                 * cost a phone a whole extra line of header. Only the family name stays here. */}
               <div className="pp-eyebrow pp-eyebrow-row">
-                <span>Pigskin Poker</span>
+                <span>Week to Week</span>
                 {gameNameParts(lastDigit ? "lastdigit" : table ? "table" : "season").slice(0, 1).map((part) => (
                   <Fragment key={part}>
                     <span className="pp-eyebrow-dot" aria-hidden="true" />
