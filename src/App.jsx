@@ -907,10 +907,10 @@ export default function App() {
   const NAV = [
     { key: "results", label: "Week" },
     ...(identity.role === "manager" || myTeam ? [{ key: "myteam", label: "My Team" }] : []),
-    { key: "home", label: table ? "Table" : "League" },
+    { key: "home", label: "League" },
     { key: "hub", label: "Rosters" },
     { key: "rules", label: "Rules" },
-    ...(isCommissioner ? [{ key: "comm", label: table ? "Dealer" : "Commish" }] : []),
+    ...(isCommissioner ? [{ key: "comm", label: "Commish" }] : []),
     /* Not a tab at all - it navigates OUT of the league to /admin, because the head
      * coaches are one list shared by every league (issue #40). It rides in the nav
      * because that is where a person looks for it, and it is drawn for the two site

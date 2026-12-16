@@ -321,11 +321,11 @@ export function LandingScreen({
                     ? "The same teams every week, a standings table, and playoffs at the end."
                     : leagueMode === "lastdigit"
                       ? "Everyone holds one NFL team for the season and scores the last digit of its real score every week. Most points after Week 18 wins. Up to 32 players."
-                      : "One week at a time. Players sit out a week or leave whenever they like, and the table keeps a tally of weeks won and lost. No playoffs."}
+                      : "One week at a time. Players sit out a week or leave whenever they like, and the league keeps a tally of weeks won. No playoffs."}
                 </p>
                 {closedMessage ? null : <div className="pp-field">
-                  <label className="pp-label">{leagueMode === "table" ? "Table Name" : leagueMode === "lastdigit" ? "Game Name" : "League Name"}</label>
-                  <input className="pp-input" type="text" value={leagueName} onChange={(e) => setLeagueName(e.target.value)} placeholder={leagueMode === "table" ? "Tuesday Night Table" : leagueMode === "lastdigit" ? "The Office Pool" : "The Sunday Boys"} />
+                  <label className="pp-label">{leagueMode === "lastdigit" ? "Game Name" : "League Name"}</label>
+                  <input className="pp-input" type="text" value={leagueName} onChange={(e) => setLeagueName(e.target.value)} placeholder={leagueMode === "table" ? "Tuesday Night League" : leagueMode === "lastdigit" ? "The Office Pool" : "The Sunday Boys"} />
                 </div>}
                 {closedMessage ? (
                   <div className="pp-card pp-card-tight" style={{ margin: "6px 0 10px" }}>
@@ -372,14 +372,14 @@ export function LandingScreen({
                           <option key={n} value={n}>{n} players{n === TABLE_SEATS_MAX ? " (the most)" : ""}</option>
                         ))}
                       </select>
-                      <span className="pp-sub">Anyone else you invite waits in the lobby. You can raise or lower this later.</span>
+                      <span className="pp-sub">The most who get a roster in one week. Anyone past that waits in line. You can raise or lower this later.</span>
                     </div>
                     <div className="pp-field">
-                      <label className="pp-label">Who Sits In</label>
+                      <label className="pp-label">How Players Get In Each Week</label>
                       <select className="pp-input" value={fill} onChange={(e) => setFill(e.target.value)}>
                         {FILL_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.title}</option>)}
                       </select>
-                      <span className="pp-sub">{(FILL_CHOICES.find((c) => c.value === fill) || FILL_CHOICES[0]).body} You can change this any time.</span>
+                      <span className="pp-sub">{(FILL_CHOICES.find((c) => c.value === fill) || FILL_CHOICES[0]).body} Best for: {(FILL_CHOICES.find((c) => c.value === fill) || FILL_CHOICES[0]).best} You can change this any time.</span>
                     </div>
                     {/* Scott, 2026-12-01: a Weekly table picks its start week like a season. */}
                     <div className="pp-field">
@@ -465,13 +465,13 @@ export function LandingScreen({
                 {closedMessage ? null : (<>
                 <div className="pp-hint">
                   {leagueMode === "table"
-                    ? "You will be its dealer, and you take one of the seats yourself. Tables are private - people join the lobby with an invite you send them."
+                    ? "You will be its commissioner, and you play in it too. Leagues are private - people join with an invite you send them."
                     : leagueMode === "lastdigit"
                       ? "You will be its commissioner, and you hold a team too. Then send one join link to everyone else - up to 32 players. Joining closes at kickoff. Games are private - only players can see them."
                       : "You will be its commissioner, and you play in it with a team of your own. Then send your invite link to everyone else - up to " + maxTeams + " teams. New leagues are private - only members can see them."}
                 </div>
                 <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy || ((leagueMode === "season" || leagueMode === "table") && !seasonStartWeek)} onClick={create}>
-                  {busy ? "Creating..." : leagueMode === "table" ? "Open The Table" : leagueMode === "lastdigit" ? "Create Game" : "Create League"}
+                  {busy ? "Creating..." : leagueMode === "lastdigit" ? "Create Game" : "Create League"}
                 </button>
                 </>)}
               </>

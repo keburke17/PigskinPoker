@@ -215,9 +215,9 @@ describe("what a table says, and what a season still says", async () => {
     expect(periodTitle(s)).toBe("Playoff Round 2");
   });
 
-  it("tells the dealer the week is dealt for him, or to find a second player first", () => {
+  it("tells the commissioner the week is dealt for him, or to find a second player first", () => {
     expect(nextStep(tableState(3), "commissioner", null).headline).toBe("Week 1 is dealt for you.");
-    expect(nextStep(tableState(1), "commissioner", null).headline).toBe("Get a second player to the table.");
+    expect(nextStep(tableState(1), "commissioner", null).headline).toBe("Get a second player in.");
   });
 
   it("tells a player who is sitting out, or was not dealt in, where they stand", () => {
@@ -225,7 +225,8 @@ describe("what a table says, and what a season still says", async () => {
     expect(nextStep(out, "manager", out.teams[2]).headline).toBe("You are sitting out Week 1.");
     const dealt = dealHand(tableState(3, { seat: { team_2: SEAT.SITTING_OUT } }));
     expect(nextStep(dealt, "manager", dealt.teams[2]).headline).toBe("You are not in Week 1.");
-    expect(nextStep(dealt, "manager", dealt.teams[0]).detail).not.toMatch(/commissioner/);
+    /* No poker words since 2026-12-16 (Scott): the commissioner, never the dealer. */
+    expect(nextStep(dealt, "manager", dealt.teams[0]).detail).not.toMatch(/dealer/i);
   });
 
   it("leaves a season's guidance a season's", () => {

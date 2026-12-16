@@ -587,9 +587,9 @@ function TableInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
     <div className="pp-card">
       <h3 className="pp-h3">Invite Players</h3>
       <p className="pp-sub" style={{ marginBottom: 10 }}>
-        One invite for the whole table: paste it in the group chat. Everyone who redeems it
-        joins the lobby with a team of their own. Up to {tableSeats(state)} are dealt in each
-        week, and the rest wait their turn - Dealer, Lobby is where you seat them.
+        One invite for the whole league: paste it in the group chat. Everyone who redeems it
+        joins with a team of their own. Up to {tableSeats(state)} play each week, and the
+        rest wait in line - Commish, Players is where you put them in.
       </p>
       <button className="pp-btn pp-btn-gold" onClick={issue}>Create Invite</button>
       {error ? <div className="pp-hint pp-hint-bad">{error}</div> : null}
@@ -618,7 +618,7 @@ function TableInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
             <div style={{ flex: 1 }}>
               <span style={{ fontFamily: "var(--font-mono)" }}>{i.ref}</span>
               <span className="pp-roster-slot-meta">
-                {"  " + (i.role === "commissioner" ? "co-dealer" : "a seat") + "  -  used " + i.uses + (i.maxUses ? " of " + i.maxUses : " times")}
+                {"  " + (i.role === "commissioner" ? "co-commissioner" : "a player") + "  -  used " + i.uses + (i.maxUses ? " of " + i.maxUses : " times")}
               </span>
             </div>
             {i.revoked ? <Tag>revoked</Tag> : (
@@ -810,11 +810,11 @@ export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
       <h3 className="pp-h3">Start Week</h3>
       {table ? (
         <p className="pp-sub">
-          Your table starts in <strong>Week {start}</strong>, the same week the NFL is playing:
-          the first week is dealt automatically at <strong>6am Tuesday</strong> to everyone seated
+          Your league starts in <strong>Week {start}</strong>, the same week the NFL is playing:
+          the first week is dealt automatically at <strong>6am Tuesday</strong> to everyone who is in
           by then, plus whoever the line fills in - {joined} of {most} so far. It needs at least 2;
-          with fewer it moves to the next week by itself. After that, people keep joining the
-          lobby and come in between weeks, as always.
+          with fewer it moves to the next week by itself. After that, people keep joining and
+          get in between weeks, as always.
         </p>
       ) : (
         <p className="pp-sub">
@@ -831,9 +831,9 @@ export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
         <div className="pp-hint" style={{ marginBottom: 10 }}>
           <strong>Only {joined} of the {most} {table ? "players" : "teams"} you chose {joined === 1 ? "is" : "are"} in so far.</strong>{" "}
           {table
-            ? "The table starts anyway with whoever is in, and the rest can join any later week - or move the start later to wait for them."
+            ? "The league starts anyway with whoever is in, and the rest can join any later week - or move the start later to wait for them."
             : "The league starts anyway with whoever has joined - or move the start later to wait for the rest."}
-          {waiting > 0 ? " " + waiting + " more " + (waiting === 1 ? "is" : "are") + " waiting in the lobby and will not be dealt in unless you seat them on the Lobby screen." : ""}
+          {waiting > 0 ? " " + waiting + " more " + (waiting === 1 ? "is" : "are") + " waiting in line and will not get in unless you put them in on the Players screen." : ""}
         </div>
       ) : null}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -951,27 +951,27 @@ function TableSetupChecklist({ state }) {
   const steps = start ? [
     {
       done: state.teams.filter((t) => seatOf(state, t.id) !== SEAT.LEFT).length > 1,
-      label: "Invite players to your table",
-      note: "One invite for everybody. Each person who redeems it joins the lobby with a team of their own, and up to " + tableSeats(state) + " are dealt in each week.",
+      label: "Invite players to your league",
+      note: "One invite for everybody. Each person who redeems it joins with a team of their own, and up to " + tableSeats(state) + " play each week.",
     },
     {
       done: false,
       label: "Week " + start + " deals itself",
-      note: "6am Tuesday of NFL Week " + start + ", to everyone seated then plus whoever the line fills in - " + seated + " so far. It needs at least " + TABLE_MIN_PLAYERS + "; move the start below if you want to wait for more.",
+      note: "6am Tuesday of NFL Week " + start + ", to everyone in by then plus whoever the line fills in - " + seated + " so far. It needs at least " + TABLE_MIN_PLAYERS + "; move the start below if you want to wait for more.",
     },
   ] : [
     {
       done: state.teams.filter((t) => seatOf(state, t.id) !== SEAT.LEFT).length > 1,
-      label: "Invite players to your table",
-      note: "One invite for everybody. Each person who redeems it joins the lobby with a team of their own, and up to " + tableSeats(state) + " are dealt in each week.",
+      label: "Invite players to your league",
+      note: "One invite for everybody. Each person who redeems it joins with a team of their own, and up to " + tableSeats(state) + " play each week.",
     },
     { done: !!(state._meta && state._meta.nflWeek), label: "Set the NFL week", note: "Optional - it is what the stats pull reads from." },
     {
       done: false,
       label: "The first week is dealt for you",
       note: (seated >= TABLE_MIN_PLAYERS
-        ? seated + " players seated. Everyone seated gets a fresh 12-player roster."
-        : "A week needs at least " + TABLE_MIN_PLAYERS + " players seated - you and one more.") + " A Week to Week admin deals this table's first week.",
+        ? seated + " players in. Everyone in gets a fresh 12-player roster."
+        : "A week needs at least " + TABLE_MIN_PLAYERS + " players in - you and one more.") + " A Week to Week admin deals this league's first week.",
     },
   ];
   return (
@@ -1064,7 +1064,7 @@ export function CommissionerTab(props) {
    * Finalize and the live-numbers switch are on the admin console's Tools tab. The
    * commissioner reads the week's numbers on the Week tab like everybody else. */
   const openSub = sub || (setupPhase ? null : (table ? "seats" : "teams"));
-  const labels = { teams: "Teams", seats: "Lobby", weeks: "Weeks", "roster-mgmt": "Manage Rosters", scoring: "Scoring", playoffs: "Playoffs", invite: "Invite", delete: table ? "Delete Table" : "Delete League" };
+  const labels = { teams: "Teams", seats: "Players", weeks: "Weeks", "roster-mgmt": "Manage Rosters", scoring: "Scoring", playoffs: "Playoffs", invite: "Invite", delete: "Delete League" };
   return (
     <div>
       {setupPhase ? (

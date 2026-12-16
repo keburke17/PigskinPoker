@@ -118,7 +118,7 @@ export const CUTOFF_MODES = ["season", "lastdigit"];
 /** What a person who is not an admin is told when creation is closed. */
 export const CREATION_CLOSED =
   "New leagues of this kind are closed until next season - the last week one can start in is Week " +
-  PUBLIC_START_LAST + ", and they open again once next season's NFL schedule is out. A Weekly table can start any week.";
+  PUBLIC_START_LAST + ", and they open again once next season's NFL schedule is out. A Weekly league can start any week.";
 
 /**
  * Is creation closed to the public right now?

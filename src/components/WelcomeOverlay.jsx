@@ -153,12 +153,12 @@ export function WelcomeOverlay({ state, role, team, leagueName, alreadyMember, o
         <button className="pp-overlay-x" onClick={close} aria-label="Close">x</button>
 
         <h2 className="pp-h2" style={{ marginBottom: 4 }}>
-          {isCommissioner ? (table ? "Your table is open" : "Your league is live") : alreadyMember ? "You are already in" : table ? "You have a seat" : "You are in"}
+          {isCommissioner ? "Your league is live" : alreadyMember ? "You are already in" : "You are in"}
         </h2>
         <p className="pp-sub" style={{ marginBottom: 12 }}>
           {leagueName}
           {table && isCommissioner
-            ? " - you deal" + (team ? ", and you play as " + team.name : "")
+            ? " - you are the commissioner" + (team ? ", and you play as " + team.name : "")
             : team ? " - you are " + team.name : isCommissioner ? " - you are the commissioner" : ""}.
         </p>
 
@@ -191,7 +191,7 @@ function ManagerBasics({ state }) {
   return (
     <ul className="pp-rule-list pp-overlay-list">
       {table ? (
-        <li><strong>Play the weeks you want.</strong> You are dealt into every week while you are seated. Sit out from My Team to skip one and keep your seat, or leave the table and give it up - your record stays yours either way.</li>
+        <li><strong>Play the weeks you want.</strong> You are in every week until you sit one out. Sit out from My Team to skip a week, or leave the league - your wins stay yours either way.</li>
       ) : null}
       <li><strong>Fresh roster every week.</strong> 12 random players - 6 starters (Coach, QB, WR, RB, TE, FLEX) and 6 bench. Nothing carries over, so a bad week is only a week.</li>
       <li><strong>One scheme per week.</strong> Block protects one of your players, Steal takes an unprotected player off another team's roster (bench too), Redraw swaps a player for a random free agent. No Action is a real choice, and it is what you get if you submit nothing.</li>
@@ -214,10 +214,10 @@ function ManagerBasics({ state }) {
 function DealerBasics({ state }) {
   return (
     <ul className="pp-rule-list pp-overlay-list">
-      <li><strong>Each week runs itself.</strong> {clockSentence(state)} The stats fill themselves in from the NFL every three hours. Your part is the lobby.</li>
-      <li><strong>A lobby, not a team list.</strong> Send one invite; everyone who redeems it joins the lobby with a team of their own. Up to your player limit is dealt in each week, and the rest wait in line. Dealer -&gt; Lobby shows who is in, the line, who is sitting out, and who has left.</li>
-      <li><strong>The door closes at the deal.</strong> Whoever is seated when the week is dealt plays it. Anyone who sits down or gets up after that changes next week, not this one.</li>
-      <li><strong>The finalize ends the week.</strong> It scores everyone, records who won, and opens the next week. The table keeps a tally of weeks won and lost - no standings, no playoffs.</li>
+      <li><strong>Each week runs itself.</strong> {clockSentence(state)} The stats fill themselves in from the NFL every three hours. Your part is who plays.</li>
+      <li><strong>One invite for everyone.</strong> Send one invite; everyone who redeems it joins with a team of their own. Up to your player limit plays each week, and the rest wait in line. Commish -&gt; Players shows who is in, the line, who is sitting out, and who has left.</li>
+      <li><strong>The door closes at the deal.</strong> Whoever is in when the week is dealt plays it. Anyone who gets in or sits out after that changes next week, not this one.</li>
+      <li><strong>The finalize ends the week.</strong> It scores everyone, records who won, and opens the next week. The Leaderboard keeps a tally of weeks won - no standings, no playoffs.</li>
     </ul>
   );
 }

@@ -100,7 +100,7 @@ describe("the status line", () => {
     expect(leagueSubtitle({ game: "season", role: "manager", teamName: "Gridiron Gang" }))
       .toBe("Grab Bag \u00b7 Full Season - Gridiron Gang");
     expect(leagueSubtitle({ game: "table", role: "commissioner", teamName: "The House", seats: 8, seated: 6 }))
-      .toBe("Grab Bag \u00b7 Weekly - Dealer - The House - 6 of 8 seated");
+      .toBe("Grab Bag \u00b7 Weekly - Commissioner - The House - 6 of 8 in");
   });
 });
 
