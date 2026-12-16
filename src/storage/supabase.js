@@ -485,6 +485,10 @@ export function createSupabaseStore(config) {
      * commissioner of. `adminWhoami` answers only for the caller - the list of admins
      * is never sent to a browser. */
     adminWhoami: () => callWithAccount("adminWhoami", {}),
+    /* The Feedback button (2026-12-15): anyone signed in sends; the admins read. */
+    sendFeedback: (feedback) => callWithAccount("sendFeedback", { feedback }),
+    adminFeedback: (show = "new") => callWithAccount("adminFeedback", { show }),
+    adminFeedbackDone: (id, done = true) => callWithAccount("adminFeedbackDone", { id, done }),
     listCoaches: () => callWithAccount("listCoaches", {}),
     setCoach: (team, name) => callWithAccount("setCoach", { team, name }),
     syncCoaches: () => callWithAccount("syncCoaches", {}),
