@@ -71,6 +71,31 @@ export function SchemeTicket({ state, team, onOpen }) {
   );
 }
 
+/* The other half of the ticket: nothing played yet (Scott, 2026-12-16 - "a note that it
+ * isnt submitted yet kind of like the one that pops up and stays once you do"). My Team
+ * only, so it nudges where the form is rather than on every screen. Gone the moment a
+ * scheme is in, when the ticket above takes its place. */
+export function NoSchemeTicket({ state, team, onOpen }) {
+  if (!team || !team.roster || state.currentPeriod.phase !== "dealt" || state.rosterLocked) return null;
+  if (state.schemes[team.id]) return null;
+  if (!periodTeams(state).some((t) => t.id === team.id)) return null;
+  const clock = autoProcessSchemes(state);
+  return (
+    <button type="button" className="pp-ticket pp-tk-miss" onClick={onOpen}>
+      <span className="pp-ticket-main">
+        <span className="pp-tk-chip">No scheme yet</span>
+        <span className="pp-ticket-big">Pick your scheme</span>
+        <span className="pp-ticket-sub">Block, Steal or Redraw - or nothing happens to your roster this {roundWord(state)}</span>
+      </span>
+      <span className="pp-ticket-when">
+        <b>{clock ? "Due" : "Open"}</b>
+        <span>{clock ? schemeDeadlineWords(state) : "until schemes process"}</span>
+        <span className="pp-ticket-change">Tap to pick</span>
+      </span>
+    </button>
+  );
+}
+
 /* The strip's tags, shorter than a transaction line: just the move and the player. */
 export function stripTags(lines) {
   return (lines || []).map((l) => {

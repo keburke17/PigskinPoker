@@ -28,7 +28,7 @@ import {
   tableSeats,
 } from "../engine/index.js";
 import { CP, ICON } from "../engine/constants.js";
-import { EmptyState } from "./atoms.jsx";
+import { EmptyState, SchemeStatus } from "./atoms.jsx";
 import { OwnerName } from "./profile.jsx";
 
 /* No poker words on screen (Scott, 2026-12-16): a player is IN for the week or OUT, or
@@ -301,6 +301,11 @@ export function MySeatCard({ state, team, onSetSeat, lobbyOps }) {
       <div className="pp-status-head">
         {seat !== SEAT.LEFT ? <span className={"pp-lb-pill pp-lb-" + SEAT_PILL[seat]}>{SEAT_LABEL[seat]}</span> : null}
         <h3 className="pp-h3" style={{ margin: 0 }}>{head}</h3>
+        {/* This week's schemes, quietly - the card says "in for" NEXT week once this one is
+          * dealt, so it names the week (Scott, 2026-12-16). */}
+        {periodTeamIds(state).includes(team.id) ? (
+          <span style={{ marginLeft: "auto" }}><SchemeStatus state={state} prefix={periodTitle(state)} /></span>
+        ) : null}
       </div>
       {note ? <p className="pp-sub" style={{ marginBottom: 0 }}><strong>{note.charAt(0).toUpperCase() + note.slice(1)}.</strong></p> : null}
       <p className="pp-sub">

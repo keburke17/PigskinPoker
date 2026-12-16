@@ -6,7 +6,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { correctionsOpen, periodTitle } from "../engine/index.js";
-import { PeriodBanner } from "./atoms.jsx";
 import { AllRostersTab, FreeAgentsTab, RosterGridTab } from "./rosterTabs.jsx";
 import { finishedSeasonState, pastRosterPeriods, pastWeekState } from "./pastWeek.js";
 
@@ -51,7 +50,6 @@ export function RosterHubTab({ state, liveState, myTeam }) {
   const view = past || liveState || state;
   return (
     <div>
-      <PeriodBanner state={state} />
       {pages.length > 0 ? (
         <WeekPicker
           state={state}
