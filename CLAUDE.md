@@ -88,7 +88,7 @@ trigger the prompt as well; and do not add them to the settings file to skip it.
 
 1. **Never commit on `main`.** Branch off the remote, so a bare `git push` cannot land on
    main: `git checkout -b scott/<short-name> --no-track origin/main`.
-2. `npm test` before committing: **1343 passed, 62 files**. If the output says
+2. `npm test` before committing: **1348 passed, 63 files**. If the output says
    files were *skipped*, Docker is not running, the security tests did not execute, and
    you have not verified what the green tick suggests. Say so rather than reporting a
    pass.
@@ -293,6 +293,12 @@ in a league that is actually being played is worse than a bug everyone has adapt
   cannot reproduce from the old stats - **do not loosen that** to "just re-score": it is
   what stops a scoring change made at Tuesday's deal from rewriting a finished week.
 
+- **A Full Season league's teams are locked in from the first deal until the champion is
+  crowned** (`seasonTeamsLocked`, `src/engine/state.js`; OQ-47, Scott 2026-12-17: "just
+  like in traditional leagues"). The server refuses `addTeam` / `removeTeam` and the Teams
+  screen greys them out. Removing a team deletes its whole season by cascade, which is
+  why. A Weekly league and Last Digit are not locked by it.
+
 ### The lineup lock is a setting only the site admins can change
 
 **When lineups lock** (`src/engine/lineupLock.js`, added 2026-09-05). A league plays
@@ -348,7 +354,7 @@ src/
 server/         privileged operations. NEVER imported from src/
 netlify/        the one HTTP endpoint, a thin wrapper over server/
 supabase/       migrations (forward-only) and the local demo seed
-tests/          62 suites
+tests/          63 suites
 docs/           design, decisions, deployment
 LegacyProject/  the original Artifact, untouched
 ```
@@ -453,7 +459,7 @@ leagues exist, on purpose. `npm run db:reset` clears it.
 npm test
 ```
 
-1343 tests. Three groups worth knowing about:
+1348 tests. Three groups worth knowing about:
 
 - **`tests/parity.test.js`** is the safety net. It lifts the pure-JS region straight out
   of `LegacyProject/PigskinPokerCode.jsx`, runs it against `src/engine/` on identical
@@ -463,7 +469,7 @@ npm test
   just introduced, or a rules change that needs the designer's sign-off *and* an update
   to that file explaining what changed and why.
 - **`rls.test.js`, `server.test.js`, `bootstrap.test.js`, `notifyDb.test.js`** need the local Supabase stack
-  (started for you by `npm run dev`) and **skip themselves silently without it** - about 300 of the 1343
+  (started for you by `npm run dev`) and **skip themselves silently without it** - about 300 of the 1348
   tests. They cover every Row Level Security assertion, all server-side authorization,
   and the regression guard for a bug that would destroy the league on the first team
   added.

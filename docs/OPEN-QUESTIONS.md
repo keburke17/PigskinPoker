@@ -3253,3 +3253,38 @@ already in its playoffs under the old rules simply starts dealing everybody from
 round. **Renewing a league for next season** (Scott, 2026-12-14: like Yahoo, Sleeper and
 ESPN, a league rests after its season and the commissioner renews it before the next one)
 is the next thing to design - until then a finished league simply stays finished.
+
+---
+
+### OQ-47. A Full Season league's teams are locked in once the season starts. **[ANSWERED 2026-12-17 by Scott]**
+
+**The question.** The commissioner could remove a team (and add one by hand) at any
+point in a Full Season league. What should happen once the season is under way?
+
+**What removing a team actually did** (checked 2026-12-17, before the change): it deleted
+the team's row, and the database deleted everything hanging off it - its standings,
+its result in every finished week, its rosters, stat lines, schemes and recaps. The other
+teams kept every standings point they had already earned (the ladder that week paid N
+teams), so nobody's total moved, but the team vanished from the season as if it had never
+played, and from then on the weekly ladder paid one fewer point at the top. Its manager
+stayed a member of the league with no team ("Your team couldn't be found"). Adding a
+team by hand mid-season started it on zero, weeks behind. The invite link already closed
+at the first deal.
+
+**The answer.** Scott: "for a season, just like in traditional leagues, once the league is
+set, the teams are locked in once the season and game starts. up until then or after the
+season/offseason, they can be removed." A Weekly league is different - people come and go
+- and keeps its own Players screen.
+
+**As built.** `seasonTeamsLocked` (`src/engine/state.js`): locked from the first deal until
+the champion is crowned, never for a Weekly league or Last Digit. The server refuses
+`addTeam` and `removeTeam` in that window; the commissioner's Teams screen greys out Add
+and every Remove and says "Locked in for the season". Renaming a team still works.
+`tests/teamsLocked.test.js`, `tests/server.test.js`.
+
+**Worth knowing:** removing a team after the season is over still deletes its history,
+including its place in that season's final standings. That is fine while a finished
+league simply stays finished; it is worth revisiting when renewing a league for next
+season is designed (OQ-46, "Not built"). Nor can a site admin remove a team mid-season -
+there is no admin route for it; if a team is abandoned mid-season, a manager can still be
+replaced by inviting someone new to that existing team.

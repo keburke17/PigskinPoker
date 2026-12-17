@@ -770,7 +770,9 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
   /* Since 2026-12-11 (OQ-41 step #10) there is no whole-league save from a browser; Add
    * Team writes a league the SERVER built from its own copy. That copy holds unresolved
    * schemes and past weeks, so the same guarantee is asserted on it. */
-  it("addTeam mid-week keeps past weeks and pending schemes", async () => {
+  /* Since OQ-47 (Scott, 2026-12-17) a Full Season league refuses Add Team once the season
+   * has started, so the guarantee is now that the refusal takes nothing with it. */
+  it("addTeam mid-week is refused and keeps past weeks and pending schemes", async () => {
     const token = await asCommissioner();
     const week2 = await weekPeriod(2);
 
@@ -786,12 +788,13 @@ gate()("issue #56: a blob write only deletes what the blob can speak for", () =>
     })).status).toBe(200);
 
     const r = await ops.addTeam(db, { leagueId, token, name: "Added Mid-Week" });
-    expect(r.status).toBe(200);
-    expect(r.body.view.teams.some((x) => x.name === "Added Mid-Week")).toBe(true);
-    expect(r.body.view.teams.find((x) => x.id === T1).roster.starters.QB).toBe(qb);
+    expect(r.status).toBe(409);
+    expect(r.body.error).toMatch(/locked in/);
+    const v = hydrate(await fetchLeagueRows(db, leagueId));
+    expect(v.teams.some((x) => x.name === "Added Mid-Week")).toBe(false);
+    expect(v.teams.find((x) => x.id === T1).roster.starters.QB).toBe(qb);
 
-    // The edit landed...
-    // ...and took nothing with it. All three were emptied before the fix.
+    // The refusal took nothing with it.
     expect((await db.from("schemes").select("id")).data.length).toBe(1);
     expect(await countIn("stat_lines", week2)).toBe(statsBefore);
     expect(await countIn("roster_slots", week2)).toBe(slotsBefore);
@@ -1020,14 +1023,12 @@ gate()("the commissioner's settings save one thing each", () => {
     expect((await ops.setScoring(db, { leagueId, token: mgr, config: v.scoringConfig })).status).toBe(403);
     expect((await ops.setPlayoffSettings(db, { leagueId, token: mgr, startNflWeek: 15, bracketSize: 4, advancement: [4, 2, 1] })).status).toBe(403);
 
+    /* The demo league is mid-season, so the commissioner is refused too (OQ-47); adding
+     * and removing before the season is in "joining a season with the invite link". */
     const added = await ops.addTeam(db, { leagueId, token, name: "Seventh Heaven" });
-    expect(added.status).toBe(200);
-    const newTeam = added.body.view.teams.find((t) => t.name === "Seventh Heaven");
-    expect(newTeam).toBeTruthy();
-    const removed = await ops.removeTeam(db, { leagueId, token, teamId: newTeam.id });
-    expect(removed.status).toBe(200);
-    expect(removed.body.view.teams.some((t) => t.name === "Seventh Heaven")).toBe(false);
-    expect(removed.body.view.teams).toHaveLength(v.teams.length);
+    expect(added.status).toBe(409);
+    expect((await ops.removeTeam(db, { leagueId, token, teamId: T2 })).status).toBe(409);
+    expect((await view()).teams).toHaveLength(v.teams.length);
   });
 
   it("fixes the playoff start week once the season begins - unless it was never set - and a site admin can still move it", async () => {
@@ -1411,6 +1412,32 @@ gate()("joining a season with the invite link", () => {
 
     // The commissioner's Add Team holds the same line.
     expect((await ops.addTeam(db, { leagueId: lg.id, token: lg.boss.token, name: "Thirteen" })).status).toBe(400);
+    await cleanup();
+  });
+
+  /* OQ-47 (Scott, 2026-12-17): "once the league is set, the teams are locked in once the
+   * season and game starts. up until then or after the season/offseason, they can be
+   * removed". */
+  it("lets the commissioner add and remove teams before the season and after it, not during", async () => {
+    const lg = await makeSeason();
+    const added = await ops.addTeam(db, { leagueId: lg.id, token: lg.boss.token, name: "Preseason Pick" });
+    expect(added.status).toBe(200);
+    const pick = added.body.view.teams.find((t) => t.name === "Preseason Pick");
+    expect((await ops.removeTeam(db, { leagueId: lg.id, token: lg.boss.token, teamId: pick.id })).status).toBe(200);
+    const again = (await ops.addTeam(db, { leagueId: lg.id, token: lg.boss.token, name: "Second Pick" })).body.view
+      .teams.find((t) => t.name === "Second Pick");
+
+    const { data: season } = await db.from("seasons").select("id").eq("league_id", lg.id).single();
+    await db.from("periods").update({ phase: "dealt" }).eq("season_id", season.id);
+    const add = await ops.addTeam(db, { leagueId: lg.id, token: lg.boss.token, name: "Mid-Season" });
+    expect(add.status).toBe(409);
+    expect(add.body.error).toMatch(/locked in/);
+    expect((await ops.removeTeam(db, { leagueId: lg.id, token: lg.boss.token, teamId: again.id })).status).toBe(409);
+    expect((await lg.view()).teams.map((t) => t.name)).toEqual(expect.arrayContaining(["Second Pick"]));
+
+    // The champion crowned: the season is over, and the teams unlock.
+    await db.from("seasons").update({ playoff_completed: true }).eq("id", season.id);
+    expect((await ops.removeTeam(db, { leagueId: lg.id, token: lg.boss.token, teamId: again.id })).status).toBe(200);
     await cleanup();
   });
 

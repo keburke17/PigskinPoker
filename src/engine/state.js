@@ -64,6 +64,20 @@ export function isSeasonOpening(state) {
   return !!p && p.type === "week" && p.phase === "pre-deal" && ((state.weeklyResults || []).length === 0);
 }
 
+/**
+ * Whether a Full Season league's teams are locked in (OQ-47, Scott 2026-12-17): from the
+ * first deal until the champion is crowned, nobody adds or removes a team - "just like in
+ * traditional leagues". Before the season and once it is over, the commissioner can.
+ * A Weekly league (people come and go) and Last Digit are never locked by this.
+ */
+export function seasonTeamsLocked(state) {
+  if (!state) return false;
+  const mode = state._meta && state._meta.mode;
+  if (mode === "table" || mode === "lastdigit") return false;
+  if (state.playoffConfig && state.playoffConfig.completed) return false;
+  return !isSeasonOpening(state);
+}
+
 export function allRosteredPlayerIds(state) {
   const set = new Set();
   state.teams.forEach((t) => {
