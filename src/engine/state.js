@@ -64,6 +64,22 @@ export function isSeasonOpening(state) {
   return !!p && p.type === "week" && p.phase === "pre-deal" && ((state.weeklyResults || []).length === 0);
 }
 
+/**
+ * Whether a Full Season league's teams are locked in (OQ-47, Scott 2026-12-17): from the
+ * first deal on, nobody adds or removes a team - "just like in traditional leagues" - and
+ * that INCLUDES after the champion is crowned, until a new season begins. Removing a team
+ * erases its whole season, final standings included, and Scott: "if there is a shady
+ * commish out there ... people may not have even seen the final standings". Do not open
+ * it at season's end; a renewed season starts pre-deal, which unlocks it.
+ * A Weekly league (people come and go) and Last Digit are never locked by this.
+ */
+export function seasonTeamsLocked(state) {
+  if (!state) return false;
+  const mode = state._meta && state._meta.mode;
+  if (mode === "table" || mode === "lastdigit") return false;
+  return !isSeasonOpening(state);
+}
+
 export function allRosteredPlayerIds(state) {
   const set = new Set();
   state.teams.forEach((t) => {

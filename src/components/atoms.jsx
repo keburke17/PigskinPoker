@@ -66,7 +66,7 @@ export function ErrorBanner({ message, onDismiss }) {
   );
 }
 
-export function ConfirmButton({ label, confirmLabel, onConfirm, className, danger, big }) {
+export function ConfirmButton({ label, confirmLabel, onConfirm, className, danger, big, disabled = false }) {
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
     if (!confirming) return;
@@ -87,7 +87,7 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, className, dange
     );
   }
   return (
-    <button className={className || ("pp-btn " + (danger ? "pp-btn-danger" : "") + (big ? "" : " pp-btn-sm"))} onClick={() => setConfirming(true)}>
+    <button className={className || ("pp-btn " + (danger ? "pp-btn-danger" : "") + (big ? "" : " pp-btn-sm"))} disabled={disabled} onClick={() => setConfirming(true)}>
       {label}
     </button>
   );

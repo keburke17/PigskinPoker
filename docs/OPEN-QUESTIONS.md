@@ -3253,3 +3253,85 @@ already in its playoffs under the old rules simply starts dealing everybody from
 round. **Renewing a league for next season** (Scott, 2026-12-14: like Yahoo, Sleeper and
 ESPN, a league rests after its season and the commissioner renews it before the next one)
 is the next thing to design - until then a finished league simply stays finished.
+
+---
+
+### OQ-47. A Full Season league's teams are locked in once the season starts. **[ANSWERED 2026-12-17 by Scott]**
+
+**The question.** The commissioner could remove a team (and add one by hand) at any
+point in a Full Season league. What should happen once the season is under way?
+
+**What removing a team actually did** (checked 2026-12-17, before the change): it deleted
+the team's row, and the database deleted everything hanging off it - its standings,
+its result in every finished week, its rosters, stat lines, schemes and recaps. The other
+teams kept every standings point they had already earned (the ladder that week paid N
+teams), so nobody's total moved, but the team vanished from the season as if it had never
+played, and from then on the weekly ladder paid one fewer point at the top. Its manager
+stayed a member of the league with no team ("Your team couldn't be found"). Adding a
+team by hand mid-season started it on zero, weeks behind. The invite link already closed
+at the first deal.
+
+**The answer.** Scott: "for a season, just like in traditional leagues, once the league is
+set, the teams are locked in once the season and game starts. up until then or after the
+season/offseason, they can be removed." A Weekly league is different - people come and go
+- and keeps its own Players screen.
+
+**Then, the same day:** not unlocked at the end of the season either. Scott: "dont let the
+commish have the power to remove a team until a new season starts. reason being, if there
+is a shady commish out there that once the season ends and champion is crowned, he could
+remove a team and that would erase it entierely. people may not have even seen the final
+standings to that point yet. so it remains locked until a new season begins."
+
+**As built.** `seasonTeamsLocked` (`src/engine/state.js`): locked from the first deal on,
+champion crowned or not - only a season that has not been dealt yet is open. Never for a
+Weekly league or Last Digit. The server refuses
+`addTeam` and `removeTeam` in that window; the commissioner's Teams screen greys out Add
+and every Remove and says "Locked in for the season". Renaming a team still works.
+`tests/teamsLocked.test.js`, `tests/server.test.js`.
+
+**Worth knowing:** renewing a league for next season is not built yet (OQ-46, "Not
+built"), so a finished league stays locked for good until it is. When renewal is
+designed, the new season should start pre-deal - that is what unlocks the teams - and
+must keep the old season's history rather than delete it. Nor can a site admin remove a team mid-season -
+there is no admin route for it; if a team is abandoned mid-season, a manager can still be
+replaced by inviting someone new to that existing team.
+
+**The hand-over (Scott, 2026-12-17, the same conversation).** The only way into a Full
+Season league once it has started is a new manager taking over an existing team, by an
+invite the commissioner makes for that team. Until now accepting it left the old manager
+on the team too - both could set the lineup and the scheme, last one in won - and no
+screen let the commissioner remove them. Now accepting the invite IS the hand-over
+(`handOverTeam`, `server/operations.js`): the old manager leaves the league; if the old
+holder was a commissioner, they stay commissioner with no team. The team's name, record,
+standings and roster are untouched, and the activity log says "<team> has a new
+manager." without naming anybody. It applies wherever an invite can name a team - Full
+Season and Last Digit. **Weekly stays as it is** (Scott): an invite there is for a player,
+and a newcomer takes an open spot with a fresh record. **No Remove Manager button for now**
+(Scott: "do not worry about the button right now") - getting someone out with no
+replacement, or removing a second commissioner, is done by Kyle by hand until it is
+needed often enough to build.
+
+**Commissioners (Scott, 2026-12-17, the same conversation).** Inviting a commissioner from
+outside made no sense: they arrived with no team, possibly into a full league. So:
+
+- **No commissioner invites.** `createInvite` refuses the role; one made earlier is refused
+  when redeemed.
+- **Name a Co-Commissioner** (Commish -> Invite, every game): the commissioner picks a team,
+  and that team's manager becomes a commissioner too, keeping the team
+  (`nameCoCommissioner`). The activity log says "<team>'s manager is now a co-commissioner."
+- **Stepping down.** Scott: "if a commissioner wants to leave, they would have to name a co
+  commisioner first, then the new co commissioner would have to invite a new member to take
+  over the old commisioners team. the new commisioner becomses the sole commissioner and the
+  new team taking over the old commissioners team just becomes a member in the league."
+  Accepting that invite takes the old commissioner out of the league entirely - not left as
+  a teamless commissioner, which is what the hand-over did for a few hours earlier the same
+  day. `createInvite` refuses an invite for a commissioner's own team until another
+  commissioner exists ("the current commisioner would not be able to leave the game and
+  invite a new manager for himself without having a new co commisioner lined up first").
+- **Make Commissioner** on the admin console's Tools tab (`adminSetCommissioner`), for a
+  league whose commissioner disappeared without naming anyone.
+- **A hand-over invite is single-use** (a second use would take the team straight back off
+  the first newcomer). The join link stays multi-use.
+
+Weekly has no team invites, so a Weekly commissioner who wants out names a co-commissioner
+and leaves from My Team like anybody else.

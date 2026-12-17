@@ -180,6 +180,7 @@ export async function adminLeague(db, { accountToken, leagueId }) {
   const memberRows = must(members, "league_members");
   const emails = await emailsFor(db, memberRows.map((m) => m.user_id));
   const teamName = new Map(rows.teams.map((t) => [t.id, t.name]));
+  const teamLegacy = new Map(rows.teams.map((t) => [t.id, t.legacy_id]));
 
   /* Per week and kind: when the first message was queued, and how many went. */
   const mail = new Map();
@@ -243,6 +244,8 @@ export async function adminLeague(db, { accountToken, leagueId }) {
         email: emails.get(m.user_id) ?? "(account gone)",
         role: m.role,
         team: m.team_id ? (teamName.get(m.team_id) ?? null) : null,
+        /* The team's id as the league's screens know it - what Make Commissioner sends. */
+        teamId: m.team_id ? (teamLegacy.get(m.team_id) ?? null) : null,
         joinedAt: m.created_at ?? null,
       }))
       .sort((a, b) => (a.role === b.role ? String(a.team).localeCompare(String(b.team)) : a.role === "commissioner" ? -1 : 1)),

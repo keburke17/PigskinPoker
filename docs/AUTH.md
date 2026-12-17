@@ -298,6 +298,15 @@ same act.
 week, add a team, or issue an invite, and no screen in the app could repair it. Transfer
 is promote-then-demote, and the guard makes the wrong order impossible.
 
+**Since 2026-12-17 (Scott) there are no commissioner invites.** A co-commissioner is
+somebody already playing, named from inside the league (`nameCoCommissioner`), and keeps
+their team; a site admin can do the same for a league whose commissioner vanished
+(`adminSetCommissioner`). A commissioner steps down by naming a co-commissioner, who then
+invites somebody new to the outgoing commissioner's team: accepting that invite takes the
+old commissioner out of the league (`handOverTeam`). `createInvite` refuses to hand over a
+commissioner's own team until another commissioner exists, and an old commissioner invite
+is refused at redemption. OQ-47 in `docs/OPEN-QUESTIONS.md`.
+
 ### Identity is per league
 
 `whoami` is re-asked whenever the league in the URL changes. Resolving it once at startup

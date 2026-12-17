@@ -19,7 +19,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { STARTER_SLOTS, computeStarterPoints, createDefaultState, isSeasonOpening, roundPoints } from "../src/engine/index.js";
+import { STARTER_SLOTS, computeStarterPoints, createDefaultState, isSeasonOpening, roundPoints, seasonTeamsLocked } from "../src/engine/index.js";
 import { emptyCumulative, uid } from "../src/engine/helpers.js";
 import { DEFAULT_SCORING } from "../src/engine/constants.js";
 import { savePlayoffSettings } from "../src/engine/playoffs.js";
@@ -1250,6 +1250,12 @@ export async function createInvite(db, { leagueId, token, teamId = null, role = 
     return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
   }
   if (!["commissioner", "manager"].includes(role)) return fail(400, "Unknown role.");
+  /* NO COMMISSIONER INVITES (Scott, 2026-12-17). A commissioner from outside would arrive
+   * with no team, in a league that may already be full. A co-commissioner is somebody
+   * already playing, named from inside the league (nameCoCommissioner). */
+  if (role === "commissioner") {
+    return fail(400, "A co-commissioner is named from inside the league - Commish -> Invite -> Name a Co-Commissioner.");
+  }
 
   let teamUuid = null;
   /* A TABLE INVITE NAMES NO TEAM (issue #75): whoever redeems it sits down, and their
@@ -1264,6 +1270,18 @@ export async function createInvite(db, { leagueId, token, teamId = null, role = 
     const team = teamRow(ctx.rows, teamId);
     if (!team) return fail(404, "That team is not in this league.");
     teamUuid = team.id;
+    /* A commissioner's own team is handed over only with a co-commissioner lined up
+     * (Scott, 2026-12-17): the hand-over takes the outgoing commissioner out of the
+     * league altogether, and a league must never be left without one. */
+    const { data: holders } = await db.from("league_members")
+      .select("user_id, role, team_id").eq("league_id", leagueId).eq("role", "commissioner");
+    const onTeam = (holders ?? []).filter((m) => m.team_id === team.id);
+    if (onTeam.length > 0 && (holders ?? []).length - onTeam.length < 1) {
+      return fail(409, "Name a co-commissioner first, so the league still has a commissioner once this team is handed over.");
+    }
+    /* A hand-over is for ONE person: a second use would take the team straight back off
+     * the first. The join link stays multi-use. */
+    if (maxUses == null) maxUses = 1;
   }
 
   const { code, ref, secret } = generateInviteCode();
@@ -1362,6 +1380,11 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
   }
   const problem = inviteProblem(invite);
   if (problem) return fail(410, problem);
+  /* Commissioner invites are retired (Scott, 2026-12-17) - one made before then is
+   * refused rather than slipping a teamless commissioner into a full league. */
+  if (invite.role === "commissioner") {
+    return fail(410, "Commissioner invites are no longer used. Ask the commissioner to name you co-commissioner from inside the league.");
+  }
 
   const { data: existing } = await db
     .from("league_members")
@@ -1453,8 +1476,127 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
   });
   if (error && !String(error.message).includes("duplicate key")) return fail(500, error.message);
 
+  /* An invite to an EXISTING team is a hand-over: the newcomer takes it, the old manager
+   * goes. Only after the insert above, so a failed join never leaves a team unmanaged. */
+  if (invite.role === "manager" && invite.team_id != null) {
+    await handOverTeam(db, invite.league_id, invite.team_id, user.id);
+  }
+
   await db.from("invites").update({ uses: invite.uses + 1 }).eq("id", invite.id);
   return good({ leagueId: invite.league_id, role: invite.role, alreadyMember: false });
+}
+
+/**
+ * THE AUTOMATIC HAND-OVER (Scott, 2026-12-17). A commissioner replaces a defunct manager
+ * by inviting someone new to that existing team. Until now the old manager stayed on it
+ * too - both could set the lineup and the scheme, last one in won - and no screen let the
+ * commissioner remove them. Now accepting the invite takes everyone else off the team and
+ * out of the league - a commissioner included: "they would no longer be a commissioner
+ * at all", the co-commissioner they named first carries on alone. The team itself - name,
+ * record, standings, roster - is untouched. One activity line says so, naming nobody.
+ *
+ * createInvite will not make an invite for a commissioner's team without another
+ * commissioner, so the last one cannot be taken out here. Should one get through anyway
+ * (an invite made before the co-commissioner was removed by hand), they stay
+ * commissioner, without the team, rather than leave the league with none.
+ *
+ * Weekly leagues never get here: an invite there is for a player, not a team
+ * (createInvite), and Scott kept that as it is.
+ */
+async function handOverTeam(db, leagueId, teamId, newUserId) {
+  const { data: others } = await db.from("league_members")
+    .select("id, role").eq("league_id", leagueId).eq("team_id", teamId).neq("user_id", newUserId);
+  if (!others || others.length === 0) return;
+  const { data: comms } = await db.from("league_members")
+    .select("id").eq("league_id", leagueId).eq("role", "commissioner");
+  const leaving = new Set(others.map((m) => m.id));
+  const staying = (comms ?? []).filter((c) => !leaving.has(c.id)).length;
+  for (const m of others) {
+    if (m.role === "commissioner" && staying < 1) {
+      await db.from("league_members").update({ team_id: null }).eq("id", m.id);
+    } else {
+      await db.from("league_members").delete().eq("id", m.id);
+    }
+  }
+  const [{ data: team }, { data: season }] = await Promise.all([
+    db.from("teams").select("name").eq("id", teamId).maybeSingle(),
+    db.from("seasons").select("id").eq("league_id", leagueId).order("year", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (season) {
+    await db.from("events").insert({
+      season_id: season.id,
+      type: "seat",
+      text: (team?.name ?? "A team") + " has a new manager.",
+    });
+  }
+}
+
+/**
+ * Make the manager of one team a commissioner too, keeping their team. Shared by the
+ * commissioner's Name a Co-Commissioner and the site admins' Make Commissioner.
+ */
+async function promoteTeamManager(db, rows, leagueId, teamId) {
+  const team = teamRow(rows, teamId);
+  if (!team) return { error: fail(404, "That team is not in this league.") };
+  const { data: holders } = await db.from("league_members")
+    .select("id, role").eq("league_id", leagueId).eq("team_id", team.id);
+  if (!holders || holders.length === 0) {
+    return { error: fail(409, "Nobody manages " + team.name + " right now.") };
+  }
+  if (holders.some((m) => m.role === "commissioner")) {
+    return { error: fail(409, team.name + "'s manager is already a commissioner.") };
+  }
+  const { error } = await db.from("league_members").update({ role: "commissioner" }).in("id", holders.map((m) => m.id));
+  if (error) return { error: fail(500, error.message) };
+  return { team };
+}
+
+/**
+ * NAME A CO-COMMISSIONER (Scott, 2026-12-17): the commissioner picks somebody already
+ * playing, who becomes a commissioner and keeps their team. It is the first step of
+ * stepping down - name a co-commissioner, who then hands the old commissioner's team to
+ * somebody new (createInvite / handOverTeam), leaving one commissioner.
+ */
+export async function nameCoCommissioner(db, { leagueId, token, teamId }) {
+  const ctx = await commissionerContext(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  const made = await promoteTeamManager(db, ctx.rows, leagueId, teamId);
+  if (made.error) return made.error;
+  await db.from("events").insert({
+    season_id: ctx.rows.seasons[0].id,
+    period_id: ctx.period?.id ?? null,
+    type: "seat",
+    text: made.team.name + "'s manager is now a co-commissioner.",
+  });
+  return good({ view: await freshView(db, leagueId, ctx) });
+}
+
+/**
+ * MAKE COMMISSIONER, as a site admin (Scott, 2026-12-17): for a league whose commissioner
+ * has disappeared without naming a co-commissioner. The member keeps their team; the new
+ * commissioner can then hand the old one's team to somebody new. Any game, Last Digit
+ * included.
+ */
+export async function adminSetCommissioner(db, { accountToken, leagueId, teamId }) {
+  const admin = await verifySiteAdmin(db, accountToken);
+  if (!admin) return fail(AUTH_ERRORS.notSiteAdmin.status, AUTH_ERRORS.notSiteAdmin.error);
+  if (!leagueId || typeof leagueId !== "string") return fail(400, "Which league?");
+  let ctx;
+  try {
+    ctx = await systemContext(db, leagueId);
+  } catch (e) {
+    if (/uuid/i.test(e.message)) return fail(404, "League not found.");
+    throw e;
+  }
+  if (ctx.error) return ctx.error;
+  const made = await promoteTeamManager(db, ctx.rows, leagueId, teamId);
+  if (made.error) return made.error;
+  await adminNote(db, {
+    admin, ctx, leagueId,
+    action: "makeCommissioner",
+    text: "A Week to Week admin made " + made.team.name + "'s manager a commissioner.",
+  });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -3939,10 +4081,18 @@ async function commissionerContext(db, leagueId, token) {
   return ctx;
 }
 
+/* OQ-47 (Scott, 2026-12-17): a Full Season league's teams are fixed from the first deal
+ * on - after the champion is crowned too, until a new season begins. Removing a team deletes its row, and with it every
+ * finished week's result, its standings and its stat lines - the other teams' points
+ * stay, but the team simply vanishes from the season. Adding one mid-season starts it on
+ * nothing. The invite already closes at the first deal (redeemInvite). */
+const TEAMS_LOCKED = "The season has started, so the teams are locked in until a new season begins.";
+
 /** Add a team by hand, for a manager with no email (OQ-35) - up to the league's cap. */
 export async function addTeam(db, { leagueId, token, name }) {
   const ctx = await commissionerContext(db, leagueId, token);
   if (ctx.error) return ctx.error;
+  if (seasonTeamsLocked(ctx.view)) return fail(409, TEAMS_LOCKED);
   const trimmed = String(name ?? "").trim();
   if (!trimmed) return fail(400, "Give the team a name.");
   if (trimmed.length > 80) return fail(400, "That team name is too long.");
@@ -3970,6 +4120,25 @@ export async function removeTeam(db, { leagueId, token, teamId }) {
   const ctx = await commissionerContext(db, leagueId, token);
   if (ctx.error) return ctx.error;
   if (!ctx.view.teams.some((t) => t.id === teamId)) return fail(404, "Unknown team.");
+  if (seasonTeamsLocked(ctx.view)) return fail(409, TEAMS_LOCKED);
+  /* Its people go with it, as a Weekly removal does (removeFromTable). Left for the
+   * database, league_members.team_id would be set null on a MANAGER row, which its check
+   * constraint forbids - so removing any team somebody had actually joined failed
+   * outright (found 2026-12-17). A commissioner on it stays commissioner, teamless. */
+  const uuid = teamRow(ctx.rows, teamId)?.id;
+  if (uuid) {
+    const { data: on } = await db.from("league_members").select("id, role").eq("league_id", leagueId).eq("team_id", uuid);
+    const managers = (on ?? []).filter((m) => m.role !== "commissioner").map((m) => m.id);
+    const comms = (on ?? []).filter((m) => m.role === "commissioner").map((m) => m.id);
+    if (managers.length) {
+      const { error: e1 } = await db.from("league_members").delete().in("id", managers);
+      if (e1) return fail(500, e1.message);
+    }
+    if (comms.length) {
+      const { error: e2 } = await db.from("league_members").update({ team_id: null }).in("id", comms);
+      if (e2) return fail(500, e2.message);
+    }
+  }
   const blob = JSON.parse(JSON.stringify(ctx.view));
   blob.teams = blob.teams.filter((t) => t.id !== teamId);
   delete blob.schemes[teamId];

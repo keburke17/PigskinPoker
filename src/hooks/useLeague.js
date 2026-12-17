@@ -384,6 +384,7 @@ export function useLeague(store) {
    * the server; each commissioner screen now sends only its own change. */
   const addTeam = useCallback((name) => immediate("addTeam", () => store.addTeam(name)), [store, immediate]);
   const removeTeam = useCallback((id) => immediate("removeTeam:" + id, () => store.removeTeam(id)), [store, immediate]);
+  const nameCoCommissioner = useCallback((id) => immediate("coCommish:" + id, () => store.nameCoCommissioner(id)), [store, immediate]);
   const setScoring = useCallback((cfg) => immediate("scoring", () => store.setScoring(cfg)), [store, immediate]);
   const setPlayoffSettings = useCallback((s) => immediate("playoffSettings", () => store.setPlayoffSettings(s)), [store, immediate]);
 
@@ -423,6 +424,7 @@ export function useLeague(store) {
       setLastDigitTeam,
         addTeam,
         removeTeam,
+        nameCoCommissioner,
         setScoring,
         setPlayoffSettings,
     },

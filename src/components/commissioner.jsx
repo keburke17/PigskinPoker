@@ -30,6 +30,7 @@ import {
   periodLabel,
   periodTeamIds,
   periodTeams,
+  seasonTeamsLocked,
   standingsPointsArray,
   ARROW,
 } from "../engine/index.js";
@@ -40,13 +41,19 @@ export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam })
   const [newName, setNewName] = useState("");
   /* OQ-35: teams normally arrive by people redeeming the invite link and naming their
    * own. Adding one by hand is still here, for a manager with no email, up to the cap. */
-  const full = state.teams.length >= maxTeamsOf(state);
+  /* OQ-47 (Scott, 2026-12-17): from the first deal on - champion crowned or not, until a
+   * new season begins - the teams are locked in, so Add and Remove are greyed out and say why. The server refuses
+   * them too (addTeam / removeTeam). */
+  const locked = seasonTeamsLocked(state);
+  const full = locked || state.teams.length >= maxTeamsOf(state);
   return (
     <div>
       <div className="pp-card">
         <h3 className="pp-h3">Add a Team</h3>
         <p className="pp-sub" style={{ marginBottom: 8 }}>
-          {full
+          {locked
+            ? "The season has started, so the teams are locked in until a new season begins. You can still rename a team below."
+            : full
             ? "The league is full - " + maxTeamsOf(state) + " teams is the most this league takes."
             : "Usually you won't need this: everyone who joins with your invite link makes their own team. " +
               state.teams.length + " of " + maxTeamsOf(state) + " teams so far."}
@@ -56,7 +63,7 @@ export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam })
           <button className="pp-btn pp-btn-gold" disabled={full || !newName.trim()} onClick={() => { onAddTeam(newName.trim()); setNewName(""); }}>Add</button>
         </div>
       </div>
-      {state.teams.map((t) => <CommTeamRow key={t.id} team={t} onRenameTeam={onRenameTeam} onRemoveTeam={onRemoveTeam} />)}
+      {state.teams.map((t) => <CommTeamRow key={t.id} team={t} onRenameTeam={onRenameTeam} onRemoveTeam={onRemoveTeam} locked={locked} />)}
       {state.teams.length === 0 ? (
         <EmptyState>
           {/* Named the Weeks tab until 2026-09-08. It does not any more: this panel is
@@ -78,7 +85,7 @@ export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam })
  * onto a new code at the same time. Membership is a `league_members` row now - invite
  * one person, remove one person - so neither control has anything to act on.
  */
-export function CommTeamRow({ team, onRenameTeam, onRemoveTeam }) {
+export function CommTeamRow({ team, onRenameTeam, onRemoveTeam, locked = false }) {
   const [name, setName] = useState(team.name);
 
   return (
@@ -90,8 +97,9 @@ export function CommTeamRow({ team, onRenameTeam, onRemoveTeam }) {
           <button className="pp-btn pp-btn-sm" disabled={!name.trim()} onClick={() => onRenameTeam(team.id, name)}>Save</button>
         </div>
       </div>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        <ConfirmButton label={"Remove " + team.name} confirmLabel="Yes, remove team" danger onConfirm={() => onRemoveTeam(team.id)} />
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        <ConfirmButton label={"Remove " + team.name} confirmLabel="Yes, remove team" danger disabled={locked} onConfirm={() => onRemoveTeam(team.id)} />
+        {locked ? <span className="pp-sub" style={{ margin: 0 }}>Locked in for the season</span> : null}
       </div>
     </div>
   );
@@ -628,7 +636,55 @@ export function CommDeleteLeaguePanel({ state, onDeleteLeague }) {
 export function CommInvitePanel(props) {
   /* At a table an invite is for a SEAT (issue #75): whoever redeems it sits down with a
    * team of their own, so there is no team to pick, and one invite serves everybody. */
-  return isTable(props.state) ? <TableInvitePanel {...props} /> : <SeasonInvitePanel {...props} />;
+  return (
+    <>
+      {isTable(props.state) ? <TableInvitePanel {...props} /> : <SeasonInvitePanel {...props} />}
+      <CoCommissionerCard state={props.state} myTeamId={props.myTeamId} onName={props.onNameCoCommissioner} />
+    </>
+  );
+}
+
+/**
+ * NAME A CO-COMMISSIONER (Scott, 2026-12-17). There are no commissioner invites any more:
+ * a co-commissioner is somebody already playing, and keeps their team. It is also step one
+ * of stepping down - the co-commissioner then hands the old commissioner's team to
+ * somebody new, and the old commissioner is out (handOverTeam, server/operations.js).
+ */
+function CoCommissionerCard({ state, myTeamId, onName }) {
+  const [teamId, setTeamId] = useState("");
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  if (!onName) return null;
+  const others = state.teams.filter((t) => t.id !== myTeamId);
+  const name = async () => {
+    const team = others.find((t) => t.id === teamId);
+    if (!team || !globalThis.confirm?.("Make " + team.name + "'s manager a co-commissioner?\n\nThey keep their team and get every commissioner power you have.")) return;
+    setBusy(true); setMsg(null);
+    const r = await onName(teamId);
+    setBusy(false);
+    setMsg(r && r.ok !== false
+      ? { good: true, text: team.name + "'s manager is now a co-commissioner." }
+      : { good: false, text: r?.message || r?.error || "That did not work." });
+    if (r && r.ok !== false) setTeamId("");
+  };
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Name a Co-Commissioner</h3>
+      <p className="pp-sub" style={{ marginBottom: 10 }}>
+        Pick someone already playing. They keep their team and get every commissioner power.
+        Want to step down? Name a co-commissioner first - then they hand your team to someone
+        new, and you are out of the league.
+      </p>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <select className="pp-select" style={{ flex: 1, minWidth: 160 }} value={teamId} disabled={busy} onChange={(e) => setTeamId(e.target.value)}>
+          <option value="">Select a team...</option>
+          {others.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        <button className="pp-btn pp-btn-sm" disabled={busy || !teamId} onClick={name}>Make Co-Commissioner</button>
+      </div>
+      {msg ? <div className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")}>{msg.text}</div> : null}
+    </div>
+  );
 }
 
 function TableInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
@@ -697,14 +753,14 @@ function TableInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
 /* OQ-35: a season fills up the way a table does. The main invite is ONE link for the
  * group chat; everyone who redeems it names a team of their own, until Week 1 is dealt or
  * the league has SEASON_TEAMS_MAX teams. The team-specific invite survives below it for
- * the one job only it can do - handing an existing team to a new manager - along with
- * the invite for a second commissioner.
+ * the one job only it can do - handing an existing team to a new manager. There is no
+ * commissioner invite since 2026-12-17: a co-commissioner is named from inside the league
+ * (CoCommissionerCard).
  *
  * The "Join Codes (the old way)" section that used to close this panel is gone: it said
  * codes "still work", and they were retired in 20260820000000_retire_join_codes.sql. */
 function SeasonInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
   const [teamId, setTeamId] = useState("");
-  const [role, setRole] = useState("manager");
   const [issued, setIssued] = useState(null);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -777,33 +833,23 @@ function SeasonInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
         ))
       )}
 
-      <h3 className="pp-h3" style={{ marginTop: 18 }}>Other Invites</h3>
+      <h3 className="pp-h3" style={{ marginTop: 18 }}>Hand a Team to Someone New</h3>
       <p className="pp-sub" style={{ marginBottom: 10 }}>
-        Rarely needed. Hand an existing team to someone new - a manager quit and a buddy is
-        taking over - or bring in a second commissioner.
+        Rarely needed - a manager quit and a buddy is taking over. When they accept, the team
+        is theirs: the old manager is out of the league, and the team keeps its record. One
+        person per invite. Handing over your own team? Name a co-commissioner first.
       </p>
-      <div className="pp-grid-2">
-        <div className="pp-field">
-          <label className="pp-label">Joining As</label>
-          <select className="pp-select" value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="manager">Manager of an existing team</option>
-            <option value="commissioner">Another commissioner</option>
-          </select>
-        </div>
-        {role === "manager" ? (
-          <div className="pp-field">
-            <label className="pp-label">Which Team</label>
-            <select className="pp-select" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
-              <option value="">Select a team...</option>
-              {state.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </div>
-        ) : null}
+      <div className="pp-field">
+        <label className="pp-label">Which Team</label>
+        <select className="pp-select" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+          <option value="">Select a team...</option>
+          {state.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
       </div>
       <button
         className="pp-btn pp-btn-sm"
-        disabled={role === "manager" && !teamId}
-        onClick={() => issue(role === "manager" ? teamId : null, role)}
+        disabled={!teamId}
+        onClick={() => issue(teamId, "manager")}
       >
         Create This Invite
       </button>
@@ -1065,6 +1111,8 @@ export function CommSetupScreen(props) {
         invites={props.invites}
         onCreateInvite={props.onCreateInvite}
         onRevokeInvite={props.onRevokeInvite}
+        onNameCoCommissioner={props.onNameCoCommissioner}
+        myTeamId={props.myTeamId}
       />
       {isTable(props.state) ? null : (
         <CommTeamsPanel
@@ -1145,6 +1193,7 @@ export function CommissionerTab(props) {
           onSetSeat={props.onSetSeat}
           lobbyOps={props.lobbyOps}
           myTeamId={props.myTeamId}
+          onNameCoCommissioner={props.onNameCoCommissioner}
         />
       ) : null}
       <CommSchemeStatusPanel state={props.state} loadSchemeStatus={props.loadSchemeStatus} />
@@ -1157,7 +1206,7 @@ export function CommissionerTab(props) {
       {openSub === "roster-mgmt" && <CommManageRostersPanel state={props.state} onSwap={props.onSwap} onMoveStarter={props.onMoveStarter} onSubmitScheme={props.onSubmitScheme} />}
       {openSub === "scoring" && <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />}
       {openSub === "playoffs" && <CommPlayoffsPanel state={props.state} onSave={props.onSavePlayoffSettings} />}
-      {openSub === "invite" && <CommInvitePanel state={props.state} invites={props.invites} onCreateInvite={props.onCreateInvite} onRevokeInvite={props.onRevokeInvite} />}
+      {openSub === "invite" && <CommInvitePanel state={props.state} invites={props.invites} onCreateInvite={props.onCreateInvite} onRevokeInvite={props.onRevokeInvite} onNameCoCommissioner={props.onNameCoCommissioner} myTeamId={props.myTeamId} />}
       {openSub === "delete" && <CommDeleteLeaguePanel state={props.state} onDeleteLeague={props.onDeleteLeague} />}
     </div>
   );

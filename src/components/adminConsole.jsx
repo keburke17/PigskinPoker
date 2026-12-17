@@ -628,6 +628,8 @@ function FixIt({ data, store, leagueId, onDone }) {
 
       <ClockTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
+      <MakeCommissionerTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
+
       <LiveNumbersTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
       <LineupLockTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
@@ -1095,6 +1097,46 @@ function LocksTool({ data, store, leagueId, onDone }) {
         </>
       )}
       {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: 8 }}>{msg.text}</p> : null}
+    </div>
+  );
+}
+
+/* Scott, 2026-12-17: a league whose commissioner has disappeared without naming a
+ * co-commissioner. Pick a manager; they become a commissioner and keep their team. They can
+ * then hand the old commissioner's team to somebody new, which takes the old one out. */
+function MakeCommissionerTool({ data, store, leagueId, onDone }) {
+  const [teamId, setTeamId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const members = data.members || [];
+  const commissioners = members.filter((m) => m.role === "commissioner");
+  const managers = members.filter((m) => m.role === "manager" && m.teamId);
+  const make = async () => {
+    const m = managers.find((x) => x.teamId === teamId);
+    if (!m || !globalThis.confirm?.("Make " + m.team + "'s manager (" + m.email + ") a commissioner of this league?\n\nThey keep their team. The league's activity log will say an admin did it.")) return;
+    setBusy(true); setMsg(null);
+    const r = await store.adminSetCommissioner(leagueId, teamId);
+    setBusy(false);
+    setMsg(r?.ok ? { good: true, text: m.team + "'s manager is now a commissioner." } : { good: false, text: "Not changed: " + (r?.message || "unknown error") });
+    if (r?.ok) setTeamId("");
+    onDone();
+  };
+  return (
+    <div className="pp-card">
+      <h3 className="pp-h3">Make Commissioner</h3>
+      <p className="pp-sub" style={{ marginBottom: 8 }}>
+        For a league whose commissioner has disappeared. Commissioner now:{" "}
+        {commissioners.length ? commissioners.map((c) => c.email + (c.team ? " (" + c.team + ")" : "")).join(", ") : "nobody"}.
+        The new one keeps their team, and can then hand the old commissioner&apos;s team to someone new.
+      </p>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <select className="pp-select" style={{ flex: 1, minWidth: 180 }} value={teamId} disabled={busy} onChange={(e) => setTeamId(e.target.value)}>
+          <option value="">Pick a manager...</option>
+          {managers.map((m) => <option key={m.teamId} value={m.teamId}>{m.team + " - " + m.email}</option>)}
+        </select>
+        <button className="pp-btn pp-btn-sm" disabled={busy || !teamId} onClick={make}>Make Commissioner</button>
+      </div>
+      {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")}>{msg.text}</p> : null}
     </div>
   );
 }

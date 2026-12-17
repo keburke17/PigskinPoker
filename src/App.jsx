@@ -500,6 +500,7 @@ export default function App() {
   const onAddTeam = (name) => ops.addTeam(name);
   const onRenameTeam = (id, name) => onRenameMyTeam(id, name);
   const onRemoveTeam = (id) => ops.removeTeam(id);
+  const onNameCoCommissioner = (id) => ops.nameCoCommissioner(id);
 
   /* No player pool handlers since 2026-12-11 (OQ-41, step #8c; Scott: "the commissioner
    * should also not have access to create players or mark them as out or IR"). Adding,
@@ -686,7 +687,38 @@ export default function App() {
    *
    *   - SIGNED IN, at a fresh deployment with no leagues in it at all. There is no
    *     bootstrap script to run any more - a league is created in the app, by whoever
-   *     will own it. */
+   *     will own it.
+   *
+   *   - SIGNED IN, at a league address that is not theirs (Scott, 2026-12-17) - nearly
+   *     always somebody taken out of a league (a hand-over, a removal, a commissioner
+   *     stepping down) tapping an old email or bookmark. They get a plain "not in this
+   *     league" and the way back to their own, not the set-up words below. */
+  if (noLeague && account && routeLeagueId) {
+    return (
+      <div className="pp-root">
+        <div className="pp-login-wrap">
+          <div className="pp-login-card">
+            <div style={{ textAlign: "center", marginBottom: 14 }}>
+              <div className="pp-eyebrow">Week to Week</div>
+              <h1 className="pp-h1" style={{ fontSize: 26 }}>You&apos;re not in this league</h1>
+            </div>
+            <div className="pp-card">
+              <p className="pp-sub" style={{ marginBottom: 10 }}>
+                This league isn&apos;t one of yours anymore - or the link is old. Your other
+                leagues are right where you left them.
+              </p>
+              <p className="pp-sub" style={{ marginBottom: 10 }}>
+                Think you should be in it? Ask the commissioner for an invite.
+              </p>
+              <button className="pp-btn pp-btn-gold" onClick={() => go({ name: "home" })}>
+                Back to My Leagues
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (noLeague) {
     return (
       <div className="pp-root">
@@ -1127,6 +1159,7 @@ export default function App() {
               onSetSeat={onSetSeat} lobbyOps={lobbyOps} myTeamId={myTeam ? myTeam.id : null}
               onAddTeam={onAddTeam} onRenameTeam={onRenameTeam} onRemoveTeam={onRemoveTeam}
               invites={invites} onCreateInvite={onCreateInvite} onRevokeInvite={onRevokeInvite}
+              onNameCoCommissioner={onNameCoCommissioner}
               onSwap={onSwap} onMoveStarter={onMoveStarter} onSubmitScheme={onSubmitScheme}
               onSetSeasonStart={onSetSeasonStart} loadStartWeeks={loadStartWeeks}
               loadSchemeStatus={store.schemeStatus}

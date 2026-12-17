@@ -534,6 +534,7 @@ export function createSupabaseStore(config) {
     adminSetPlayerLock: (leagueId, teamId, playerId, locked) =>
       callWithAccount("adminSetPlayerLock", { leagueId, teamId, playerId, locked }),
     adminSetLiveStats: (leagueId, enabled) => callWithAccount("adminSetLiveStats", { leagueId, enabled }),
+    adminSetCommissioner: (leagueId, teamId) => callWithAccount("adminSetCommissioner", { leagueId, teamId }),
     /* OQ-41, step #8c (2026-12-11). `change` is { action, playerId, name, position, team, status }. */
     adminSetNflWeek: (leagueId, nflWeek) => callWithAccount("adminSetNflWeek", { leagueId, nflWeek }),
     adminPoolPlayer: (leagueId, change) => callWithAccount("adminPoolPlayer", { leagueId, ...change }),
@@ -598,6 +599,7 @@ export function createSupabaseStore(config) {
      * and each commissioner screen sends only its own change. */
     addTeam: (name) => call("addTeam", { name }),
     removeTeam: (teamId) => call("removeTeam", { teamId }),
+    nameCoCommissioner: (teamId) => call("nameCoCommissioner", { teamId }),
     setScoring: (config) => call("setScoring", { config }),
     setPlayoffSettings: (settings) => call("setPlayoffSettings", settings),
   };
