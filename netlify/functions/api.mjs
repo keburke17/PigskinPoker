@@ -150,12 +150,9 @@ const ROUTES = {
   setTimeZone: (db, p) => ops.setTimeZone(db, p),
   /* Issue #75: sit out, come back, leave or rejoin a table. */
   setSeat: (db, p) => ops.setSeat(db, p),
-  /* OQ-39: the table's lobby - who sits in, the line's order, I'm In and Hold Back, and
-   * the dealer removing a player. */
-  setTableFill: (db, p) => ops.setTableFill(db, p),
+  /* The Weekly league's size and the commissioner removing a player. The line's routes
+   * (fill choice, reorder, I'm In, Hold Back) went with the line, Scott 2026-12-16. */
   setTableSeats: (db, p) => ops.setTableSeats(db, p),
-  reorderLobby: (db, p) => ops.reorderLobby(db, p),
-  setLobbyFlag: (db, p) => ops.setLobbyFlag(db, p),
   removeFromTable: (db, p) => ops.removeFromTable(db, p),
   /* OQ-37, Last Digit: read the season's NFL scores for the board, and hand out teams -
    * at random, or one player at a time. The last two are commissioner-only on the server. */

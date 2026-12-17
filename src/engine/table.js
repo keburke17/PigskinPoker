@@ -15,23 +15,25 @@
  * test fixture, every parity replay - is a season.
  *
  *   _meta.mode           "season" | "table"
- *   _meta.tableSeats     the most in one hand, 2..12, or null for a season
+ *   _meta.tableSeats     the league size, 2..12, or null for a season (see below)
  *   _meta.seats          { [teamId]: "seated" | "waiting" | "sitting_out" | "left" }
  *   _meta.seatedTeamIds  the snapshot the deal took, once the hand has been dealt. Before
  *                        the deal it is ignored and the hand is worked out here.
- *   _meta.tableFill      "dealer" | "line" | "player" - who sits in from the lobby
+ *   _meta.tableFill      "dealer" | "line" | "player" - OQ-39's fill choice, NO LONGER READ
  *   _meta.lobby          { [teamId]: { order, ready, hold, removed } }
  *
- * THE LOBBY (OQ-39, Scott 2026-11-12). The 12 counts the HAND, not the membership. Anyone
- * invited is a member; whoever is not in the next hand is in the lobby - waiting in line,
- * or sitting out. At the deal, open seats fill from the line according to `tableFill`:
+ * THE LEAGUE SIZE (Scott 2026-12-16, replacing OQ-39's line). `tableSeats` is the most
+ * MEMBERS the league has - every team that has not left - and so the most in any one week.
+ * Sitting out keeps your spot: you are out from the next week not yet dealt, and I'm Back
+ * puts you straight back in. Only leaving, or being removed, opens a spot; the commissioner
+ * fills it with an invite, and whoever redeems it is in from the next week dealt. There is
+ * no line to join and no choice of how a line fills.
  *
- *   dealer   nobody sits in unless the dealer deals them in by hand
- *   line     open seats fill from the front of the line (the default)
- *   player   players in line who said "I'm In" fill open seats, in line order
- *
- * The line is kept under all three, so a dealer who switches to "line" mid-season finds
- * it already there. A player the dealer is holding back is skipped by the fill.
+ * WHAT IS LEFT OF THE LINE. A league made before the change may still hold somebody
+ * "waiting" (seat `waiting`, a place in `_meta.lobby`). They are dealt in front first as
+ * places allow, whatever `tableFill` and the old I'm In / Hold Back flags say - nobody can
+ * see or change those any more. The server only puts somebody in line now if a week has
+ * no room for them, which a league within its size never hits.
  */
 
 import { periodLabel } from "./helpers.js";
@@ -50,7 +52,8 @@ export const SEAT_STATES = Object.freeze([SEAT.SEATED, SEAT.WAITING, SEAT.SITTIN
 export const TABLE_SEATS_MIN = 2;
 export const TABLE_SEATS_MAX = 12;
 
-/* Who moves people from the lobby into an open seat (OQ-39). */
+/* Who moved people from the lobby into an open seat (OQ-39). Not a choice since 2026-12-16
+ * (see the header); the column and the creation route still carry it. */
 export const TABLE_FILL = Object.freeze({ DEALER: "dealer", LINE: "line", PLAYER: "player" });
 export const TABLE_FILLS = Object.freeze([TABLE_FILL.DEALER, TABLE_FILL.LINE, TABLE_FILL.PLAYER]);
 export const TABLE_FILL_DEFAULT = TABLE_FILL.LINE;
@@ -128,23 +131,30 @@ export function lobbyLine(state) {
 }
 
 /**
- * Who the deal will fill in from the line under this table's setting: as many as there are
- * open seats, from the front, skipping anybody the dealer is holding back - and, when the
- * players choose, anybody who has not said "I'm In". Nobody when the dealer does it by hand.
+ * Members: every team that has not left or been removed. This is what the league size
+ * counts (Scott, 2026-12-16) - a player sitting out still holds a spot, and a team removed
+ * mid-week is already off it while it plays that week out.
+ */
+export function memberIds(state) {
+  return (state.teams || []).filter((t) => seatOf(state, t.id) !== SEAT.LEFT).map((t) => t.id);
+}
+
+/** How many more teams can join before the league is full. */
+export function spotsOpen(state) {
+  const size = tableSeats(state);
+  return size == null ? 0 : Math.max(0, size - memberIds(state).length);
+}
+
+/**
+ * Who the deal puts in from what is left of the old line (see the header): as many as the
+ * week has room for, front first. Since 2026-12-16 nobody is held back and nobody has to
+ * say I'm In - there is no screen left to do either.
  */
 export function autoSeatIds(state) {
   if (!isTable(state)) return [];
-  const fill = tableFill(state);
-  if (fill === TABLE_FILL.DEALER) return [];
   const open = seatsFree(state);
   if (open < 1) return [];
-  return lobbyLine(state)
-    .filter((id) => {
-      const l = lobbyOf(state, id);
-      if (l.hold) return false;
-      return fill === TABLE_FILL.PLAYER ? l.ready : true;
-    })
-    .slice(0, open);
+  return lobbyLine(state).slice(0, open);
 }
 
 function handIsDealt(state) {

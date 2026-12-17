@@ -493,7 +493,7 @@ export default function App() {
   const onSetTimeZone = (tz) => ops.setTimeZone(tz);
   const onSetSeat = (teamId, seat) => ops.setSeat(teamId, seat);
   /* OQ-39: the table's lobby. One object so the Dealer tab can hand it down whole. */
-  const lobbyOps = { seats: ops.setTableSeats, fill: ops.setTableFill, reorder: ops.reorderLobby, flag: ops.setLobbyFlag, remove: ops.removeFromTable };
+  const lobbyOps = { seats: ops.setTableSeats, remove: ops.removeFromTable };
 
   /* ---- commissioner: teams ---- */
   /* One save each since 2026-12-11 (OQ-41, step #10) - not the whole-league save. */

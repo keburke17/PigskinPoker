@@ -80,7 +80,8 @@ import {
   lobbyOf,
   seatOf,
   seatsFree,
-  seatsTaken,
+  memberIds,
+  spotsOpen,
   tableSeats,
   tableDealProblem,
   TABLE_FILLS,
@@ -497,10 +498,10 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
   const lastDigit = mode === LAST_DIGIT;
   const seatCount = table ? Number(seats) : null;
   if (table && !(Number.isInteger(seatCount) && seatCount >= TABLE_SEATS_MIN && seatCount <= TABLE_SEATS_MAX)) {
-    return fail(400, "A weekly league plays " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " players a week.");
+    return fail(400, "A weekly league is " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " teams.");
   }
-  /* OQ-39. Who sits in from the lobby. Optional - a table made without saying gets the
-   * line, first come first seated - and the dealer can change it any time (setTableFill). */
+  /* OQ-39's fill choice, still stored but no longer read or offered (Scott, 2026-12-16 -
+   * there is no line). Optional, and the old default when left out. */
   const fillMode = table ? (fill == null ? TABLE_FILL_DEFAULT : fill) : null;
   if (table && !TABLE_FILLS.includes(fillMode)) return fail(400, "Unknown way to fill open spots.");
   const firstWeek = lastDigit ? Number(startWeek) : null;
@@ -727,22 +728,25 @@ function backOfLine(view) {
 const OFF_THE_LINE = { lobby_order: null, lobby_ready: false, lobby_hold: false };
 
 /**
- * Deal in, join the line, sit out, leave.
+ * In, sit out, come back, leave.
  *
- * OQ-39 (Scott, 2026-11-12) rewrote what a seat is. The 12 counts the HAND: at most
- * `table_seats` are dealt in, and everybody else is in the lobby - waiting in line, or
- * sitting out. So:
+ * Scott, 2026-12-16, replacing OQ-39's line: `table_seats` is the LEAGUE SIZE - the most
+ * members, every team that has not left - and sitting out keeps your spot. So:
  *
- *   seated       in the next hand. ONLY THE DEALER puts somebody here by hand, and only
- *                into an open seat; otherwise it is the deal filling seats from the line.
- *   waiting      in the line. A player joins it themselves (coming back from sitting out
- *                or leaving), or the dealer puts them there. Always at the back.
- *   sitting_out  in the lobby, not in line. A player's own choice, or the dealer's.
- *   left         gone from the table, record kept, membership kept. See removeFromTable
- *                for the dealer taking somebody out of the league as well.
+ *   seated       in the next week. A player sitting out comes straight back here (I'm
+ *                Back), by their own tap or the commissioner's Put Back In.
+ *   sitting_out  out from the next week not yet dealt, spot kept. The player's own
+ *                choice, or the commissioner's.
+ *   left         gone, record kept, membership kept. Coming back from here takes a
+ *                spot, so it is refused when the league is full. See removeFromTable
+ *                for the commissioner taking somebody out of the league as well.
+ *   waiting      only what is left of the old line (src/engine/table.js). Asking for it
+ *                is read as asking to come back in, which is what the old I'm Back and
+ *                Back in Line buttons meant. Somebody lands here only when the week has
+ *                no room for them, which a league within its size never hits.
  *
- * Any phase. The hand in progress is the snapshot the deal took, so a change made
- * mid-hand applies from the next deal, and nobody is pulled out of cards they hold.
+ * Any phase. The week in progress is the snapshot the deal took, so a change made
+ * mid-week applies from the next deal, and nobody is pulled out of a roster they hold.
  */
 export async function setSeat(db, { leagueId, token, teamId, seat }) {
   const ctx = await context(db, leagueId, token);
@@ -761,32 +765,32 @@ export async function setSeat(db, { leagueId, token, teamId, seat }) {
       : "The commissioner removed you from this league.", { reason: "removed" });
   }
   const from = seatOf(ctx.view, teamId);
-  if (from === seat) return good({ view: ctx.view });
+  const want = seat === SEAT.WAITING ? SEAT.SEATED : seat;
+  if (from === want) return good({ view: ctx.view });
 
   let update;
-  if (seat === SEAT.SEATED) {
-    if (!dealer) return fail(403, "Only the commissioner can put a player in. Join the line and you will get in when it is your turn.");
-    if (seatsFree(ctx.view) < 1) {
-      return fail(409, "Next week is full - sit somebody out first.", { reason: "full" });
+  if (want === SEAT.SEATED) {
+    if (from === SEAT.WAITING && !dealer) {
+      return fail(409, "You're in as soon as next week has room - nothing to do until then.", { reason: "full" });
     }
-    update = { seat, ...OFF_THE_LINE };
-  } else if (seat === SEAT.WAITING) {
-    /* Somebody coming back of their own accord has said they want in; somebody the dealer
-     * puts back in line has not, which only matters when players choose for themselves. */
-    update = { seat, lobby_order: backOfLine(ctx.view), lobby_ready: !dealer || ctx.session.teamId === team.id, lobby_hold: false };
+    if (from === SEAT.LEFT && spotsOpen(ctx.view) < 1) {
+      const size = tableSeats(ctx.view);
+      return fail(409, "The league is full - all " + size + " spots are taken.", { reason: "full" });
+    }
+    if (seatsFree(ctx.view) >= 1) update = { seat: SEAT.SEATED, ...OFF_THE_LINE };
+    else if (from === SEAT.WAITING) return fail(409, "Next week is full - sit somebody out first.", { reason: "full" });
+    else update = { seat: SEAT.WAITING, lobby_order: backOfLine(ctx.view), lobby_ready: true, lobby_hold: false };
   } else {
-    update = { seat, ...OFF_THE_LINE };
+    update = { seat: want, ...OFF_THE_LINE };
   }
 
   const { error } = await db.from("teams").update(update).eq("id", team.id);
   if (error) return fail(500, error.message);
 
-  const verb = {
-    [SEAT.SEATED]: "was put in",
-    [SEAT.WAITING]: from === SEAT.LEFT ? "came back" : "joined the line",
-    [SEAT.SITTING_OUT]: "is sitting out",
-    [SEAT.LEFT]: "left the league",
-  }[seat];
+  const verb = update.seat === SEAT.WAITING ? "came back, and is in as soon as a week has room"
+    : update.seat === SEAT.SEATED ? (from === SEAT.LEFT ? "came back" : from === SEAT.SITTING_OUT ? "is back in" : "was put in")
+      : update.seat === SEAT.SITTING_OUT ? "is sitting out"
+        : "left the league";
   await logSeat(db, ctx, team, verb);
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
@@ -806,7 +810,7 @@ async function logSeat(db, ctx, team, verb) {
 async function dealerContext(db, leagueId, token) {
   const ctx = await context(db, leagueId, token);
   if (ctx.error) return { error: ctx.error };
-  if (!isTable(ctx.view)) return { error: fail(400, "Only a weekly league has a line.") };
+  if (!isTable(ctx.view)) return { error: fail(400, "Only a weekly league has this.") };
   if (!isCommissioner(ctx.session)) {
     return { error: fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error) };
   }
@@ -814,50 +818,27 @@ async function dealerContext(db, leagueId, token) {
 }
 
 /**
- * OQ-39. How the table fills its open seats at the deal: "dealer" (by hand), "line"
- * (first come, first seated - the default) or "player" (whoever said I'm In, in line
- * order). The dealer can change it any time; the line is kept under all three, so
- * switching never loses anybody's place.
- */
-export async function setTableFill(db, { leagueId, token, fill }) {
-  const { ctx, error: refused } = await dealerContext(db, leagueId, token);
-  if (refused) return refused;
-  if (!TABLE_FILLS.includes(fill)) return fail(400, "Unknown way to fill open spots.");
-  const { error } = await db.from("leagues").update({ table_fill: fill }).eq("id", leagueId);
-  if (error) return fail(500, error.message);
-  const words = { dealer: "the commissioner picks", line: "next in line", player: "players opt in" };
-  await db.from("events").insert({
-    season_id: ctx.rows.seasons[0].id,
-    period_id: ctx.period?.id ?? null,
-    type: "seat",
-    text: "How players get in each week: " + words[fill] + ".",
-  });
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
-}
-
-/**
- * How many play in a week at this table, changed after it opened (Scott, 2026-12-01):
- * "if I originally set 10 teams, but now want an 11th, I should be able to add max up to
- * 12". Anyone invited already joins the lobby whatever the limit (OQ-39), so raising it
- * simply opens seats that fill from the lobby at the next deal, the way the dealer
- * chose. It never touches the week being played - that week's players are the deal's
- * snapshot, not this number.
+ * The league size, changed after it opened (Scott, 2026-12-01): "if I originally set 10
+ * teams, but now want an 11th, I should be able to add max up to 12". Since 2026-12-16
+ * it counts members, not players a week, so raising it opens spots for invites, and it
+ * never touches the week being played - that week's players are the deal's snapshot.
  *
- * It cannot go below the players already seated for next week: the deal refuses a week
- * with more seated than the limit, and on the clock that would leave the table stuck.
- * The dealer sits someone out first. Weekly only - a season's team count is OQ-35's and
- * closes at its first deal.
+ * It cannot go below the members already in: a player sitting out keeps their spot, so
+ * only somebody leaving brings the count down. Weekly only - a season's team count is
+ * OQ-35's and closes at its first deal.
  */
 export async function setTableSeats(db, { leagueId, token, seats }) {
   const { ctx, error: refused } = await dealerContext(db, leagueId, token);
   if (refused) return refused;
   const n = Number(seats);
   if (!(Number.isInteger(n) && n >= TABLE_SEATS_MIN && n <= TABLE_SEATS_MAX)) {
-    return fail(400, "A weekly league plays " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " players a week.");
+    return fail(400, "A weekly league is " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " teams.");
   }
-  const seatedNow = seatsTaken(ctx.view);
-  if (n < seatedNow) {
-    return fail(409, seatedNow + " players are in for next week - sit somebody out before going down to " + n + ".", { reason: "seated" });
+  /* Since 2026-12-16 the number is the league size, so it cannot go below the members -
+   * sitting out keeps a spot, so they count. Only a team leaving brings it down. */
+  const members = memberIds(ctx.view).length;
+  if (n < members) {
+    return fail(409, "The league has " + members + " teams - one has to leave before going down to " + n + ".", { reason: "seated" });
   }
   const before = tableSeats(ctx.view);
   if (n === before) return good({ view: ctx.view });
@@ -867,58 +848,8 @@ export async function setTableSeats(db, { leagueId, token, seats }) {
     season_id: ctx.rows.seasons[0].id,
     period_id: ctx.period?.id ?? null,
     type: "seat",
-    text: "Players each week: " + before + " -> " + n + ", from next week.",
+    text: "League size: " + before + " -> " + n + " teams.",
   });
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
-}
-
-/**
- * OQ-39. The dealer puts the line in a new order. `order` is every waiting player's id,
- * front first - all of them, so two dealers reordering at once cannot leave somebody with
- * no place. Refused if the line has changed underneath it.
- */
-export async function reorderLobby(db, { leagueId, token, order }) {
-  const { ctx, error: refused } = await dealerContext(db, leagueId, token);
-  if (refused) return refused;
-  const line = lobbyLine(ctx.view);
-  const wanted = Array.isArray(order) ? order : [];
-  const same = wanted.length === line.length && new Set(wanted).size === line.length &&
-    wanted.every((id) => line.includes(id));
-  if (!same) {
-    return fail(409, "The line changed while you were moving it - here it is as it stands now.", {
-      reason: "stale", view: ctx.view,
-    });
-  }
-  for (let i = 0; i < wanted.length; i += 1) {
-    const team = teamRow(ctx.rows, wanted[i]);
-    const { error } = await db.from("teams").update({ lobby_order: i + 1 }).eq("id", team.id);
-    if (error) return fail(500, error.message);
-  }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
-}
-
-/**
- * OQ-39. A flag on somebody waiting in line.
- *
- *   ready  "I'm In" - the player's own say (or the dealer's), read when players choose
- *   hold   the dealer holding somebody back from the automatic fill
- */
-export async function setLobbyFlag(db, { leagueId, token, teamId, flag, value }) {
-  const ctx = await context(db, leagueId, token);
-  if (ctx.error) return ctx.error;
-  if (!isTable(ctx.view)) return fail(400, "Only a weekly league has a line.");
-  if (!["ready", "hold"].includes(flag)) return fail(400, "Unknown lobby setting.");
-  const team = teamRow(ctx.rows, teamId);
-  if (!team || !team.active) return fail(404, "Unknown player.");
-  if (flag === "hold" && !isCommissioner(ctx.session)) {
-    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
-  }
-  if (!canActForTeam(ctx.session, team.id)) {
-    return fail(AUTH_ERRORS.notYourTeam.status, AUTH_ERRORS.notYourTeam.error);
-  }
-  if (seatOf(ctx.view, teamId) !== SEAT.WAITING) return fail(409, "Only somebody waiting in line has that.");
-  const { error } = await db.from("teams").update({ ["lobby_" + flag]: Boolean(value) }).eq("id", team.id);
-  if (error) return fail(500, error.message);
   return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
 }
 
@@ -1414,10 +1345,11 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
   const { data: me } = await db.from("profiles").select("first_name, last_name").eq("user_id", user.id).maybeSingle();
   const startName = cleanTeamName(teamName) || (me?.first_name ? cleanTeamName(me.first_name + "'s Team") : "") || defaultTeamName(user);
 
-  /* AN INVITE THAT NAMES NO TEAM MAKES ONE. At a table that is joining the LOBBY, at the
-   * back of the line (OQ-39): never refused for being full, because the 12 counts the
-   * hand, not the membership. Somebody the dealer removed gets their old team back,
-   * record and all. In a season (OQ-35) it is joining the league, refused at
+  /* AN INVITE THAT NAMES NO TEAM MAKES ONE. In a Weekly league that takes one of the
+   * league's spots (Scott, 2026-12-16 - it used to join a line, OQ-39), so it is refused
+   * when the league is full; the new team is in from the next week dealt. Somebody the
+   * commissioner removed gets their old team back, record and all. In a season (OQ-35)
+   * it is joining the league, refused at
    * SEASON_TEAMS_MAX and once Week 1 has been dealt - the standings ladder is worth as
    * many points as there are teams, so a team arriving mid-season would change what
    * every later week is worth. A refusal does not use the invite up. */
@@ -1427,8 +1359,16 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
     const view = rows ? hydrate(rows) : null;
     if (!view) return fail(410, "That invite has no team to give you - ask for a new one.");
     if (isTable(view)) {
+      if (spotsOpen(view) < 1) {
+        const size = tableSeats(view);
+        return fail(409, "That league is full - all " + size + " spots are taken. Ask the commissioner to tell you when one opens; this invite will still work then.", { reason: "full" });
+      }
       const back = (rows.teams ?? []).find((t) => t.removed_user_id === user.id);
-      const place = { seat: SEAT.WAITING, lobby_order: backOfLine(view), lobby_ready: true, lobby_hold: false };
+      /* In from the next week dealt. Straight in, unless the week somehow has no room
+       * (a league still carrying somebody from the old line), when they wait for one. */
+      const place = seatsFree(view) >= 1
+        ? { seat: SEAT.SEATED, ...OFF_THE_LINE }
+        : { seat: SEAT.WAITING, lobby_order: backOfLine(view), lobby_ready: true, lobby_hold: false };
       if (back) {
         const { error: backError } = await db.from("teams")
           .update({ ...place, removed_at: null, removed_user_id: null }).eq("id", back.id);
@@ -3938,6 +3878,10 @@ export async function addTeam(db, { leagueId, token, name }) {
   const cap = seasonCap(ctx.rows.leagues[0]);
   if (!isTable(ctx.view) && ctx.view.teams.length >= cap) {
     return fail(400, "This league takes at most " + cap + " teams.");
+  }
+  /* A Weekly league's size counts members since 2026-12-16, sitting out included. */
+  if (isTable(ctx.view) && spotsOpen(ctx.view) < 1) {
+    return fail(400, "This league is full - all " + tableSeats(ctx.view) + " spots are taken.");
   }
   const blob = JSON.parse(JSON.stringify(ctx.view));
   blob.teams.push({

@@ -557,14 +557,11 @@ export function createSupabaseStore(config) {
     schemeStatus: () => call("schemeStatus", {}),
     setNotifyMembers: (enabled) => call("setNotifyMembers", { enabled }),
     setTimeZone: (tz) => call("setTimeZone", { tz }),
-    /* Issue #75 / OQ-39: "seated", "waiting", "sitting_out" or "left", for your own seat -
-     * or anybody's, if you are the dealer. Only the dealer can seat somebody by hand. */
+    /* Issue #75: "seated", "sitting_out" or "left", for your own team - or anybody's, if you
+     * are the commissioner. "waiting" is read as "seated" (2026-12-16, no line any more). */
     setSeat: (teamId, seat) => call("setSeat", { teamId, seat }),
-    /* OQ-39, the lobby. All dealer-only except "ready", which is a player's own I'm In. */
-    setTableFill: (fill) => call("setTableFill", { fill }),
+    /* The Weekly league's size, and removing a player - both commissioner-only. */
     setTableSeats: (seats) => call("setTableSeats", { seats }),
-    reorderLobby: (order) => call("reorderLobby", { order }),
-    setLobbyFlag: (teamId, flag, value) => call("setLobbyFlag", { teamId, flag, value }),
     removeFromTable: (teamId) => call("removeFromTable", { teamId }),
     /* OQ-37, Last Digit. The scores are read through the server rather than straight from
      * nflverse, so the browser sees exactly the games the server's lock rule sees. */

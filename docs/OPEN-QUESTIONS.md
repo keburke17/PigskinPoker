@@ -2684,7 +2684,7 @@ ranks, and with none the deal and the picks are the artifact's own.
 
 ---
 
-### OQ-39. The table's lobby: 12 a hand, a line, and three ways to fill a seat. **[ANSWERED 2026-11-12 by Scott: from two rounds of mockups]**
+### OQ-39. The table's lobby: 12 a hand, a line, and three ways to fill a seat. **[ANSWERED 2026-11-12 by Scott: from two rounds of mockups. THE LINE WAS TAKEN OUT 2026-12-16 by Scott - see the end of this entry]**
 
 **The request.** A weekly table of 10 plays for six weeks; two people want out and two
 others want in. Or 10 play for a while and two more join later, making 12. "Since it is
@@ -2740,6 +2740,29 @@ byes (OQ-25) and statuses only - so that part would be new.
 - Kyle's step. **Apply it BEFORE merging, or at the same time**: the new code writes the new
 columns (`lobby_order` and friends) whenever somebody joins a table, so a table invite
 redeemed against the old schema fails. Season and Last Digit leagues never touch them.
+
+**2026-12-16, Scott: sitting out keeps your spot, and there is no line.** He spotted the
+problem with the line: with 12 playing and a 13th waiting, one week off handed your spot to
+the 13th, and I'm Back put you at the back of the line - possibly for the rest of the season.
+So everyone would keep playing just to hold their place. His answer, in his words "lets keep
+it simple. only leaving the league will open a spot":
+
+| Question | Answer |
+|---|---|
+| What does the commissioner's number count? | **Members** - the league size, 2-12, every team that has not left. It used to count players a week. |
+| Sitting out? | **Any week, spot kept.** Out from the next week not yet dealt (Week 2 dealt, sit out -> out for Week 3). I'm Back before that week is dealt and you play it; after, you're in from the week after. Straight back in - no line. |
+| The commissioner sitting someone out? | **Still allowed** (Scott: "if the commish needs to sit someone out they can"), and Put Back In. |
+| Waiting in line? | **Gone**, and with it the three fill choices, I'm In, Hold Back and reordering. "If someone was waiting in line, that person would have been interested in playing anyway - so the commish can simply just invite them", the way a traditional league fills a spot in the off season. |
+| What opens a spot? | **Only leaving, or being removed.** An invite to a full league is refused ("full - all 12 spots are taken"), and still works later. A team removed mid-week plays the week out, but its spot is open at once; a team invited that day is in from the next week. |
+| A sitter who never comes back? | The commissioner talks to them, or removes them. No automatic limit "for now". |
+| Leagues already over their size? | Scott: none exist. The code still deals anybody left in an old line front first as weeks have room, ignoring Hold Back and I'm In (nobody can see those now). |
+
+Picked from mockup A on the canvas (https://claude.ai/artifact/5gQ2c6GsQHoyR2FQdjz75h). No
+migration: `table_seats` is the same column with a new meaning, `table_fill` and the
+`lobby_*` columns stay but nothing offers or reads them, and the reorder, I'm In / Hold Back
+and fill-choice routes are gone. `src/engine/table.js` (`memberIds`, `spotsOpen`) holds the
+rule; `setSeat`, `setTableSeats`, `addTeam` and `redeemInvite` in `server/operations.js`
+enforce it.
 
 ### OQ-40. A week with a Wednesday game closes schemes on Wednesday. **[ANSWERED 2026-11-24 by Scott]**
 

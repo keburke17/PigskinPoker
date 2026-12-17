@@ -17,7 +17,7 @@ import {
   isTable,
   SEAT,
   seatOf,
-  seatsTaken,
+  spotsOpen,
   tableSeats,
   deepClone,
   defaultAdvancement,
@@ -645,8 +645,10 @@ function TableInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
       <h3 className="pp-h3">Invite Players</h3>
       <p className="pp-sub" style={{ marginBottom: 10 }}>
         One invite for the whole league: paste it in the group chat. Everyone who redeems it
-        joins with a team of their own. Up to {tableSeats(state)} play each week, and the
-        rest wait in line - Commish, Players is where you put them in.
+        joins with a team of their own, in from the next week dealt. Your league holds{" "}
+        {tableSeats(state)} teams -{" "}
+        <strong>{spotsOpen(state) === 0 ? "it's full" : spotsOpen(state) === 1 ? "1 spot open" : spotsOpen(state) + " spots open"}</strong>.
+        A spot opens when a team leaves or you remove one - sitting out keeps a team's spot.
       </p>
       <button className="pp-btn pp-btn-gold" onClick={issue}>Create Invite</button>
       {error ? <div className="pp-hint pp-hint-bad">{error}</div> : null}
@@ -849,13 +851,11 @@ export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
     return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const choices = [...new Set([start, ...(weeks || [])])].filter((w) => w >= start).sort((a, b) => a - b);
-  /* A Weekly table (2026-12-01) starts the same way. Its limit is Most players a week on
-   * the Lobby screen, and what counts is who would be dealt in - the seated plus whoever
-   * the line fills in - not everybody in the lobby. */
+  /* A Weekly league (2026-12-01) starts the same way. Its limit is the league size on the
+   * Players screen, and what counts is who would be dealt in - not a member sitting out. */
   const table = isTable(state);
   const joined = table ? periodTeamIds(state).length : state.teams.length;
   const most = table ? tableSeats(state) : maxTeamsOf(state);
-  const waiting = table ? state.teams.filter((t) => seatOf(state, t.id) === SEAT.WAITING).length - (joined - seatsTaken(state)) : 0;
   const changed = week !== start || (!table && cap !== maxTeamsOf(state));
   const save = async () => {
     setBusy(true);
@@ -869,7 +869,7 @@ export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
         <p className="pp-sub">
           Your league starts in <strong>Week {start}</strong>, the same week the NFL is playing:
           the first week is dealt automatically at <strong>6am Tuesday</strong> to everyone who is in
-          by then, plus whoever the line fills in - {joined} of {most} so far. It needs at least 2;
+          by then - {joined} of {most} so far. It needs at least 2;
           with fewer it moves to the next week by itself. After that, people keep joining and
           get in between weeks, as always.
         </p>
@@ -890,7 +890,6 @@ export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
           {table
             ? "The league starts anyway with whoever is in, and the rest can join any later week - or move the start later to wait for them."
             : "The league starts anyway with whoever has joined - or move the start later to wait for the rest."}
-          {waiting > 0 ? " " + waiting + " more " + (waiting === 1 ? "is" : "are") + " waiting in line and will not get in unless you put them in on the Players screen." : ""}
         </div>
       ) : null}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -1009,18 +1008,18 @@ function TableSetupChecklist({ state }) {
     {
       done: state.teams.filter((t) => seatOf(state, t.id) !== SEAT.LEFT).length > 1,
       label: "Invite players to your league",
-      note: "One invite for everybody. Each person who redeems it joins with a team of their own, and up to " + tableSeats(state) + " play each week.",
+      note: "One invite for everybody. Each person who redeems it joins with a team of their own. Your league holds up to " + tableSeats(state) + " teams.",
     },
     {
       done: false,
       label: "Week " + start + " deals itself",
-      note: "6am Tuesday of NFL Week " + start + ", to everyone in by then plus whoever the line fills in - " + seated + " so far. It needs at least " + TABLE_MIN_PLAYERS + "; move the start below if you want to wait for more.",
+      note: "6am Tuesday of NFL Week " + start + ", to everyone in by then - " + seated + " so far. It needs at least " + TABLE_MIN_PLAYERS + "; move the start below if you want to wait for more.",
     },
   ] : [
     {
       done: state.teams.filter((t) => seatOf(state, t.id) !== SEAT.LEFT).length > 1,
       label: "Invite players to your league",
-      note: "One invite for everybody. Each person who redeems it joins with a team of their own, and up to " + tableSeats(state) + " play each week.",
+      note: "One invite for everybody. Each person who redeems it joins with a team of their own. Your league holds up to " + tableSeats(state) + " teams.",
     },
     { done: !!(state._meta && state._meta.nflWeek), label: "Set the NFL week", note: "Optional - it is what the stats pull reads from." },
     {

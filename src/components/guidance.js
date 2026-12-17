@@ -172,7 +172,7 @@ function dealerStep(state) {
     return clockWillDeal(state)
       ? {
           headline: NAME + " is dealt for you at " + advanceDeadlineWords(state) + ".",
-          detail: "Nothing to press - the clock deals it to whoever is in then, filling open spots from the line the way you chose, refreshing the player pool first.",
+          detail: "Nothing to press - the clock deals it to everyone who is in then, refreshing the player pool first.",
           tab: "comm",
         }
       : {
@@ -228,12 +228,12 @@ function playerStep(state, team) {
     return seat === SEAT.SITTING_OUT
       ? {
           headline: "You are sitting out " + hand + ".",
-          detail: "You're not in line. Tap I'm Back on My Team to get in line for a spot.",
+          detail: "Your spot is saved. Tap I'm Back on My Team before it is dealt and you play it.",
           tab: "myteam",
         }
       : {
-          headline: "You are waiting in line for " + hand + ".",
-          detail: "My Team shows your place in line, and whether you'll get in.",
+          headline: "You're in as soon as a week has room.",
+          detail: "Nothing to do until then.",
           tab: "myteam",
         };
   }
@@ -254,8 +254,8 @@ function playerStep(state, team) {
       detail: seat === SEAT.SEATED
         ? "It was dealt before you got in. You are in next week."
         : seat === SEAT.WAITING
-          ? "It was dealt before you got a spot. You're waiting in line - My Team shows your place."
-          : "You were sitting out when it was dealt. Tap I'm Back on My Team to get in line for the next one.",
+          ? "It was dealt before there was room for you. You're in as soon as a week has room."
+          : "You were sitting out when it was dealt. Your spot is saved - tap I'm Back on My Team to play the next one.",
       tab: "myteam",
     };
   }
