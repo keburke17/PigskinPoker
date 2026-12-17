@@ -360,22 +360,9 @@ export function useLeague(store) {
     [store, immediate]
   );
 
-  /* OQ-39: the lobby. The server decides who may do what - the dealer, or a player for
-   * their own I'm In. */
+  /* The Weekly league's size and removing a player - the server checks it is the commissioner. */
   const setTableSeats = useCallback(
     (seats) => immediate("setTableSeats", () => store.setTableSeats(seats)),
-    [store, immediate]
-  );
-  const setTableFill = useCallback(
-    (fill) => immediate("setTableFill", () => store.setTableFill(fill)),
-    [store, immediate]
-  );
-  const reorderLobby = useCallback(
-    (order) => immediate("reorderLobby", () => store.reorderLobby(order)),
-    [store, immediate]
-  );
-  const setLobbyFlag = useCallback(
-    (teamId, flag, value) => immediate("setLobbyFlag:" + teamId, () => store.setLobbyFlag(teamId, flag, value)),
     [store, immediate]
   );
   const removeFromTable = useCallback(
@@ -430,10 +417,7 @@ export function useLeague(store) {
       setNotifyMembers,
       setTimeZone,
       setSeat,
-      setTableFill,
       setTableSeats,
-      reorderLobby,
-      setLobbyFlag,
       removeFromTable,
       dealLastDigitTeams,
       setLastDigitTeam,

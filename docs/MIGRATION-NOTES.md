@@ -2521,3 +2521,18 @@ purpose. Nothing new is stored and there is no migration - who was in each round
 is read back from the ranks a round's results carry (bracket first), and
 `periods.participant_team_ids` keeps meaning the bracket. A league already in its playoffs
 under the old rules starts dealing everybody from its next round.
+
+## Sitting out keeps your spot; the line is gone (2026-12-16, OQ-39 revisited)
+
+**Rules change, Scott's.** A Weekly league's `table_seats` now counts MEMBERS (every team
+not `left`), not players a week. Sitting out keeps the spot and I'm Back goes straight to
+`seated`; only leaving or a removal opens a spot, and `redeemInvite` / `addTeam` refuse a
+full league. `memberIds` and `spotsOpen` are new in `src/engine/table.js`; `autoSeatIds`
+now deals anybody still `waiting` front first, ignoring `table_fill`, `lobby_hold` and
+`lobby_ready`. `setSeat` reads a `waiting` request as "come back in". The routes
+`setTableFill`, `reorderLobby` and `setLobbyFlag` were removed with their screens.
+
+- No migration. The columns stay; `table_fill` is still validated at creation and stored.
+- Season and Last Digit leagues are untouched, and parity does not move.
+- `tests/table.test.js` and the table-mode block of `tests/server.test.js` changed from
+  asserting the line to asserting the new rule.

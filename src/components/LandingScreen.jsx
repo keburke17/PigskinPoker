@@ -16,7 +16,6 @@
 
 import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
-import { FILL_CHOICES } from "./table.jsx";
 import { TIME_ZONES, guessTimeZone } from "./timeZones.js";
 import { TABLE_SEATS_MAX } from "../engine/index.js";
 import { ChevronIcon, GAMES, GameIcon, TitleBall, accentForGame, badgeTone, iconForGame } from "./games.jsx";
@@ -60,10 +59,11 @@ export function LandingScreen({
   /* Issue #75: a season or a table, chosen once. A table also needs its seats and a
    * name for the dealer's own team, because the dealer plays at it. */
   const [leagueMode, setLeagueMode] = useState("season");
-  /* OQ-39: the most dealt into one hand (12, unless the dealer wants a smaller game),
-   * and who sits in from the lobby. */
+  /* The league size (12, unless the commissioner wants a smaller game) - members, not
+   * players a week, since 2026-12-16. The fill choice went with the line; the route still
+   * takes one, so it is sent as the old default. */
   const [seats, setSeats] = useState(12);
-  const [fill, setFill] = useState("line");
+  const fill = "line";
   const [myTeamName, setMyTeamName] = useState("");
   /* OQ-37, Last Digit: the week it starts in, and how teams are handed out. */
   const [startWeek, setStartWeek] = useState(() => nflWeekGuess());
@@ -321,7 +321,7 @@ export function LandingScreen({
                     ? "The same teams every week, a standings table, and playoffs at the end."
                     : leagueMode === "lastdigit"
                       ? "Everyone holds one NFL team for the season and scores the last digit of its real score every week. Most points after Week 18 wins. Up to 32 players."
-                      : "One week at a time. Players sit out a week or leave whenever they like, and the league keeps a tally of weeks won. No playoffs."}
+                      : "One week at a time. Players sit out a week whenever they like and keep their spot, and the league keeps a tally of weeks won. No playoffs."}
                 </p>
                 {closedMessage ? null : <div className="pp-field">
                   <label className="pp-label">{leagueMode === "lastdigit" ? "Game Name" : "League Name"}</label>
@@ -366,20 +366,13 @@ export function LandingScreen({
                 ) : leagueMode === "table" ? (
                   <>
                     <div className="pp-field">
-                      <label className="pp-label">Most Players In A Week</label>
+                      <label className="pp-label">League Size</label>
                       <select className="pp-input" value={seats} onChange={(e) => setSeats(Number(e.target.value))}>
                         {Array.from({ length: TABLE_SEATS_MAX - 1 }, (_, i) => i + 2).map((n) => (
-                          <option key={n} value={n}>{n} players{n === TABLE_SEATS_MAX ? " (the most)" : ""}</option>
+                          <option key={n} value={n}>{n} teams{n === TABLE_SEATS_MAX ? " (the most)" : ""}</option>
                         ))}
                       </select>
-                      <span className="pp-sub">The most who get a roster in one week. Anyone past that waits in line. You can raise or lower this later.</span>
-                    </div>
-                    <div className="pp-field">
-                      <label className="pp-label">How Players Get In Each Week</label>
-                      <select className="pp-input" value={fill} onChange={(e) => setFill(e.target.value)}>
-                        {FILL_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.title}</option>)}
-                      </select>
-                      <span className="pp-sub">{(FILL_CHOICES.find((c) => c.value === fill) || FILL_CHOICES[0]).body} Best for: {(FILL_CHOICES.find((c) => c.value === fill) || FILL_CHOICES[0]).best} You can change this any time.</span>
+                      <span className="pp-sub">The most teams in your league, yours included. Players can sit out any week and keep their spot; a spot opens when a team leaves. You can change this later.</span>
                     </div>
                     {/* Scott, 2026-12-01: a Weekly table picks its start week like a season. */}
                     <div className="pp-field">
@@ -394,7 +387,7 @@ export function LandingScreen({
                         <p className="pp-sub">{startOptions?.failed ? "The NFL schedule could not be read - try again in a minute." : startOptions ? "There is no week left this season to start a table in." : "Reading the NFL schedule..."}</p>
                       )}
                       <span className="pp-sub" style={{ display: "block", marginTop: 4 }}>
-                        The first week is dealt by itself at 6am that Tuesday to whoever is in - at least 2, or it moves a week later on its own. People can keep joining the lobby after that and come in between weeks. You can move the start later until it is dealt.
+                        The first week is dealt by itself at 6am that Tuesday to whoever is in - at least 2, or it moves a week later on its own. People can keep joining after that, up to your league size, and are in from the next week dealt. You can move the start later until it is dealt.
                       </span>
                     </div>
                     <div className="pp-field">

@@ -26,6 +26,8 @@ import {
   autoSeatIds,
   lobbyLine,
   nextHandTeamIds,
+  memberIds,
+  spotsOpen,
 } from "../src/engine/index.js";
 import { decomposeLeague } from "../src/storage/decompose.js";
 import { baseState, fillStats } from "./helpers/fixtures.js";
@@ -103,6 +105,17 @@ describe("seats", () => {
     const s = tableState(4, { seats: 5, seat: { team_1: SEAT.SITTING_OUT, team_2: SEAT.LEFT } });
     expect(seatsTaken(s)).toBe(2);
     expect(seatsFree(s)).toBe(3);
+  });
+
+  /* Scott, 2026-12-16: the size counts MEMBERS. Sitting out keeps your spot, so it still
+   * counts; leaving (or being removed, which is seat "left") opens one. */
+  it("counts members against the league size - sitting out keeps a spot, leaving opens one", () => {
+    const s = tableState(4, { seats: 4, seat: { team_1: SEAT.SITTING_OUT, team_2: SEAT.LEFT } });
+    expect(memberIds(s)).toEqual(["team_0", "team_1", "team_3"]);
+    expect(spotsOpen(s)).toBe(1);
+    s._meta.seats.team_2 = SEAT.SITTING_OUT;
+    expect(spotsOpen(s)).toBe(0);
+    expect(spotsOpen(baseState(3))).toBe(0); // a season is not asked
   });
 
   it("refuses a hand bigger than the table deals", () => {
@@ -236,7 +249,9 @@ describe("what a table says, and what a season still says", async () => {
   });
 });
 
-/* OQ-39 (Scott, 2026-11-12). The lobby: whoever is not in the next hand waits in it, in a
+/* OQ-39 (Scott, 2026-11-12) gave the Weekly game a line; Scott took it away on 2026-12-16.
+ * What is left of it - anybody a league still has waiting - is what these pin. Originally:
+ * whoever is not in the next hand waits in it, in a
  * line, and the table's setting decides who moves from the line into an open seat. */
 describe("the lobby", () => {
   const W = SEAT.WAITING;
@@ -264,27 +279,14 @@ describe("the lobby", () => {
     expect(periodTeamIds(s)).toEqual(["team_0", "team_1", "team_3", "team_4"]);
   });
 
-  it("skips anybody the dealer is holding back", () => {
-    const s = lobbyTable({ lobby: { team_3: { order: 1, hold: true } } });
-    expect(autoSeatIds(s)).toEqual(["team_4", "team_2"]);
-  });
-
-  it("seats nobody by itself when the dealer decides", () => {
-    const s = lobbyTable({ fill: TABLE_FILL.DEALER });
-    expect(autoSeatIds(s)).toEqual([]);
-    expect(periodTeamIds(s)).toEqual(["team_0", "team_1"]);
-  });
-
-  it("when players choose, seats only those who said I'm In - by place in line", () => {
-    const s = lobbyTable({ fill: TABLE_FILL.PLAYER, lobby: { team_2: { order: 3, ready: true }, team_4: { order: 2, ready: true } } });
-    expect(autoSeatIds(s)).toEqual(["team_4", "team_2"]);
-  });
-
-  it("keeps the line under every setting, so switching to first come finds it there", () => {
-    const s = lobbyTable({ fill: TABLE_FILL.DEALER });
-    expect(lobbyLine(s)).toEqual(["team_3", "team_4", "team_2"]);
-    s._meta.tableFill = TABLE_FILL.LINE;
-    expect(autoSeatIds(s)).toEqual(["team_3", "team_4"]);
+  /* Scott, 2026-12-16: there is no line any more, and no choice of how one fills. What is
+   * left of it is dealt in front first, whatever the old setting and flags say - nobody
+   * can see or change them now, so they must not keep anybody out. */
+  it("ignores the old fill choice, Hold Back and I'm In - front first, always", () => {
+    [TABLE_FILL.DEALER, TABLE_FILL.PLAYER, TABLE_FILL.LINE].forEach((fill) => {
+      const s = lobbyTable({ fill, lobby: { team_3: { order: 1, hold: true } } });
+      expect(autoSeatIds(s)).toEqual(["team_3", "team_4"]);
+    });
   });
 
   it("never fills past the table's hand size", () => {

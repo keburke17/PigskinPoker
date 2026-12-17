@@ -4121,26 +4121,34 @@ gate()("table mode", () => {
     await cleanup();
   });
 
-  /* OQ-39: the 12 counts the hand, so the invite never turns anybody away. Everyone who
-   * redeems it joins the lobby, at the back of the line, and the deal seats as many as
-   * there is room for. */
-  it("puts everyone who redeems the invite in the lobby line, however many there are", async () => {
+  /* Scott, 2026-12-16 (replacing OQ-39's line): the size counts MEMBERS. The invite fills
+   * the league and then says it is full - there is no line to join - and whoever joins
+   * mid-week is in from the next week dealt. A refusal does not use the invite up. */
+  it("fills the league from the invite, then refuses - and a mid-week joiner is in from next week", async () => {
     const t = await makeTable(3, 4);
-    expect(t.players.map((p) => p.status)).toEqual([200, 200, 200, 200]);
+    expect(t.players.map((p) => p.status)).toEqual([200, 200, 409, 409]);
+    expect(t.players[2].body.reason).toBe("full");
+    expect(t.players[2].body.error).toMatch(/full - all 3 spots/);
 
     const v = await t.view();
-    expect(v.teams).toHaveLength(5);
-    const joiners = await Promise.all(t.players.map((p) => legacyOf(t.id, p.token)));
-    expect(joiners.map((id) => v._meta.seats[id])).toEqual(["waiting", "waiting", "waiting", "waiting"]);
-    expect(lobbyLine(v)).toEqual(joiners);
+    expect(v.teams).toHaveLength(3);
+    const joiners = await Promise.all(t.players.slice(0, 2).map((p) => legacyOf(t.id, p.token)));
+    expect(joiners.map((id) => v._meta.seats[id])).toEqual(["seated", "seated"]);
+    expect(lobbyLine(v)).toEqual([]);
 
-    // First come, first seated: the dealer plus the front two of the line.
     const dealt = await deal(t.id, { refresh: false });
     expect(dealt.status).toBe(200);
-    expect(dealt.body.view._meta.seatedTeamIds).toEqual([v.teams[0].id, joiners[0], joiners[1]]);
-    // ...who are seated for good now, and the other two keep their places.
-    expect(dealt.body.view._meta.seats[joiners[0]]).toBe("seated");
-    expect(lobbyLine(dealt.body.view)).toEqual([joiners[2], joiners[3]]);
+    expect(dealt.body.view._meta.seatedTeamIds).toEqual([v.teams[0].id, ...joiners]);
+
+    // Room for one more, mid-week: they join, are not in this week, are in the next.
+    expect((await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 4 })).status).toBe(200);
+    const late = await ops.redeemInvite(db, { code: t.code, accountToken: t.players[2].token });
+    expect(late.status).toBe(200);
+    const lateTeam = await legacyOf(t.id, t.players[2].token);
+    const after = await t.view();
+    expect(after._meta.seats[lateTeam]).toBe("seated");
+    expect(periodTeamIds(after)).not.toContain(lateTeam);
+    expect(nextHandTeamIds(after)).toContain(lateTeam);
     await cleanup();
   });
 
@@ -4210,111 +4218,101 @@ gate()("table mode", () => {
     await cleanup();
   });
 
-  it("keeps a leaver's team for them, and lets them back into the line, not past it", async () => {
-    const t = await makeTable(2, 2);
+  /* Scott, 2026-12-16: sitting out keeps your spot. I'm Back puts you straight back in -
+   * even in a full league - and the old "waiting" request means the same. Leaving gives
+   * the spot up: coming back then needs one open. */
+  it("keeps a sitter's spot, lets them straight back in, and makes a leaver wait for a spot", async () => {
+    const t = await makeTable(3, 2);
     const [a, b] = t.players;
     const aTeam = await legacyOf(t.id, a.token);
     const bTeam = await legacyOf(t.id, b.token);
-    expect((await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: aTeam, seat: "seated" })).status).toBe(200);
-    await ops.setSeat(db, { leagueId: t.id, token: a.token, teamId: aTeam, seat: "left" });
 
-    // Only the dealer seats somebody by hand - a player joins the line.
-    const self = await ops.setSeat(db, { leagueId: t.id, token: a.token, teamId: aTeam, seat: "seated" });
-    expect(self.status).toBe(403);
-    const back = await ops.setSeat(db, { leagueId: t.id, token: a.token, teamId: aTeam, seat: "waiting" });
+    // Full league, a sits out - nobody new can take the spot.
+    expect((await ops.setSeat(db, { leagueId: t.id, token: a.token, teamId: aTeam, seat: "sitting_out" })).status).toBe(200);
+    const stranger = await makeAccount("stranger-" + Math.random().toString(36).slice(2) + "@example.test");
+    expect((await ops.redeemInvite(db, { code: t.code, accountToken: stranger.token })).body.reason).toBe("full");
+    const back = await ops.setSeat(db, { leagueId: t.id, token: a.token, teamId: aTeam, seat: "seated" });
     expect(back.status).toBe(200);
-    expect(lobbyLine(back.body.view)).toEqual([bTeam, aTeam]); // the back of the line
-    expect(back.body.view.teams.map((x) => x.id)).toContain(aTeam);
+    expect(back.body.view._meta.seats[aTeam]).toBe("seated");
 
-    // The dealer fills the one open seat; the next Deal In is refused.
-    expect((await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: bTeam, seat: "seated" })).status).toBe(200);
-    const full = await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: aTeam, seat: "seated" });
-    expect(full.status).toBe(409);
-    expect(full.body.reason).toBe("full");
+    // The commissioner can sit b out and put them back, and "waiting" means come back in.
+    expect((await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: bTeam, seat: "sitting_out" })).status).toBe(200);
+    const putBack = await ops.setSeat(db, { leagueId: t.id, token: b.token, teamId: bTeam, seat: "waiting" });
+    expect(putBack.status).toBe(200);
+    expect(putBack.body.view._meta.seats[bTeam]).toBe("seated");
+    expect(lobbyLine(putBack.body.view)).toEqual([]);
+
+    // a leaves; the spot goes to the stranger; a cannot come back until one opens.
+    await ops.setSeat(db, { leagueId: t.id, token: a.token, teamId: aTeam, seat: "left" });
+    expect((await ops.redeemInvite(db, { code: t.code, accountToken: stranger.token })).status).toBe(200);
+    const refused = await ops.setSeat(db, { leagueId: t.id, token: a.token, teamId: aTeam, seat: "seated" });
+    expect(refused.status).toBe(409);
+    expect(refused.body.reason).toBe("full");
+    expect((await t.view()).teams.map((x) => x.id)).toContain(aTeam); // record kept
     await cleanup();
   });
 
   /* Scott, 2026-12-01: "if I originally set 10 teams, but now want an 11th, I should be
-   * able to add max up to 12". The dealer moves the limit any time, never below the
-   * players already seated for next week. */
-  it("lets the dealer raise or lower the limit, never below who is seated, and only the dealer", async () => {
-    const t = await makeTable(2, 2);
+   * able to add max up to 12". Since 2026-12-16 the number is the league size: never
+   * below the members, and a player sitting out still counts. */
+  it("lets the commissioner change the league size, never below the members, and only them", async () => {
+    const t = await makeTable(3, 2);
     const [a, b] = t.players;
-    const aTeam = await legacyOf(t.id, a.token);
     const bTeam = await legacyOf(t.id, b.token);
-    expect((await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: bTeam, seat: "seated" })).status).toBe(200);
-    // Full at 2: the dealer and b.
-    expect((await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: aTeam, seat: "seated" })).body.reason).toBe("full");
 
-    expect((await ops.setTableSeats(db, { leagueId: t.id, token: a.token, seats: 3 })).status).toBe(403);
+    expect((await ops.setTableSeats(db, { leagueId: t.id, token: a.token, seats: 4 })).status).toBe(403);
     expect((await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 13 })).status).toBe(400);
     expect((await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 1 })).status).toBe(400);
-
-    const raised = await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 3 });
-    expect(raised.status).toBe(200);
-    expect(raised.body.view._meta.tableSeats).toBe(3);
-    expect((await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: aTeam, seat: "seated" })).status).toBe(200);
 
     const tooLow = await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 2 });
     expect(tooLow.status).toBe(409);
     expect(tooLow.body.reason).toBe("seated");
-    expect((await t.view())._meta.tableSeats).toBe(3);
 
-    await ops.setSeat(db, { leagueId: t.id, token: t.dealer.token, teamId: aTeam, seat: "sitting_out" });
-    expect((await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 2 })).status).toBe(200);
+    // Sitting out keeps the spot, so it still counts...
+    await ops.setSeat(db, { leagueId: t.id, token: b.token, teamId: bTeam, seat: "sitting_out" });
+    expect((await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 2 })).status).toBe(409);
+    // ...leaving gives it up.
+    await ops.setSeat(db, { leagueId: t.id, token: b.token, teamId: bTeam, seat: "left" });
+    const lowered = await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 2 });
+    expect(lowered.status).toBe(200);
+    expect(lowered.body.view._meta.tableSeats).toBe(2);
+
+    const raised = await ops.setTableSeats(db, { leagueId: t.id, token: t.dealer.token, seats: 5 });
+    expect(raised.status).toBe(200);
+    expect(raised.body.view._meta.tableSeats).toBe(5);
     await cleanup();
   });
 
-  it("is created with the way it fills seats, which the dealer can change, and only the dealer", async () => {
+  /* The fill choice went with the line (2026-12-16). Creation still takes and checks it,
+   * so a stale client cannot write nonsense, but nothing reads it. */
+  it("still checks a fill choice sent at creation, and defaults it", async () => {
     const dealer = await makeAccount("fill-" + Math.random().toString(36).slice(2) + "@example.test");
     const bad = await ops.createLeague(db, { accountToken: dealer.token, name: NAME, year: 2033, mode: "table", seats: 4, fill: "dice" });
     expect(bad.status).toBe(400);
-    const made = await ops.createLeague(db, { accountToken: dealer.token, name: NAME, year: 2033, mode: "table", seats: 4, fill: "dealer" });
-    expect(made.status).toBe(200);
-    const id = made.body.leagueId;
-    let v = hydrate(await fetchLeagueRows(db, id));
-    expect(v._meta.tableFill).toBe("dealer");
-
-    const changed = await ops.setTableFill(db, { leagueId: id, token: dealer.token, fill: "player" });
-    expect(changed.status).toBe(200);
-    expect(changed.body.view._meta.tableFill).toBe("player");
-
-    const inv = await ops.createInvite(db, { leagueId: id, token: dealer.token, teamId: null, role: "manager" });
-    const p = await makeAccount("fillp-" + Math.random().toString(36).slice(2) + "@example.test");
-    await ops.redeemInvite(db, { code: inv.body.code, accountToken: p.token });
-    const refused = await ops.setTableFill(db, { leagueId: id, token: p.token, fill: "line" });
-    expect(refused.status).toBe(403);
-
-    // A table made without saying fills from the line.
     const plain = await ops.createLeague(db, { accountToken: dealer.token, name: NAME, year: 2034, mode: "table", seats: 4 });
     expect(plain.status).toBe(200);
-    v = hydrate(await fetchLeagueRows(db, plain.body.leagueId));
-    expect(v._meta.tableFill).toBe("line");
+    expect(hydrate(await fetchLeagueRows(db, plain.body.leagueId))._meta.tableFill).toBe("line");
     await cleanup();
   });
 
-  it("lets the dealer reorder the line and hold somebody back, and a player say I'm In", async () => {
-    const t = await makeTable(2, 3);
+  /* A league made under OQ-39 may still have somebody in line. They go in front first
+   * as the week has room - whatever Hold Back or I'm In said - and cannot push past it. */
+  it("deals in what is left of the old line, front first, Hold Back or not", async () => {
+    const t = await makeTable(4, 3);
     const ids = await Promise.all(t.players.map((p) => legacyOf(t.id, p.token)));
+    await db.from("teams").update({ seat: "waiting", lobby_order: 1, lobby_hold: true }).eq("league_id", t.id).eq("legacy_id", ids[2]);
+    await db.from("teams").update({ seat: "waiting", lobby_order: 2, lobby_ready: false }).eq("league_id", t.id).eq("legacy_id", ids[1]);
+    await db.from("leagues").update({ table_fill: "dealer" }).eq("id", t.id);
+    const v = await t.view();
+    expect(lobbyLine(v)).toEqual([ids[2], ids[1]]);
+    expect(autoSeatIds(v)).toEqual([ids[2], ids[1]]);
 
-    // A reorder must name exactly the line.
-    expect((await ops.reorderLobby(db, { leagueId: t.id, token: t.dealer.token, order: [ids[2], ids[0]] })).status).toBe(409);
-    const moved = await ops.reorderLobby(db, { leagueId: t.id, token: t.dealer.token, order: [ids[2], ids[0], ids[1]] });
-    expect(moved.status).toBe(200);
-    expect(lobbyLine(moved.body.view)).toEqual([ids[2], ids[0], ids[1]]);
-    expect((await ops.reorderLobby(db, { leagueId: t.id, token: t.players[0].token, order: [ids[0], ids[1], ids[2]] })).status).toBe(403);
-
-    // Held back: the fill skips them.
-    const held = await ops.setLobbyFlag(db, { leagueId: t.id, token: t.dealer.token, teamId: ids[2], flag: "hold", value: true });
-    expect(held.status).toBe(200);
-    expect(autoSeatIds(held.body.view)).toEqual([ids[0]]);
-    expect((await ops.setLobbyFlag(db, { leagueId: t.id, token: t.players[2].token, teamId: ids[2], flag: "hold", value: false })).status).toBe(403);
-
-    // Players choose: only an I'm In counts. They joined with one, so take one back.
-    await ops.setTableFill(db, { leagueId: t.id, token: t.dealer.token, fill: "player" });
-    const out = await ops.setLobbyFlag(db, { leagueId: t.id, token: t.players[0].token, teamId: ids[0], flag: "ready", value: false });
-    expect(out.status).toBe(200);
-    expect(autoSeatIds(out.body.view)).toEqual([ids[1]]);
+    // A player in line cannot seat themselves; the deal does it.
+    expect((await ops.setSeat(db, { leagueId: t.id, token: t.players[2].token, teamId: ids[2], seat: "seated" })).status).toBe(409);
+    const dealt = await deal(t.id, { refresh: false });
+    expect(dealt.status).toBe(200);
+    expect(dealt.body.view._meta.seatedTeamIds).toEqual(expect.arrayContaining([ids[1], ids[2]]));
+    expect(lobbyLine(dealt.body.view)).toEqual([]);
     await cleanup();
   });
 
@@ -4341,7 +4339,7 @@ gate()("table mode", () => {
     expect(back.status).toBe(200);
     expect(await legacyOf(t.id, a.token)).toBe(aTeam);
     const v = await t.view();
-    expect(v._meta.seats[aTeam]).toBe("waiting");
+    expect(v._meta.seats[aTeam]).toBe("seated"); // straight in - the removal opened the spot
     expect(v._meta.lobby[aTeam].removed).toBe(false);
     await cleanup();
   });
@@ -4360,6 +4358,16 @@ gate()("table mode", () => {
     expect((await ops.whoami(db, { leagueId: t.id, token: a.token })).status).toBe(200);
     // ...but not in the next one.
     expect(nextHandTeamIds(gone.body.view)).not.toContain(aTeam);
+
+    // The spot is open now, mid-week (Scott, 2026-12-16): a new team joins today and is
+    // in from the next week, while the removed team plays this one out.
+    const fresh = await makeAccount("fresh-" + Math.random().toString(36).slice(2) + "@example.test");
+    expect((await ops.redeemInvite(db, { code: t.code, accountToken: fresh.token })).status).toBe(200);
+    const freshTeam = await legacyOf(t.id, fresh.token);
+    const midWeek = await t.view();
+    expect(midWeek._meta.seatedTeamIds).toContain(aTeam);
+    expect(midWeek._meta.seatedTeamIds).not.toContain(freshTeam);
+    expect(nextHandTeamIds(midWeek)).toContain(freshTeam);
 
     expect((await runSchemes(t.id)).status).toBe(200);
     const fin = await finalize(t.id);
@@ -5173,7 +5181,7 @@ gate()("a season that starts itself", () => {
   /* A WEEKLY TABLE TOO (Scott, 2026-12-01: "start week for weekly should mimic the way
    * season league is done"). Same clock and the same at-least-two rule, counting who would
    * be dealt in; after the first deal the lobby keeps taking people. */
-  it("starts a Weekly table the same way, and keeps its lobby open after", async () => {
+  it("starts a Weekly table the same way, and keeps taking players after", async () => {
     const { token, r, leagueId } = await make({ mode: "table", seats: 4, maxTeams: undefined });
     expect(r.status).toBe(200);
     expect(await leagueRow(leagueId)).toMatchObject({
@@ -5183,7 +5191,7 @@ gate()("a season that starts itself", () => {
     expect(await week1(leagueId)).toMatchObject({ number: 4, nfl_week: 4, phase: "pre-deal" });
     expect(hydrate(await fetchLeagueRows(db, leagueId))._meta).toMatchObject({ mode: "table", seasonStartWeek: 4 });
 
-    // A table's limit moves with Most players a week, not here.
+    // A Weekly league's size moves on the Players screen, not here.
     expect((await ops.setSeasonStart(db, { leagueId, token, maxTeams: 6 })).status).toBe(400);
 
     // Only the dealer: the start moves to week 5.
@@ -5191,7 +5199,7 @@ gate()("a season that starts itself", () => {
     expect((await leagueRow(leagueId)).season_start_week).toBe(5);
     expect(await week1(leagueId)).toMatchObject({ phase: "pre-deal", number: 5 });
 
-    // One player joins the line; next Tuesday the line fills a seat and it deals.
+    // One player joins; next Tuesday it deals to the two of them.
     const inv = await ops.createInvite(db, { leagueId, token });
     const a = await makeAccount("table-a@example.test");
     expect((await ops.redeemInvite(db, { code: inv.body.code, accountToken: a.token, feed })).status).toBe(200);
@@ -5200,7 +5208,7 @@ gate()("a season that starts itself", () => {
     expect(w1).toMatchObject({ number: 5, phase: "dealt" });
     expect(w1.participant_team_ids).toHaveLength(2);
 
-    // After the deal people still join the lobby, for a later week.
+    // After the deal people still join, up to the size, for a later week.
     const b = await makeAccount("table-b@example.test");
     expect((await ops.redeemInvite(db, { code: inv.body.code, accountToken: b.token, feed })).status).toBe(200);
     expect((await ops.setSeasonStart(db, { leagueId, token, startWeek: 7, feed, now: FRIDAY_WEEK3 })).status).toBe(409);
