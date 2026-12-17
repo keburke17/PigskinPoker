@@ -3381,18 +3381,32 @@ when it has: that is the signal `publicCreationClosed` (`server/seasonStart.js`)
 reopen new leagues. Using the same signal keeps the two in step, within a few weeks of
 the big sites.
 
-**Proposed by Claude to fill the gaps, waiting on Scott's yes:**
+**Second round, Scott 2026-12-17** (answering Claude's proposed fill-ins):
 
-- "A couple of weeks" is **14 days after the season's last week is scored** - the
-  championship week for Full Season, Week 18 for Weekly and Last Digit. That is well
-  past the Thursday 3am stat-correction close (OQ-45), so a correction can never move a
-  finish after it is saved.
-- **The trophy case is written at that 14-day close**, not at Renew, so a league whose
-  commissioner never renews still puts its finishes on everyone's profile.
-- A league whose commissioner never renews **stays closed**; members see "Waiting for
-  the commissioner to renew". A site admin can renew it from Tools.
-- **Deleting a league does not delete anybody's trophies** (the league's name is copied
-  onto each one). Removing a team in the new season does not touch them either.
-- Scoring, the playoff start week, the team limit and the lineup lock carry over. The
-  renewed season starts in Week 1 by default; the commissioner may move it later, under
-  the same rules as a new league (Start weeks, OQ-41).
+1. **The close is two weeks after the Super Bowl, for all three games** - not two weeks
+   after each league's own last week. Until then the whole league stays open to look
+   around. After it, the league shows "thanks for playing" with the top 3 finishers.
+   A player still reaches their profile and everything else from the homepage.
+2. **Trophies belong to the person, not the league.** Win a league one year, play in a
+   different league with entirely different people the next, and the old trophy, finish
+   and stats still show on the profile.
+3. **A league that is not renewed is not renewed - and is eventually removed.** A Full
+   Season league or Last Digit game cannot be renewed once that season's sign-up has
+   closed (the week-10 cut-off, OQ-44). If it was not renewed by the end of that season,
+   it is removed automatically during the following off-season, for inactivity. A
+   Weekly league can be renewed at any point in the season, because it is played a week
+   at a time; one with no activity for a whole season is removed automatically after
+   that season ends.
+4. **Deleting a league or removing a team never removes anyone's trophies.**
+5. *(Not understood - asked again: whether scoring, the playoff start week and the team
+   limit carry over, and the new season's start week.)*
+6. **Renewal opens on June 1**, a buffer after the NFL schedule comes out in mid-May.
+
+**Still open:** question 5; whether the automatic removal is announced to the
+commissioner first; and Claude's reading of 3's timing, below.
+
+**Claude's reading of 3, waiting on Scott's yes.** A 2026 league not renewed by the
+2027 week-10 deal can no longer be renewed, and is removed in the off-season after the
+2027 season - two weeks after that Super Bowl, the same moment every other league
+closes. Its trophies stay. Removal deletes the league and everything in it, and there
+is no undo; `npm run db:backup` is the only copy (OQ-7, OQ-18).
