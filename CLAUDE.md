@@ -293,11 +293,14 @@ in a league that is actually being played is worse than a bug everyone has adapt
   cannot reproduce from the old stats - **do not loosen that** to "just re-score": it is
   what stops a scoring change made at Tuesday's deal from rewriting a finished week.
 
-- **A Full Season league's teams are locked in from the first deal until the champion is
-  crowned** (`seasonTeamsLocked`, `src/engine/state.js`; OQ-47, Scott 2026-12-17: "just
-  like in traditional leagues"). The server refuses `addTeam` / `removeTeam` and the Teams
-  screen greys them out. Removing a team deletes its whole season by cascade, which is
-  why. A Weekly league and Last Digit are not locked by it.
+- **A Full Season league's teams are locked in from the first deal, and stay locked after
+  the champion is crowned until a new season begins** (`seasonTeamsLocked`,
+  `src/engine/state.js`; OQ-47, Scott 2026-12-17: "just like in traditional leagues").
+  The server refuses `addTeam` / `removeTeam` and the Teams screen greys them out.
+  Removing a team deletes its whole season by cascade, final standings included - **do not
+  "open it up" once the season is over**: Scott closed exactly that, so a commissioner
+  cannot erase a team before people have seen the final standings. A Weekly league and
+  Last Digit are not locked by it.
 
 ### The lineup lock is a setting only the site admins can change
 

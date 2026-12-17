@@ -41,8 +41,8 @@ export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam })
   const [newName, setNewName] = useState("");
   /* OQ-35: teams normally arrive by people redeeming the invite link and naming their
    * own. Adding one by hand is still here, for a manager with no email, up to the cap. */
-  /* OQ-47 (Scott, 2026-12-17): from the first deal until the champion is crowned the
-   * teams are locked in, so Add and Remove are greyed out and say why. The server refuses
+  /* OQ-47 (Scott, 2026-12-17): from the first deal on - champion crowned or not, until a
+   * new season begins - the teams are locked in, so Add and Remove are greyed out and say why. The server refuses
    * them too (addTeam / removeTeam). */
   const locked = seasonTeamsLocked(state);
   const full = locked || state.teams.length >= maxTeamsOf(state);
@@ -52,7 +52,7 @@ export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam })
         <h3 className="pp-h3">Add a Team</h3>
         <p className="pp-sub" style={{ marginBottom: 8 }}>
           {locked
-            ? "The season has started, so the teams are locked in until it is over. You can still rename a team below."
+            ? "The season has started, so the teams are locked in until a new season begins. You can still rename a team below."
             : full
             ? "The league is full - " + maxTeamsOf(state) + " teams is the most this league takes."
             : "Usually you won't need this: everyone who joins with your invite link makes their own team. " +

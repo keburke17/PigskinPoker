@@ -3276,15 +3276,22 @@ set, the teams are locked in once the season and game starts. up until then or a
 season/offseason, they can be removed." A Weekly league is different - people come and go
 - and keeps its own Players screen.
 
-**As built.** `seasonTeamsLocked` (`src/engine/state.js`): locked from the first deal until
-the champion is crowned, never for a Weekly league or Last Digit. The server refuses
+**Then, the same day:** not unlocked at the end of the season either. Scott: "dont let the
+commish have the power to remove a team until a new season starts. reason being, if there
+is a shady commish out there that once the season ends and champion is crowned, he could
+remove a team and that would erase it entierely. people may not have even seen the final
+standings to that point yet. so it remains locked until a new season begins."
+
+**As built.** `seasonTeamsLocked` (`src/engine/state.js`): locked from the first deal on,
+champion crowned or not - only a season that has not been dealt yet is open. Never for a
+Weekly league or Last Digit. The server refuses
 `addTeam` and `removeTeam` in that window; the commissioner's Teams screen greys out Add
 and every Remove and says "Locked in for the season". Renaming a team still works.
 `tests/teamsLocked.test.js`, `tests/server.test.js`.
 
-**Worth knowing:** removing a team after the season is over still deletes its history,
-including its place in that season's final standings. That is fine while a finished
-league simply stays finished; it is worth revisiting when renewing a league for next
-season is designed (OQ-46, "Not built"). Nor can a site admin remove a team mid-season -
+**Worth knowing:** renewing a league for next season is not built yet (OQ-46, "Not
+built"), so a finished league stays locked for good until it is. When renewal is
+designed, the new season should start pre-deal - that is what unlocks the teams - and
+must keep the old season's history rather than delete it. Nor can a site admin remove a team mid-season -
 there is no admin route for it; if a team is abandoned mid-season, a manager can still be
 replaced by inviting someone new to that existing team.

@@ -1,5 +1,5 @@
 /* OQ-47 (Scott, 2026-12-17): a Full Season league's teams are locked in from the first
- * deal until the champion is crowned. A Weekly league and Last Digit are never locked by
+ * deal on, and stay locked after the champion is crowned, until a new season begins. A Weekly league and Last Digit are never locked by
  * it. The server's refusal is tested in tests/server.test.js; this is the rule itself. */
 import { describe, expect, it } from "vitest";
 import { createDefaultState, seasonTeamsLocked } from "../src/engine/index.js";
@@ -22,10 +22,10 @@ describe("seasonTeamsLocked", () => {
     expect(seasonTeamsLocked(season({ currentPeriod: { type: "playoff", number: 1, phase: "stats" }, weeklyResults: [{}] }))).toBe(true);
   });
 
-  it("opens again once the champion is crowned", () => {
+  it("stays locked once the champion is crowned - the final standings cannot be erased", () => {
     const s = season({ currentPeriod: { type: "playoff", number: 3, phase: "finalized" }, weeklyResults: [{}] });
     s.playoffConfig = { ...s.playoffConfig, completed: true };
-    expect(seasonTeamsLocked(s)).toBe(false);
+    expect(seasonTeamsLocked(s)).toBe(true);
   });
 
   it("never locks a Weekly league or a Last Digit game", () => {

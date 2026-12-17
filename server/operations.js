@@ -3940,11 +3940,11 @@ async function commissionerContext(db, leagueId, token) {
 }
 
 /* OQ-47 (Scott, 2026-12-17): a Full Season league's teams are fixed from the first deal
- * until the champion is crowned. Removing a team deletes its row, and with it every
+ * on - after the champion is crowned too, until a new season begins. Removing a team deletes its row, and with it every
  * finished week's result, its standings and its stat lines - the other teams' points
  * stay, but the team simply vanishes from the season. Adding one mid-season starts it on
  * nothing. The invite already closes at the first deal (redeemInvite). */
-const TEAMS_LOCKED = "The season has started, so the teams are locked in until it is over.";
+const TEAMS_LOCKED = "The season has started, so the teams are locked in until a new season begins.";
 
 /** Add a team by hand, for a manager with no email (OQ-35) - up to the league's cap. */
 export async function addTeam(db, { leagueId, token, name }) {

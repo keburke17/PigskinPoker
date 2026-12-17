@@ -1416,9 +1416,9 @@ gate()("joining a season with the invite link", () => {
   });
 
   /* OQ-47 (Scott, 2026-12-17): "once the league is set, the teams are locked in once the
-   * season and game starts. up until then or after the season/offseason, they can be
-   * removed". */
-  it("lets the commissioner add and remove teams before the season and after it, not during", async () => {
+   * season and game starts" - and it "remains locked until a new season begins", so a
+   * commissioner cannot erase a team from the final standings once the champion is in. */
+  it("lets the commissioner add and remove teams before the season, never after the first deal", async () => {
     const lg = await makeSeason();
     const added = await ops.addTeam(db, { leagueId: lg.id, token: lg.boss.token, name: "Preseason Pick" });
     expect(added.status).toBe(200);
@@ -1435,9 +1435,10 @@ gate()("joining a season with the invite link", () => {
     expect((await ops.removeTeam(db, { leagueId: lg.id, token: lg.boss.token, teamId: again.id })).status).toBe(409);
     expect((await lg.view()).teams.map((t) => t.name)).toEqual(expect.arrayContaining(["Second Pick"]));
 
-    // The champion crowned: the season is over, and the teams unlock.
+    // The champion crowned: still locked, so nobody's season can be erased.
     await db.from("seasons").update({ playoff_completed: true }).eq("id", season.id);
-    expect((await ops.removeTeam(db, { leagueId: lg.id, token: lg.boss.token, teamId: again.id })).status).toBe(200);
+    expect((await ops.removeTeam(db, { leagueId: lg.id, token: lg.boss.token, teamId: again.id })).status).toBe(409);
+    expect((await ops.addTeam(db, { leagueId: lg.id, token: lg.boss.token, name: "Offseason" })).status).toBe(409);
     await cleanup();
   });
 
