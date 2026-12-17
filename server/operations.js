@@ -1952,6 +1952,39 @@ export async function schemeStatus(db, { leagueId, token }) {
   return good({ submittedTeamIds });
 }
 
+/**
+ * YOUR OWN scheme for the week, and nobody else's.
+ *
+ * Found by Scott on 2026-12-16: a manager picked a scheme, the ticket at the top of the
+ * screen showed it, and after leaving and coming back the screen said "Pick your
+ * scheme" - while the commissioner's panel showed the team had submitted. The scheme
+ * was saved all along. `read_resolved_schemes` hides every UNRESOLVED scheme from every
+ * browser read (OQ-9), the owner's included, so a page load could never see it; the
+ * ticket only ever appeared because a write hands back a server-built view.
+ *
+ * So, like schemeStatus, it is ASKED for. The caller's own team only, never a team id
+ * from the request - a manager cannot name someone else's team here. The rows come back
+ * in the shape the browser's own schemes read returns, plus `version` and
+ * `submitted_at`, so hydrate takes them exactly as if RLS had let them through. A
+ * commissioner with no team, or a site admin looking in, gets nothing.
+ *
+ * Deliberately light - two small reads, not the whole league - because the client asks
+ * on every load, including each Realtime refresh.
+ */
+export async function myScheme(db, { leagueId, token }) {
+  const session = await verifySession(db, token, { leagueId });
+  if (!session) return fail(AUTH_ERRORS.noSession.status, AUTH_ERRORS.noSession.error);
+  if (!session.teamId) return good({ schemes: [] });
+  const { data, error } = await db
+    .from("schemes")
+    .select("id,period_id,team_id,type,position,player_id,resolved_at,outcome,version,submitted_at")
+    .eq("team_id", session.teamId)
+    .is("resolved_at", null)
+    .order("id");
+  if (error) return fail(500, error.message);
+  return good({ schemes: data ?? [] });
+}
+
 /* The roster lock and the manual player lock are the site admins' since 2026-12-11
  * (OQ-41, step #8b): adminSetRosterLock and adminSetPlayerLock, below adminStatLine.
  * Processing schemes locks the rosters by itself, and each player locks at his own
