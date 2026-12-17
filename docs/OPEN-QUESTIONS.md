@@ -3335,3 +3335,64 @@ outside made no sense: they arrived with no team, possibly into a full league. S
 
 Weekly has no team invites, so a Weekly commissioner who wants out names a co-commissioner
 and leaves from My Team like anybody else.
+
+### OQ-48. Renewing a league for next season. **[ANSWERED 2026-12-17 by Scott; not built yet]**
+
+**The question.** A finished league stayed finished for good: the champion card and Final
+Standings stayed up, nothing was dealt again, and a Full Season league's teams stayed
+locked (OQ-47). All three games - Grab Bag Full Season, Grab Bag Weekly and Last Digit -
+need a way to run the same league again next year.
+
+**Already decided earlier the same day:** a Renew button for all three games; past seasons
+keep only the bare minimum, on each player's profile; a renewed Full Season league starts
+pre-deal, which is what unlocks its teams (OQ-47); no new teams at the team limit unless
+one is removed to make room.
+
+**Scott's answers, 2026-12-17:**
+
+1. **The off-season.** When the season is over it stays as it is for a couple of weeks -
+   champion crowned, and players can look around at the previous weeks. Then the league
+   says "thanks for playing, see you next season" and is closed for the off-season. It
+   opens again once the next NFL schedule is released (Scott asked when ESPN and Yahoo
+   reopen and said "around then"). The commissioner renews from the league's row in My
+   Leagues on the homepage, once it is open again.
+2. **Everyone carries over.** Once the league reopens and is renewed, any manager may
+   remove themselves. The commissioner can add and remove teams until the season's first
+   deal. A manager who is not a commissioner has their team renewed simply by opening the
+   league after it is renewed - nothing to confirm.
+3. **Team names and colours carry over.**
+4. **The trophy case** shows leagues won, if any, the final standing in each league, a
+   best-finish figure, how many weeks won in Weekly, "and whatever else you think should
+   go in there".
+5. **No old seasons inside the league.** A renewed league starts fresh - fresh schedule,
+   fresh standings and Leaderboard. Nobody needs last season's Week 5 by scrolling back
+   through the Rosters or the Scoreboard. The profile shows your past finishes, and the
+   league keeps a Past Champions list.
+6. **Weekly resets to 0. Last Digit holds a fresh draw, or a fresh pick** if the
+   commissioner picks.
+7. **Anyone can see another player's trophy case and profile**, but still never their
+   email or full last name - the "First L." rule (Player profiles, 2026-12-15) holds.
+
+**ESPN and Yahoo, checked 2026-12-17.** Yahoo has historically opened each new season
+around the NFL draft in late April, and renews private leagues automatically, carrying
+every manager over. ESPN offers league managers an "auto-reactivate" setting. Neither
+gives a fixed date. The NFL schedule comes out in mid-May, and the site already knows
+when it has: that is the signal `publicCreationClosed` (`server/seasonStart.js`) uses to
+reopen new leagues. Using the same signal keeps the two in step, within a few weeks of
+the big sites.
+
+**Proposed by Claude to fill the gaps, waiting on Scott's yes:**
+
+- "A couple of weeks" is **14 days after the season's last week is scored** - the
+  championship week for Full Season, Week 18 for Weekly and Last Digit. That is well
+  past the Thursday 3am stat-correction close (OQ-45), so a correction can never move a
+  finish after it is saved.
+- **The trophy case is written at that 14-day close**, not at Renew, so a league whose
+  commissioner never renews still puts its finishes on everyone's profile.
+- A league whose commissioner never renews **stays closed**; members see "Waiting for
+  the commissioner to renew". A site admin can renew it from Tools.
+- **Deleting a league does not delete anybody's trophies** (the league's name is copied
+  onto each one). Removing a team in the new season does not touch them either.
+- Scoring, the playoff start week, the team limit and the lineup lock carry over. The
+  renewed season starts in Week 1 by default; the commissioner may move it later, under
+  the same rules as a new league (Start weeks, OQ-41).
