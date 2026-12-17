@@ -3310,3 +3310,28 @@ and a newcomer takes an open spot with a fresh record. **No Remove Manager butto
 (Scott: "do not worry about the button right now") - getting someone out with no
 replacement, or removing a second commissioner, is done by Kyle by hand until it is
 needed often enough to build.
+
+**Commissioners (Scott, 2026-12-17, the same conversation).** Inviting a commissioner from
+outside made no sense: they arrived with no team, possibly into a full league. So:
+
+- **No commissioner invites.** `createInvite` refuses the role; one made earlier is refused
+  when redeemed.
+- **Name a Co-Commissioner** (Commish -> Invite, every game): the commissioner picks a team,
+  and that team's manager becomes a commissioner too, keeping the team
+  (`nameCoCommissioner`). The activity log says "<team>'s manager is now a co-commissioner."
+- **Stepping down.** Scott: "if a commissioner wants to leave, they would have to name a co
+  commisioner first, then the new co commissioner would have to invite a new member to take
+  over the old commisioners team. the new commisioner becomses the sole commissioner and the
+  new team taking over the old commissioners team just becomes a member in the league."
+  Accepting that invite takes the old commissioner out of the league entirely - not left as
+  a teamless commissioner, which is what the hand-over did for a few hours earlier the same
+  day. `createInvite` refuses an invite for a commissioner's own team until another
+  commissioner exists ("the current commisioner would not be able to leave the game and
+  invite a new manager for himself without having a new co commisioner lined up first").
+- **Make Commissioner** on the admin console's Tools tab (`adminSetCommissioner`), for a
+  league whose commissioner disappeared without naming anyone.
+- **A hand-over invite is single-use** (a second use would take the team straight back off
+  the first newcomer). The join link stays multi-use.
+
+Weekly has no team invites, so a Weekly commissioner who wants out names a co-commissioner
+and leaves from My Team like anybody else.

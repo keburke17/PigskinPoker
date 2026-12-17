@@ -88,7 +88,7 @@ trigger the prompt as well; and do not add them to the settings file to skip it.
 
 1. **Never commit on `main`.** Branch off the remote, so a bare `git push` cannot land on
    main: `git checkout -b scott/<short-name> --no-track origin/main`.
-2. `npm test` before committing: **1349 passed, 63 files**. If the output says
+2. `npm test` before committing: **1351 passed, 63 files**. If the output says
    files were *skipped*, Docker is not running, the security tests did not execute, and
    you have not verified what the green tick suggests. Say so rather than reporting a
    pass.
@@ -303,8 +303,11 @@ in a league that is actually being played is worse than a bug everyone has adapt
   Last Digit are not locked by it.
   **The one way in mid-season is taking over an existing team**, and accepting that
   invite is an automatic hand-over (`handOverTeam`, `server/operations.js`, Scott
-  2026-12-17): the old manager leaves the league (a commissioner keeps the role, with no
-  team), the team keeps everything. Weekly invites name no team, on purpose.
+  2026-12-17): the old manager leaves the league, commissioner or not, and the team keeps
+  everything. **There are no commissioner invites**: a co-commissioner is named from
+  inside the league (`nameCoCommissioner`), and a commissioner's own team cannot be handed
+  over until there is another commissioner - so a league is never left without one. A
+  hand-over invite is single-use. Weekly invites name no team, on purpose.
 
 ### The lineup lock is a setting only the site admins can change
 
@@ -466,7 +469,7 @@ leagues exist, on purpose. `npm run db:reset` clears it.
 npm test
 ```
 
-1349 tests. Three groups worth knowing about:
+1351 tests. Three groups worth knowing about:
 
 - **`tests/parity.test.js`** is the safety net. It lifts the pure-JS region straight out
   of `LegacyProject/PigskinPokerCode.jsx`, runs it against `src/engine/` on identical
@@ -476,7 +479,7 @@ npm test
   just introduced, or a rules change that needs the designer's sign-off *and* an update
   to that file explaining what changed and why.
 - **`rls.test.js`, `server.test.js`, `bootstrap.test.js`, `notifyDb.test.js`** need the local Supabase stack
-  (started for you by `npm run dev`) and **skip themselves silently without it** - about 300 of the 1349
+  (started for you by `npm run dev`) and **skip themselves silently without it** - about 300 of the 1351
   tests. They cover every Row Level Security assertion, all server-side authorization,
   and the regression guard for a bug that would destroy the league on the first team
   added.

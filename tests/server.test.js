@@ -1454,22 +1454,58 @@ gate()("joining a season with the invite link", () => {
     await cleanup();
   });
 
-  it("still hands an EXISTING team to someone new, at any point in the season", async () => {
+  /* Stepping down (Scott, 2026-12-17): "if a commissioner wants to leave, they would have
+   * to name a co commisioner first, then the new co commissioner would have to invite a
+   * new member to take over the old commisioners team. the new commisioner becomses the
+   * sole commissioner and the new team taking over the old commissioners team just becomes
+   * a member in the league." */
+  it("steps a commissioner down: co-commissioner first, then their team handed over", async () => {
     const lg = await makeSeason();
-    const v = await lg.view();
-    const theirs = v.teams[0].id;
-    const inv = await ops.createInvite(db, { leagueId: lg.id, token: lg.boss.token, teamId: theirs, role: "manager" });
+    const theirs = (await lg.view()).teams[0].id;
+    const pal = await makeAccount(fresh());
+    expect((await ops.redeemInvite(db, { code: lg.code, accountToken: pal.token, teamName: "Pal's Team" })).status).toBe(200);
+    const palTeam = (await ops.whoami(db, { leagueId: lg.id, token: pal.token })).body.teamId;
+    const { data: season } = await db.from("seasons").select("id").eq("league_id", lg.id).single();
+    await db.from("periods").update({ phase: "dealt" }).eq("season_id", season.id);
+
+    // No co-commissioner yet: the commissioner cannot hand his own team over.
+    const early = await ops.createInvite(db, { leagueId: lg.id, token: lg.boss.token, teamId: theirs, role: "manager" });
+    expect(early.status).toBe(409);
+    expect(early.body.error).toMatch(/co-commissioner first/);
+
+    // A manager cannot name one; the commissioner can, and they keep their team.
+    expect((await ops.nameCoCommissioner(db, { leagueId: lg.id, token: pal.token, teamId: palTeam })).status).toBe(403);
+    const named = await ops.nameCoCommissioner(db, { leagueId: lg.id, token: lg.boss.token, teamId: palTeam });
+    expect(named.status).toBe(200);
+    expect(named.body.view.activityLog.some((e) => /Pal's Team's manager is now a co-commissioner/.test(e.text))).toBe(true);
+    expect((await ops.whoami(db, { leagueId: lg.id, token: pal.token })).body).toMatchObject({ role: "commissioner", teamId: palTeam });
+    expect((await ops.nameCoCommissioner(db, { leagueId: lg.id, token: lg.boss.token, teamId: palTeam })).status).toBe(409);
+
+    // Now the co-commissioner hands the old commissioner's team to somebody new.
+    const inv = await ops.createInvite(db, { leagueId: lg.id, token: pal.token, teamId: theirs, role: "manager" });
     expect(inv.status).toBe(200);
     const acct = await makeAccount(fresh());
     expect((await ops.redeemInvite(db, { code: inv.body.code, accountToken: acct.token, teamName: "Ignored" })).status).toBe(200);
-    expect((await ops.whoami(db, { leagueId: lg.id, token: acct.token })).body.teamId).toBe(theirs);
-    expect((await lg.view()).teams.map((t) => t.name)).toEqual(["The Commish"]);
-    /* The hand-over (Scott, 2026-12-17): the team was the commissioner's own, so they stay
-     * commissioner - with no team. */
-    const boss = await ops.whoami(db, { leagueId: lg.id, token: lg.boss.token });
-    expect(boss.status).toBe(200);
-    expect(boss.body.role).toBe("commissioner");
-    expect(boss.body.teamId).toBeNull();
+    expect((await ops.whoami(db, { leagueId: lg.id, token: acct.token })).body).toMatchObject({ role: "manager", teamId: theirs });
+    expect((await lg.view()).teams.map((t) => t.name)).toContain("The Commish");
+    // The old commissioner is out altogether; the co-commissioner is the only one left.
+    expect((await ops.whoami(db, { leagueId: lg.id, token: lg.boss.token })).status).not.toBe(200);
+    const { data: comms } = await db.from("league_members").select("user_id").eq("league_id", lg.id).eq("role", "commissioner");
+    expect(comms.map((c) => c.user_id)).toEqual([pal.userId]);
+    await cleanup();
+  });
+
+  /* Scott, 2026-12-17: a league whose commissioner vanished, with no co-commissioner. */
+  it("lets a site admin, and only a site admin, make a manager commissioner", async () => {
+    const lg = await makeSeason();
+    const pal = await makeAccount(fresh());
+    await ops.redeemInvite(db, { code: lg.code, accountToken: pal.token });
+    const palTeam = (await ops.whoami(db, { leagueId: lg.id, token: pal.token })).body.teamId;
+    expect((await ops.adminSetCommissioner(db, { accountToken: lg.boss.token, leagueId: lg.id, teamId: palTeam })).status).toBe(403);
+    const r = await ops.adminSetCommissioner(db, { accountToken: await stepAdmin(), leagueId: lg.id, teamId: palTeam });
+    expect(r.status).toBe(200);
+    expect((await ops.whoami(db, { leagueId: lg.id, token: pal.token })).body).toMatchObject({ role: "commissioner", teamId: palTeam });
+    expect(r.body.view.activityLog.some((e) => /A Week to Week admin made .* a commissioner/.test(e.text))).toBe(true);
     await cleanup();
   });
 
@@ -1539,8 +1575,8 @@ gate()("deleting a league", () => {
 
   it("removes the league and everything that hung off it", async () => {
     const lg = await aLeague("deleter@example.test", "Doomed League");
-    /* A commissioner invite - it names no team either way. */
-    await ops.createInvite(db, { leagueId: lg.id, token: lg.token, role: "commissioner" });
+    /* The join link - it names no team. */
+    await ops.createInvite(db, { leagueId: lg.id, token: lg.token, role: "manager" });
 
     expect(await countIn("players", lg.id)).toBeGreaterThan(100);
     expect(await countIn("league_members", lg.id)).toBe(1);
@@ -1667,18 +1703,26 @@ gate()("invites and redemption", () => {
     expect(invite.uses).toBe(1);
   });
 
-  it("is multi-use by default, because the flow is one code in a group chat", async () => {
+  /* The join link is multi-use - one code in a group chat ("joining a season with the
+   * invite link" redeems one eleven times). An invite that NAMES a team is a hand-over
+   * since 2026-12-17, so it is for one person: a second use would take the team straight
+   * back off the first. */
+  it("is single-use when it hands over a team", async () => {
     const made = await issue();
-    for (const who of ["a", "b", "c"]) {
-      const { token } = await makeAccount("chat-" + who + "@example.test");
-      const r = await ops.redeemInvite(db, { code: made.body.code, accountToken: token });
-      expect(r.status).toBe(200);
-    }
-    /* Counts MANAGERS. The commissioner who issued the invite is a member of this
-       league too, and always was - it just used to hold a join code instead of a row. */
+    const { token: first } = await makeAccount("chat-a@example.test");
+    expect((await ops.redeemInvite(db, { code: made.body.code, accountToken: first })).status).toBe(200);
+    const { token: second } = await makeAccount("chat-b@example.test");
+    expect((await ops.redeemInvite(db, { code: made.body.code, accountToken: second })).status).toBe(410);
     const { data } = await db
       .from("league_members").select("id").eq("league_id", leagueId).eq("role", "manager");
-    expect(data.length).toBe(3);
+    expect(data.length).toBe(1);
+  });
+
+  it("will not invite a commissioner from outside - one is named from inside", async () => {
+    const token = await asCommissioner();
+    const r = await ops.createInvite(db, { leagueId, token, role: "commissioner" });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/named from inside/);
   });
 
   it("honours max_uses, and says so distinctly from a wrong code", async () => {
@@ -1754,12 +1798,16 @@ gate()("invites and redemption", () => {
 gate()("membership and commissioner transfer", () => {
   beforeEach(() => resetDemo());
 
+  /* A commissioner is written straight in: there are no commissioner invites since
+   * 2026-12-17 (Scott) - a co-commissioner is named from inside the league. */
   const joinAs = async (email, role = "manager", teamLegacy = T1) => {
     const comm = await asCommissioner();
-    const made = await ops.createInvite(db, {
-      leagueId, token: comm, teamId: role === "manager" ? teamLegacy : null, role,
-    });
     const acct = await makeAccount(email);
+    if (role === "commissioner") {
+      await db.from("league_members").insert({ league_id: leagueId, user_id: acct.userId, role: "commissioner", team_id: null });
+      return acct;
+    }
+    const made = await ops.createInvite(db, { leagueId, token: comm, teamId: teamLegacy, role });
     await ops.redeemInvite(db, { code: made.body.code, accountToken: acct.token });
     return acct;
   };
@@ -1783,8 +1831,8 @@ gate()("membership and commissioner transfer", () => {
      * No screen in the app could repair it, so the guard makes it impossible rather than
      * merely discouraged - transfer is promote-then-demote, in that order. */
     const only = await joinAs("solo@example.test", "commissioner");
-    /* An invite has to be issued BY a commissioner, so joinAs leaves two. Remove the
-       issuer, or "the last commissioner" is not what is being tested. */
+    /* joinAs leaves the demo commissioner in too. Remove them, or "the last
+       commissioner" is not what is being tested. */
     await db.from("league_members").delete()
       .eq("league_id", leagueId).eq("role", "commissioner").neq("user_id", only.userId);
 

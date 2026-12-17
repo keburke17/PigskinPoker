@@ -104,6 +104,10 @@ const ROUTES = {
   adminSetPlayerLock: (db, p) => ops.adminSetPlayerLock(db, {
     accountToken: p.accountToken, leagueId: p.leagueId, teamId: p.teamId, playerId: p.playerId, locked: p.locked,
   }),
+  /* Scott, 2026-12-17: a league whose commissioner vanished gets a new one from Tools. */
+  adminSetCommissioner: (db, p) => ops.adminSetCommissioner(db, {
+    accountToken: p.accountToken, leagueId: p.leagueId, teamId: p.teamId,
+  }),
   adminSetLiveStats: (db, p) => ops.adminSetLiveStats(db, {
     accountToken: p.accountToken, leagueId: p.leagueId, enabled: p.enabled,
   }),
@@ -141,6 +145,7 @@ const ROUTES = {
   /* No replaceLeague since 2026-12-11 (OQ-41, step #10): one save each instead. */
   addTeam: (db, p) => ops.addTeam(db, p),
   removeTeam: (db, p) => ops.removeTeam(db, p),
+  nameCoCommissioner: (db, p) => ops.nameCoCommissioner(db, p),
   setScoring: (db, p) => ops.setScoring(db, p),
   setPlayoffSettings: (db, p) => ops.setPlayoffSettings(db, p),
   /* No refreshPlayerPool or setNflWeek since 2026-12-11 (OQ-41, #8c): adminStep

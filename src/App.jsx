@@ -500,6 +500,7 @@ export default function App() {
   const onAddTeam = (name) => ops.addTeam(name);
   const onRenameTeam = (id, name) => onRenameMyTeam(id, name);
   const onRemoveTeam = (id) => ops.removeTeam(id);
+  const onNameCoCommissioner = (id) => ops.nameCoCommissioner(id);
 
   /* No player pool handlers since 2026-12-11 (OQ-41, step #8c; Scott: "the commissioner
    * should also not have access to create players or mark them as out or IR"). Adding,
@@ -1127,6 +1128,7 @@ export default function App() {
               onSetSeat={onSetSeat} lobbyOps={lobbyOps} myTeamId={myTeam ? myTeam.id : null}
               onAddTeam={onAddTeam} onRenameTeam={onRenameTeam} onRemoveTeam={onRemoveTeam}
               invites={invites} onCreateInvite={onCreateInvite} onRevokeInvite={onRevokeInvite}
+              onNameCoCommissioner={onNameCoCommissioner}
               onSwap={onSwap} onMoveStarter={onMoveStarter} onSubmitScheme={onSubmitScheme}
               onSetSeasonStart={onSetSeasonStart} loadStartWeeks={loadStartWeeks}
               loadSchemeStatus={store.schemeStatus}
