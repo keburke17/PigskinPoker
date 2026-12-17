@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { chipFor, eventsForPeriod, mentionsTeam } from "../src/components/activity.jsx";
+import { chipFor, eventText, eventsForPeriod, mentionsTeam } from "../src/components/activity.jsx";
 
 const ev = (id, type, text, period) => ({ id, type, text, period, periodLabel: "", ts: null });
 
@@ -109,5 +109,29 @@ describe("mentionsTeam", () => {
     expect(mentionsTeam(entry, null)).toBe(false);
     expect(mentionsTeam(null, "Pocket Aces")).toBe(false);
     expect(mentionsTeam({ id: "x", type: "auto" }, "Pocket Aces")).toBe(false);
+  });
+});
+
+/* Scott, 2026-12-16: the log does not say "automatically", or what the pool refresh
+ * added and retired. The server still writes both; only the screen leaves them out. */
+describe("eventText leaves out the plumbing", () => {
+  it("drops 'automatically' and the pool refresh from a deal", () => {
+    expect(eventText(ev("d", "deal", "Rosters dealt automatically for Week 3 (6 teams). Pool refreshed first: 8 added, 9 retired.")))
+      .toBe("Rosters dealt for Week 3 (6 teams).");
+    expect(eventText(ev("d", "deal", "Rosters dealt for Week 4 (6 teams). Pool refreshed first - no changes.")))
+      .toBe("Rosters dealt for Week 4 (6 teams).");
+    expect(eventText(ev("d", "deal", "Rosters dealt automatically for Week 5 (6 teams). Pool NOT refreshed - feed down. Dealt from the existing pool.")))
+      .toBe("Rosters dealt for Week 5 (6 teams).");
+  });
+
+  it("drops 'automatically' from schemes processed and a week scored", () => {
+    expect(eventText(ev("s", "auto", "Schemes for Week 3 were processed automatically at the Thursday 3am deadline. Rosters are now locked.")))
+      .toBe("Schemes for Week 3 were processed at the Thursday 3am deadline. Rosters are now locked.");
+    expect(eventText(ev("f", "auto", "Week 3 was scored automatically - every game of NFL week 3 is over.")))
+      .toBe("Week 3 was scored - every game of NFL week 3 is over.");
+  });
+
+  it("still says 'scored' for a week's result", () => {
+    expect(eventText(ev("r", "result", "Week 3 final - Pocket Aces won with 98.0."))).toBe("Week 3 scored - Pocket Aces won with 98.0.");
   });
 });
