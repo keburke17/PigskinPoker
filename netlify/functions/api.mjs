@@ -133,6 +133,7 @@ const ROUTES = {
   submitScheme: (db, p) => ops.submitScheme(db, p),
   renameTeam: (db, p) => ops.renameTeam(db, p),
   schemeStatus: (db, p) => ops.schemeStatus(db, p),
+  myScheme: (db, p) => ops.myScheme(db, p),
 
   /* No dealPeriod or processSchemes since 2026-12-10 (OQ-41): the clock deals and runs
    * the schemes, and a site admin presses either from Tools (adminStep). */

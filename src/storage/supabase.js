@@ -258,6 +258,15 @@ export function createSupabaseStore(config) {
     const corrections = await selectAll(() =>
       sb.from("stat_corrections").select("*").eq("league_id", leagueId).order("created_at").order("id")
     );
+    /* YOUR OWN unresolved scheme (Scott, 2026-12-16). The read above can never return it:
+     * read_resolved_schemes hides every unprocessed scheme from every browser (OQ-9), the
+     * owner's included, so the ticket showed after you submitted and was gone the next
+     * time the page loaded. The server answers for your own team only. Forgiving like the
+     * reads above it: a failure costs the ticket, never the load. */
+    const ownSchemes = await readOwnSchemes();
+    const schemeRows = schemes.data ?? [];
+    const seenScheme = new Set(schemeRows.map((s) => s.id));
+    const allSchemes = schemeRows.concat(ownSchemes.filter((s) => !seenScheme.has(s.id)));
     const recapPeriod = recapPeriodId(seasons.data, periods.data);
     const recaps = recapPeriod
       ? await sb.from("weekly_recaps").select("*").eq("period_id", recapPeriod)
@@ -271,7 +280,7 @@ export function createSupabaseStore(config) {
       team_totals: totals.data ?? [],
       roster_slots: slots.data ?? [],
       stat_lines: stats.data ?? [],
-      schemes: schemes.data ?? [],
+      schemes: allSchemes,
       period_results: results.data ?? [],
       events: events.data ?? [],
       player_week_lines: weekLines.error ? [] : (weekLines.data ?? []),
@@ -280,6 +289,22 @@ export function createSupabaseStore(config) {
       stat_corrections: corrections.error ? [] : (corrections.data ?? []),
       weekly_recaps: recaps.error ? [] : (recaps.data ?? []),
     };
+  }
+
+  /* The token is mirrored into accountToken by a getSession() that may not have come back
+   * yet on the very first load, so ask for it here rather than skip the read. */
+  async function readOwnSchemes() {
+    try {
+      if (!accountToken) {
+        const { data } = await sb.auth.getSession();
+        accountToken = data?.session?.access_token ?? null;
+      }
+      if (!accountToken || !leagueId) return [];
+      const r = await call("myScheme", {});
+      return r.ok && Array.isArray(r.schemes) ? r.schemes : [];
+    } catch {
+      return [];
+    }
   }
 
   async function readView() {

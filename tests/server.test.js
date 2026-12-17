@@ -570,6 +570,26 @@ gate()("the weekly cycle, server-side", () => {
     expect(nosy.status).toBe(403);
     expect(nosy.body.submittedTeamIds).toBeUndefined();
 
+    /* REGRESSION (Scott, 2026-12-16): a manager's OWN scheme must survive a page load.
+     * The browser read hides it like everyone else's, so the ticket said "Pick your
+     * scheme" after a reload although the scheme was in. myScheme answers for the
+     * caller's own team - and for nobody else's. */
+    const mine = await ops.myScheme(db, { leagueId, token: mgr });
+    expect(mine.status).toBe(200);
+    const t1Row = (await db.from("teams").select("id").eq("league_id", leagueId).eq("legacy_id", T1).maybeSingle()).data;
+    expect(mine.body.schemes.length).toBeGreaterThan(0);
+    expect(mine.body.schemes.every((s) => s.team_id === t1Row.id)).toBe(true);
+    expect(mine.body.schemes.some((s) => s.type === "block")).toBe(true);
+
+    // Another manager, who has submitted nothing, gets nothing of T1's.
+    const other = await ops.myScheme(db, { leagueId, token: await asManager(T2) });
+    expect(other.status).toBe(200);
+    expect(other.body.schemes.some((s) => s.team_id === t1Row.id)).toBe(false);
+
+    // Signed out is refused, not answered empty.
+    const nobody = await ops.myScheme(db, { leagueId, token: null });
+    expect(nobody.status).toBe(401);
+
     const proc = await runSchemes(leagueId);
     expect(proc.status).toBe(200);
     expect(proc.body.view.currentPeriod.phase).toBe("schemes-processed");
