@@ -243,7 +243,7 @@ export function RulesTab({ state, role, initialOpen }) {
       title: "Using the app",
       summary: "Where to do things",
       body: [
-        <><strong>My Team</strong> is where you play: tap a player&apos;s card to move him, and pick your scheme at the bottom.</>,
+        <><strong>My Team</strong> is where you play: pick your scheme at the top while schemes are open, and tap a player&apos;s card to move him.</>,
         schemeClock
           ? "Change your scheme as often as you like until " + schemeDeadlineWords(state) + "."
           : "Change your scheme as often as you like until your " + boss + " processes schemes.",
