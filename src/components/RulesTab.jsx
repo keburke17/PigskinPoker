@@ -244,6 +244,8 @@ export function RulesTab({ state, role, initialOpen }) {
       summary: "Where to do things",
       body: [
         <><strong>My Team</strong> is where you play: pick your scheme at the top while schemes are open, and tap a player&apos;s card to move him.</>,
+        /* Weekly only (Scott, 2026-12-17): the buttons sit at the bottom of My Team. */
+        ...(table ? [<><strong>Can&apos;t play a week?</strong> Sit out from the bottom of My Team. Your spot is saved.</>] : []),
         schemeClock
           ? "Change your scheme as often as you like until " + schemeDeadlineWords(state) + "."
           : "Change your scheme as often as you like until your " + boss + " processes schemes.",
