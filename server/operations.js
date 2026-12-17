@@ -178,6 +178,43 @@ async function systemContext(db, leagueId) {
   return { session: null, rows, view, period };
 }
 
+/**
+ * WHAT A PERSON GETS BACK: everyone's schemes stay secret until they are processed (OQ-9).
+ *
+ * `fetchLeagueRows` reads on the secret key, so the rows behind `ctx.view` hold EVERY
+ * team's unresolved scheme for the week - which the engine needs (processing schemes
+ * reads them all), but no browser may see. The browser's own reads cannot: RLS
+ * (`read_resolved_schemes`) shows only RESOLVED schemes, and `myScheme` hands a manager
+ * his own pending one. Until 2026-12-16 every write route answered with the whole view,
+ * so any manager could read every other team's Steal or Block in the network response
+ * after any save. Nothing on screen showed it, which is why it lasted.
+ *
+ * So the view a write HANDS BACK goes through here, and only here: resolved schemes as
+ * RLS allows, plus the caller's OWN team's pending one (`session.teamId`) - nobody
+ * else's, the commissioner's own session included, which is the line `schemeStatus`
+ * already draws (who has one in, never what). Filtering the rows rather than the view
+ * drops `state.schemes` and the `scheme:<team>` keys in `_meta.versions` together.
+ *
+ * `session` null means no person is asking - the scheduled cycle, or a site admin from
+ * the console (`adminLeagueContext` builds on `systemContext`) - and they get it whole.
+ * `ctx.view` itself stays whole: routes compute from it. Return `viewFor(ctx)`, never
+ * `ctx.view`, and `await freshView(...)`, never `hydrate(await fetchLeagueRows(...))`.
+ */
+function seenBy(rows, session) {
+  if (!rows || !session) return rows;
+  const own = session.teamId ?? null;
+  return {
+    ...rows,
+    schemes: (rows.schemes ?? []).filter((s) => s.resolved_at != null || (own != null && s.team_id === own)),
+  };
+}
+
+const viewFor = (ctx) => (ctx.session ? hydrate(seenBy(ctx.rows, ctx.session)) : ctx.view);
+
+async function freshView(db, leagueId, ctx) {
+  return hydrate(seenBy(await fetchLeagueRows(db, leagueId), ctx?.session ?? null));
+}
+
 /* Who pressed a lifecycle step, for its line in the league's activity log: the
  * commissioner (no words), "the schedule" (automatically), or a site admin from the
  * console. The admin's OWN name is never written there - managers read that log - it
@@ -191,7 +228,7 @@ function guard(ctx, opName, expect, keys) {
     return fail(409, "This week has moved on (it is now '" + period.phase + "'). Your change wasn't saved.", {
       reason: "phase",
       phase: period.phase,
-      view,
+      view: viewFor(ctx),
     });
   }
   for (const key of keys ?? []) {
@@ -201,7 +238,7 @@ function guard(ctx, opName, expect, keys) {
       return fail(409, "Someone else just updated the league - reloaded.", {
         reason: "stale",
         key,
-        view,
+        view: viewFor(ctx),
       });
     }
   }
@@ -766,7 +803,7 @@ export async function setSeat(db, { leagueId, token, teamId, seat }) {
   }
   const from = seatOf(ctx.view, teamId);
   const want = seat === SEAT.WAITING ? SEAT.SEATED : seat;
-  if (from === want) return good({ view: ctx.view });
+  if (from === want) return good({ view: viewFor(ctx) });
 
   let update;
   if (want === SEAT.SEATED) {
@@ -792,7 +829,7 @@ export async function setSeat(db, { leagueId, token, teamId, seat }) {
       : update.seat === SEAT.SITTING_OUT ? "is sitting out"
         : "left the league";
   await logSeat(db, ctx, team, verb);
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 async function logSeat(db, ctx, team, verb) {
@@ -841,7 +878,7 @@ export async function setTableSeats(db, { leagueId, token, seats }) {
     return fail(409, "The league has " + members + " teams - one has to leave before going down to " + n + ".", { reason: "seated" });
   }
   const before = tableSeats(ctx.view);
-  if (n === before) return good({ view: ctx.view });
+  if (n === before) return good({ view: viewFor(ctx) });
   const { error } = await db.from("leagues").update({ table_seats: n }).eq("id", leagueId);
   if (error) return fail(500, error.message);
   await db.from("events").insert({
@@ -850,7 +887,7 @@ export async function setTableSeats(db, { leagueId, token, seats }) {
     type: "seat",
     text: "League size: " + before + " -> " + n + " teams.",
   });
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -871,7 +908,7 @@ export async function removeFromTable(db, { leagueId, token, teamId }) {
   if (refused) return refused;
   const team = teamRow(ctx.rows, teamId);
   if (!team || !team.active) return fail(404, "Unknown player.");
-  if (team.removed_at) return good({ view: ctx.view });
+  if (team.removed_at) return good({ view: viewFor(ctx) });
   if (ctx.session.teamId === team.id) return fail(400, "That is your own team - sit out instead.");
 
   const { data: members, error: memberError } = await db
@@ -895,7 +932,7 @@ export async function removeFromTable(db, { leagueId, token, teamId }) {
     if (delError) return fail(500, delError.message);
   }
   await logSeat(db, ctx, team, inHand ? "was removed from the league, after this week" : "was removed from the league");
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /* OQ-39. Finalize is when a player removed mid-hand loses their membership. Called from
@@ -1012,7 +1049,7 @@ export async function dealLastDigitTeams(db, { leagueId, token, feed }) {
       .map(([id, abbr]) => (active.find((t) => t.id === id)?.name ?? "a player") + " " + abbr)
       .join(", ") + ".",
   });
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -1030,7 +1067,7 @@ export async function setLastDigitTeam(db, { leagueId, token, teamId, nflTeam = 
     const holder = ctx.rows.teams.find((t) => t.nfl_team === abbr && t.id !== team.id);
     if (holder) return fail(409, holder.name + " already has " + abbr + ".", { reason: "taken" });
   }
-  if ((team.nfl_team ?? null) === abbr) return good({ view: ctx.view });
+  if ((team.nfl_team ?? null) === abbr) return good({ view: viewFor(ctx) });
 
   const { error: writeError } = await db.from("teams").update({ nfl_team: abbr }).eq("id", team.id);
   if (writeError) {
@@ -1043,7 +1080,7 @@ export async function setLastDigitTeam(db, { leagueId, token, teamId, nflTeam = 
     type: "deal",
     text: abbr ? team.name + " holds " + abbr + "." : team.name + " no longer holds " + team.nfl_team + ".",
   });
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /** Every league this account belongs to. The landing page's "your leagues" door. */
@@ -1592,7 +1629,7 @@ async function writeStatLine(db, ctx, leagueId, team, teamId, slot, fields) {
       .select();
     if (error) return fail(500, error.message);
     if (!data || data.length === 0) {
-      const fresh = hydrate(await fetchLeagueRows(db, leagueId));
+      const fresh = await freshView(db, leagueId, ctx);
       return fail(409, "Someone else just updated the league - reloaded.", {
         reason: "stale",
         key: vkey.statLine(teamId, slot),
@@ -1626,7 +1663,7 @@ async function noteRosterHelp(db, ctx, team, out, kind) {
       ? "The commissioner submitted " + team.name + "'s scheme."
       : "The commissioner changed " + team.name + "'s lineup: " + note + ".",
   });
-  return good({ view: hydrate(await fetchLeagueRows(db, ctx.rows.leagues[0].id)) });
+  return good({ view: await freshView(db, ctx.rows.leagues[0].id, ctx) });
 }
 
 const nameOfRow = (ctx, row) => ctx.rows.players.find((p) => p.id === row?.player_id)?.name ?? "nobody";
@@ -1670,7 +1707,7 @@ async function swapLineupWith(db, leagueId, ctx, team, { teamId, slot, benchInde
    * not played is exactly the move the lock exists to prevent. */
   const clockLock = kickoffLock(ctx);
   const refusal = clockLock(starter.player_id) || clockLock(bench.player_id);
-  if (refusal) return fail(409, refusal, { reason: "locked", view: ctx.view });
+  if (refusal) return fail(409, refusal, { reason: "locked", view: viewFor(ctx) });
 
   /* Each player must fit the slot he lands in: the bench player in the starter's slot,
    * and the starter back into the bench, which takes anyone. Until OQ-33 only the screen
@@ -1690,7 +1727,7 @@ async function swapLineupWith(db, leagueId, ctx, team, { teamId, slot, benchInde
   if (!a.data?.length) {
     return fail(409, "Someone else just updated the league - reloaded.", {
       reason: "stale",
-      view: hydrate(await fetchLeagueRows(db, leagueId)),
+      view: await freshView(db, leagueId, ctx),
     });
   }
   const b = await db
@@ -1704,11 +1741,11 @@ async function swapLineupWith(db, leagueId, ctx, team, { teamId, slot, benchInde
     await db.from("roster_slots").update({ player_id: starter.player_id, version: starter.version + 2 }).eq("id", starter.id);
     return fail(409, "Someone else just updated the league - reloaded.", {
       reason: "stale",
-      view: hydrate(await fetchLeagueRows(db, leagueId)),
+      view: await freshView(db, leagueId, ctx),
     });
   }
   return {
-    ...good({ view: hydrate(await fetchLeagueRows(db, leagueId)) }),
+    ...good({ view: await freshView(db, leagueId, ctx) }),
     note: nameOfRow(ctx, bench) + " into " + slot + ", " + nameOfRow(ctx, starter) + " to the bench",
   };
 }
@@ -1752,7 +1789,7 @@ async function swapStartersWith(db, leagueId, ctx, team, { teamId, fromSlot, toS
 
   const clockLock = kickoffLock(ctx);
   const refusal = moving.map((r) => clockLock(r.player_id)).find(Boolean);
-  if (refusal) return fail(409, refusal, { reason: "locked", view: ctx.view });
+  if (refusal) return fail(409, refusal, { reason: "locked", view: viewFor(ctx) });
 
   const hasLine = ctx.rows.stat_lines.some(
     (s) => s.period_id === ctx.period.id && s.team_id === team.id && (s.slot === fromSlot || s.slot === toSlot)
@@ -1792,13 +1829,13 @@ async function swapStartersWith(db, leagueId, ctx, team, { teamId, fromSlot, toS
       if (w.error) return fail(500, w.error.message);
       return fail(409, "Someone else just updated the league - reloaded.", {
         reason: "stale",
-        view: hydrate(await fetchLeagueRows(db, leagueId)),
+        view: await freshView(db, leagueId, ctx),
       });
     }
     done.push(row);
   }
   return {
-    ...good({ view: hydrate(await fetchLeagueRows(db, leagueId)) }),
+    ...good({ view: await freshView(db, leagueId, ctx) }),
     note: bench
       ? nameOfRow(ctx, from) + " to " + toSlot + ", " + nameOfRow(ctx, bench) + " into " + fromSlot + ", " + nameOfRow(ctx, to) + " to the bench"
       : nameOfRow(ctx, from) + " to " + toSlot + ", " + nameOfRow(ctx, to) + " to " + fromSlot,
@@ -1865,14 +1902,14 @@ async function submitSchemeWith(db, leagueId, ctx, team, { teamId, scheme, expec
     if (!data?.length) {
       return fail(409, "Someone else just updated the league - reloaded.", {
         reason: "stale",
-        view: hydrate(await fetchLeagueRows(db, leagueId)),
+        view: await freshView(db, leagueId, ctx),
       });
     }
   } else {
     const { error } = await db.from("schemes").insert({ ...payload, version: 1 });
     if (error) return fail(500, error.message);
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -1916,7 +1953,7 @@ export async function renameTeam(db, { leagueId, token, teamId, name }) {
     .update({ name: trimmed, version: team.version + 1 })
     .eq("id", team.id);
   if (error) return fail(500, error.message);
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -2028,7 +2065,7 @@ function wrongPhase(ctx, opName) {
 
 async function runLifecycle(db, leagueId, ctx, apply) {
   const outcome = await apply(ctx);
-  if (outcome.error) return fail(400, outcome.error, { reason: "invalid", view: ctx.view });
+  if (outcome.error) return fail(400, outcome.error, { reason: "invalid", view: viewFor(ctx) });
 
   /* CLAIM THE WEEK BEFORE WRITING IT. Every caller checked the phase on a read it made
    * moments ago, and persistBlob writes unconditionally - so two runs that read the same
@@ -2058,7 +2095,7 @@ async function runLifecycle(db, leagueId, ctx, apply) {
       return fail(409, "This week has moved on - someone else just changed it. Your change wasn't saved.", {
         reason: "stale",
         key: "period",
-        view: hydrate(await fetchLeagueRows(db, leagueId)),
+        view: await freshView(db, leagueId, ctx),
       });
     }
     /* persistBlob carries versions forward from `previous`, so it must start from the
@@ -2095,7 +2132,8 @@ async function runLifecycle(db, leagueId, ctx, apply) {
     if (told.status !== "skipped") console.log("[notify]", outcome.notify, "-", told.status, told.why);
   }
 
-  return good({ view });
+  /* The email above is written from the whole view; the caller gets only what they may see. */
+  return good({ view: ctx.session ? hydrate(seenBy(rows, ctx.session)) : view });
 }
 
 /**
@@ -2509,7 +2547,7 @@ async function setNflWeekWith(db, leagueId, ctx, nflWeek, expect, feed) {
   } else {
     await readKickoffs(db, { ...ctx.period, nfl_week: week }, ctx.rows.seasons[0]?.year, feed);
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -2558,10 +2596,10 @@ async function refreshPoolWith(db, leagueId, ctx, expect, feed) {
   if (outcome.error) {
     return fail(outcome.error.status, outcome.error.message, {
       reason: outcome.error.reason,
-      view: ctx.view,
+      view: viewFor(ctx),
     });
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)), report: outcome.report });
+  return good({ view: await freshView(db, leagueId, ctx), report: outcome.report });
 }
 
 /**
@@ -2707,13 +2745,13 @@ async function pullStatsWith(db, leagueId, ctx, expect, feed) {
   if (!isValidNflWeek(nflWeek)) {
     return fail(409, "This week is not mapped to an NFL week yet - set that first and the pull will know which week to ask for.", {
       reason: "unmapped",
-      view: ctx.view,
+      view: viewFor(ctx),
     });
   }
   if (!ctx.period.roster_locked) {
     return fail(409, "Lock the rosters before pulling stats - otherwise a lineup change would move these numbers to a different player.", {
       reason: "unlocked",
-      view: ctx.view,
+      view: viewFor(ctx),
     });
   }
 
@@ -2726,12 +2764,12 @@ async function pullStatsWith(db, leagueId, ctx, expect, feed) {
   if (outcome.error) {
     return fail(outcome.error.status, outcome.error.message, {
       reason: outcome.error.reason,
-      view: ctx.view,
+      view: viewFor(ctx),
     });
   }
 
   return good({
-    view: hydrate(await fetchLeagueRows(db, leagueId)),
+    view: await freshView(db, leagueId, ctx),
     report: outcome.report,
   });
 }
@@ -3128,7 +3166,7 @@ export async function adminRefreshInjuries(db, { leagueId, accountToken, feed, n
   if (!isValidNflWeek(ctx.period.nfl_week)) {
     return fail(409, "This week is not mapped to an NFL week yet - set that first and the injury report will know which week to read.", {
       reason: "unmapped",
-      view: ctx.view,
+      view: viewFor(ctx),
     });
   }
 
@@ -3142,9 +3180,9 @@ export async function adminRefreshInjuries(db, { leagueId, accountToken, feed, n
     message: outcome.error ? outcome.error.message : "Refresh injury report - " + (outcome.report?.matched ?? 0) + " players",
   });
   if (outcome.error) {
-    return fail(outcome.error.status, outcome.error.message, { reason: outcome.error.reason, view: ctx.view });
+    return fail(outcome.error.status, outcome.error.message, { reason: outcome.error.reason, view: viewFor(ctx) });
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)), report: outcome.report });
+  return good({ view: await freshView(db, leagueId, ctx), report: outcome.report });
 }
 
 /**
@@ -3353,7 +3391,7 @@ export async function setTimeZone(db, { leagueId, token, tz }) {
   if (!isValidTimeZone(tz)) return fail(400, "That is not a timezone this app knows.");
   const { error } = await db.from("leagues").update({ tz }).eq("id", leagueId);
   if (error) return fail(500, error.message);
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -3385,7 +3423,7 @@ export async function setNotifyMembers(db, { leagueId, token, enabled }) {
   const { error } = await db.from("leagues").update({ notify_members: enabled }).eq("id", leagueId);
   if (error) return fail(500, error.message);
 
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -3722,7 +3760,7 @@ async function remindOneLeague(db, { league, now }) {
 
   const told = await notifyLeague(db, {
     rows: ctx.rows,
-    view: ctx.view,
+    view: viewFor(ctx),
     kind: "scheme_reminder",
     now,
     skipTeamIds: (schemes ?? []).map((row) => row.team_id),
@@ -3851,7 +3889,7 @@ export async function setSeasonStart(db, { leagueId, token, startWeek, maxTeams,
     const moved = await moveSeasonStart(db, ctx, leagueId, league.season_start_week, Number(startWeek), null);
     if (!moved) return fail(409, "The first week moved on while you were changing it - reloaded.", { reason: "stale" });
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 async function noteEndOfSeason(db, ctx, leagueId) {
@@ -3889,7 +3927,7 @@ async function writeServerBlob(db, ctx, leagueId, blob) {
     leagueKey: ctx.rows.leagues[0].name === "Pigskin Poker (Demo League)" ? "demo" : leagueId,
     year: ctx.rows.seasons[0].year,
   });
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 async function commissionerContext(db, leagueId, token) {
@@ -3992,7 +4030,7 @@ export async function setScoring(db, { leagueId, token, config }) {
         : "The commissioner changed the scoring.",
     });
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -4017,7 +4055,7 @@ async function playoffSettingsWith(db, ctx, leagueId, { startNflWeek, bracketSiz
     playoff_advancement: next.playoffConfig.advancement,
   }).eq("id", ctx.rows.seasons[0].id);
   if (error) return fail(500, error.message);
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)), was, now });
+  return good({ view: await freshView(db, leagueId, ctx), was, now });
 }
 
 export async function setPlayoffSettings(db, { leagueId, token, startNflWeek, bracketSize, advancement }) {
@@ -4042,7 +4080,7 @@ export async function adminSetPlayoffSettings(db, { accountToken, leagueId, star
       ? "A Week to Week admin changed the playoff settings."
       : "A Week to Week admin set the playoffs to start in NFL week " + (out.body.now ?? "(none)") + ".",
   });
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /* replaceLeague - the whole-league save - is GONE since 2026-12-11 (OQ-41 step #10).
@@ -4300,7 +4338,7 @@ export async function adminSetLineupLock(db, { accountToken, leagueId, mode }) {
       message: "Lineup lock - " + before + " -> " + mode,
     });
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -4371,7 +4409,7 @@ export async function adminSetClock(db, { accountToken, leagueId, ...wanted }) {
       message: "Clock - " + said.join("; "),
     });
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 const COACH_RESULTS = ["Win", "Tie", "Loss"];
@@ -4449,7 +4487,7 @@ export async function adminStatLine(db, { accountToken, leagueId, teamId, slot, 
   const before = roundPoints(computeStarterPoints(ctx.view, ctx.view.statsEntry?.[teamId]?.[slot] ?? null, position));
   const written = await writeStatLine(db, ctx, leagueId, team, teamId, slot, fields);
   if (written) return written;
-  const view = hydrate(await fetchLeagueRows(db, leagueId));
+  const view = await freshView(db, leagueId, ctx);
   const after = roundPoints(computeStarterPoints(view, view.statsEntry?.[teamId]?.[slot] ?? null, position));
 
   const label = periodTitle(view);
@@ -4471,7 +4509,7 @@ export async function adminStatLine(db, { accountToken, leagueId, teamId, slot, 
     ok: true,
     message: text,
   });
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)), before, after, text });
+  return good({ view: await freshView(db, leagueId, ctx), before, after, text });
 }
 
 /* ----------------------- locks and live numbers (#8b) ----------------------- */
@@ -4552,7 +4590,7 @@ export async function adminSetRosterLock(db, { accountToken, leagueId, locked })
       text: "A Week to Week admin " + (locked ? "locked" : "unlocked") + " the rosters for " + periodWords(ctx.period) + ".",
     });
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -4586,7 +4624,7 @@ export async function adminSetPlayerLock(db, { accountToken, leagueId, teamId, p
       text: "A Week to Week admin " + (locked ? "locked " : "unlocked ") + player.name + " on " + team.name + ".",
     });
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -4607,7 +4645,7 @@ export async function adminSetLiveStats(db, { accountToken, leagueId, enabled })
       text: "A Week to Week admin turned live in-game numbers " + (enabled ? "on" : "off") + ".",
     });
   }
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -4630,7 +4668,7 @@ export async function adminSetNflWeek(db, { accountToken, leagueId, nflWeek, fee
         text: "A Week to Week admin set " + periodWords(ctx.period) + " to " +
           (after == null ? "no NFL week" : "NFL week " + after) + (before == null ? "." : " (it was NFL week " + before + ")."),
       });
-      return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+      return good({ view: await freshView(db, leagueId, ctx) });
     }
   }
   return out;
@@ -4673,7 +4711,7 @@ export async function adminPoolPlayer(db, { accountToken, leagueId, action, play
     text = "A Week to Week admin added " + clean(name) + " (" + position + ", " + clean(team).toUpperCase() + ") to the player pool.";
   } else if (action === "status") {
     if (!POOL_STATUSES.includes(status)) return fail(400, "Status is Active, OUT, IR or BYE.");
-    if (player.status === status) return good({ view: ctx.view });
+    if (player.status === status) return good({ view: viewFor(ctx) });
     player.status = status;
     text = "A Week to Week admin marked " + player.name + " " + status + ".";
   } else if (action === "rename") {
@@ -4710,7 +4748,7 @@ export async function adminPoolPlayer(db, { accountToken, leagueId, action, play
     newPlayerSource: "manual",
   });
   await adminNote(db, { admin, ctx, leagueId, action: "pool:" + action, text });
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 /**
@@ -4744,7 +4782,7 @@ export async function adminManageRoster(db, { accountToken, leagueId, teamId, ki
       ? "A Week to Week admin submitted " + team.name + "'s scheme."
       : "A Week to Week admin changed " + team.name + "'s lineup: " + note + ".",
   });
-  return good({ view: hydrate(await fetchLeagueRows(db, leagueId)) });
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 const ADMIN_STEP_WORDS = {
@@ -4844,7 +4882,7 @@ export async function adminStep(db, { accountToken, leagueId, step, expect, feed
       const outcome = await readKickoffs(db, ctx.period, ctx.rows.seasons[0]?.year, feed);
       out = outcome.ok
         ? good({
-          view: hydrate(await fetchLeagueRows(db, leagueId)),
+          view: await freshView(db, leagueId, ctx),
           report: { teams: outcome.count, nflWeek: ctx.period.nfl_week, at: new Date().toISOString() },
         })
         : fail(409, "Could not read the kickoff times - " + outcome.error + ". This week's are unchanged.", { reason: "kickoffs" });
@@ -4860,7 +4898,7 @@ export async function adminStep(db, { accountToken, leagueId, step, expect, feed
           applied: !!r.applied,
           plan: r.plan,
           lines,
-          view: r.view ?? hydrate(await fetchLeagueRows(db, leagueId)),
+          view: r.view ?? await freshView(db, leagueId, ctx),
         })
         : fail(409, r.error, { reason: "refused" });
     }

@@ -249,7 +249,11 @@ export function CommSchemeStatusPanel({ state, loadSchemeStatus }) {
   const [submitted, setSubmitted] = useState(null);
   /* A key, not the object: the league state is rebuilt on every refresh, so depending
    * on state.schemes itself would re-ask (and throw the answer away) on every render. */
-  const ownSchemesKey = Object.keys(state.schemes || {}).sort().join(",");
+  /* Since 2026-12-16 his view holds only his OWN team's pending scheme, so submitting
+   * one for another team from Manage Rosters no longer shows in state.schemes - but it
+   * does write an activity line ("The commissioner submitted X's scheme."), so the
+   * log's length is in the key too. */
+  const ownSchemesKey = Object.keys(state.schemes || {}).sort().join(",") + "|" + (state.activityLog || []).length;
   useEffect(() => {
     if (!collecting || !loadSchemeStatus) return undefined;
     let alive = true;
