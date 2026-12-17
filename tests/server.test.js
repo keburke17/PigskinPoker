@@ -590,6 +590,41 @@ gate()("the weekly cycle, server-side", () => {
     const nobody = await ops.myScheme(db, { leagueId, token: null });
     expect(nobody.status).toBe(401);
 
+    /* REGRESSION (2026-12-16): the view a WRITE hands back must not carry anybody else's
+     * pending scheme. Every write route answered with a view built on the secret key, so
+     * after any save a manager could read every other team's Steal or Block in the
+     * network response (OQ-9). T2 saves things; T1's Block must be nowhere in what T2
+     * gets back - not in `schemes`, not as a `scheme:` version key - while T2's own is. */
+    const mgr2 = await asManager(T2);
+    const noLeak = (res) => {
+      expect(res.body.view).toBeTruthy();
+      expect(res.body.view.schemes[T1]).toBeUndefined();
+      expect(res.body.view._meta.versions["scheme:" + T1]).toBeUndefined();
+    };
+    const t2Sub = await ops.submitScheme(db, { leagueId, token: mgr2, teamId: T2, scheme: { type: "noaction" } });
+    expect(t2Sub.status).toBe(200);
+    noLeak(t2Sub);
+    expect(t2Sub.body.view.schemes[T2]).toBeTruthy();
+    expect(t2Sub.body.view._meta.versions["scheme:" + T2]).toBeTruthy();
+    const t2Rename = await ops.renameTeam(db, { leagueId, token: mgr2, teamId: T2, name: "No Peeking" });
+    expect(t2Rename.status).toBe(200);
+    noLeak(t2Rename);
+    // A 409 hands a view back too - the "someone else just updated" reload.
+    const t2Stale = await ops.submitScheme(db, {
+      leagueId, token: mgr2, teamId: T2, scheme: { type: "noaction" }, expect: { ["scheme:" + T2]: 999 },
+    });
+    expect(t2Stale.status).toBe(409);
+    expect(t2Stale.body.reason).toBe("stale");
+    noLeak(t2Stale);
+    // The commissioner is not an exception: submitting T2's scheme for him shows neither.
+    const forT2 = await ops.submitScheme(db, { leagueId, token, teamId: T2, scheme: { type: "noaction" } });
+    expect(forT2.status).toBe(200);
+    noLeak(forT2);
+    expect(forT2.body.view.schemes[T2]).toBeUndefined();
+    // T1's own manager still gets his own back.
+    const t1Again = await ops.renameTeam(db, { leagueId, token: mgr, teamId: T1, name: "Still Mine" });
+    expect(t1Again.body.view.schemes[T1]).toBeTruthy();
+
     const proc = await runSchemes(leagueId);
     expect(proc.status).toBe(200);
     expect(proc.body.view.currentPeriod.phase).toBe("schemes-processed");
