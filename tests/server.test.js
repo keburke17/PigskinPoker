@@ -2941,8 +2941,10 @@ gate()("the stats pull", () => {
     return found;
   };
 
+  /* Ordered: compared before and after, and an unordered read can come back shuffled
+   * (it failed CI once on 2026-12-17 with the same rows in a different order). */
   const lines = async (periodId) => {
-    const { data } = await db.from("stat_lines").select("*").eq("period_id", periodId);
+    const { data } = await db.from("stat_lines").select("*").eq("period_id", periodId).order("id");
     return data;
   };
 
