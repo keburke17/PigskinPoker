@@ -24,7 +24,6 @@ import {
   ARROW,
   DEFAULT_SCORING,
   LINEUP_LOCK,
-  TOP_OF_CHART_WEIGHT,
   advanceDeadlineWords,
   autoAdvanceWeek,
   autoProcessSchemes,
@@ -71,11 +70,6 @@ export function RuleCard({ title, children }) {
 }
 
 const TIEBREAKERS = ["standings points", "week wins", "coach wins", "total TDs", "total yards", "best single-player week"];
-
-function oddsWords(weight) {
-  const words = { 2: "twice", 3: "three times", 4: "four times", 5: "five times" };
-  return (words[weight] || weight + " times") + " as likely";
-}
 
 export function RulesTab({ state, role, initialOpen }) {
   /* Merged over the defaults so a league whose config predates the 2026-08-28 split
@@ -126,7 +120,7 @@ export function RulesTab({ state, role, initialOpen }) {
       ? <>Pick one scheme - Block, Steal or Redraw. Schemes process <strong>{schemeDeadlineWords(state)}</strong>.</>
       : <>Pick one scheme - Block, Steal or Redraw. Schemes process when your {boss} runs them.</>,
     <>To Steal or Redraw, you <strong>drop a player at the same position</strong> you&apos;re going after. Drop a WR, get a WR.</>,
-    <>Who you steal is <strong>random</strong> - from anyone on their roster, bench included, except a player they&apos;re dropping and anyone who already changed teams this week. <strong>Nobody is stolen twice.</strong> Who you redraw is <strong>random</strong>. Both lean toward each NFL team&apos;s top RB and WR. Blocks go first, then every steal and redraw runs in a <strong>random order</strong>.</>,
+    <>Who you steal is <strong>random</strong> - from anyone on their roster, bench included. Who you redraw is <strong>random</strong>. Blocks go first, then every steal and redraw runs in a <strong>random order</strong>.</>,
     weekly
       ? <>Set your 6 starters. Every lineup locks at <strong>the {word}&apos;s first kickoff</strong>.</>
       : <>Set your 6 starters. Each locks at <strong>his own kickoff</strong>.</>,
@@ -158,7 +152,6 @@ export function RulesTab({ state, role, initialOpen }) {
         <><strong>Block</strong> - protect one player on your roster from steals - bench included.</>,
         <><strong>Steal</strong> - drop a player, take a random unblocked player at that same position from another team&apos;s roster. Bench players can be stolen too.</>,
         <><strong>Redraw</strong> - drop a player, get a random free agent at that same position.</>,
-        "Steals and redraws lean toward the 1s, like the deal: an NFL team's top healthy RB or WR is " + oddsWords(TOP_OF_CHART_WEIGHT) + " to be picked.",
         "You always drop the position you're going after - drop an RB, get an RB.",
         "Blocks run first. Then every steal and redraw runs in a random order, so picking early gets you nothing.",
         /* OQ-43, Scott 2026-12-09: "Everyone gets what they select." */
@@ -176,13 +169,11 @@ export function RulesTab({ state, role, initialOpen }) {
         "Bench: one more of each, plus one more WR or RB",
         <>Max <strong>2 QBs, 2 TEs and 2 coaches</strong> per roster.</>,
         <>FLEX is always dealt a WR or RB, but you can <strong>start a TE there</strong> - so you can play both your TEs.</>,
-        "Each NFL team's top healthy RB and WR is " + oddsWords(TOP_OF_CHART_WEIGHT) + " to be dealt.",
         "Players on a bye, OUT or IR aren't dealt.",
         "Tap a player's card to move him - to the bench, or to any starting spot he fits.",
         weekly
           ? "Every lineup locks at the " + word + "'s first kickoff" + (first ? " - " + formatKickoff(first) + "." : ".")
-          : "Each player locks when his own game kicks off, so a Sunday-night starter can still come in at 7pm.",
-        "Your " + boss + " can also lock a player by hand - for a late scratch, say.",
+          : "Each player locks when his own game kicks off.",
       ],
     },
     table

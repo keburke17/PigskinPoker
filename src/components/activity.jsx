@@ -113,8 +113,15 @@ export function eventsForPeriod(activityLog, period) {
  * corrections until Thursday 3am, and "final implies it's over" (Scott, OQ-45).
  */
 export function eventText(entry) {
-  const text = String((entry && entry.text) || "");
+  let text = String((entry && entry.text) || "");
   if (entry && entry.type === "result") return text.replace(/^(.*?) final - /, "$1 scored - ");
+  /* Scott, 2026-12-16: the log "doesnt need to state things are done automatically", nor
+   * "8 players added 9 retired". The server still WRITES both - they are the record an
+   * admin reads when a week goes wrong - and the screen leaves them out, which also tidies
+   * every line written before today. "Rosters dealt automatically for Week 3 (6 teams).
+   * Pool refreshed first: 8 added, 9 retired." reads "Rosters dealt for Week 3 (6 teams)." */
+  text = text.replace(/ automatically\b/g, "");
+  if (entry && entry.type === "deal") text = text.replace(/ Pool (refreshed first|NOT refreshed)\b.*$/, "");
   return text;
 }
 

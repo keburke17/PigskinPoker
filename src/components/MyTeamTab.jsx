@@ -7,11 +7,10 @@
  * ticking so that happens at kickoff rather than at the next reload.
  */
 
-import { LINEUP_LOCK, lineupLockMode, teamPeriodScore } from "../engine/index.js";
-import { PeriodBanner } from "./atoms.jsx";
+import { LINEUP_LOCK, isTable, lineupLockMode, teamPeriodScore } from "../engine/index.js";
+import { SchemeStatus } from "./atoms.jsx";
 import { LineupEditor } from "./lineup.jsx";
 import { SchemeForm } from "./scheme.jsx";
-import { NextStepNote } from "./WelcomeOverlay.jsx";
 import { YourSeasonCard } from "./playoffs.jsx";
 
 export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, onGoTo, onFinalStandings }) {
@@ -20,8 +19,6 @@ export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, 
   if (state.playoffConfig && state.playoffConfig.completed) {
     return (
       <div>
-        <PeriodBanner state={state} />
-        {onGoTo ? <NextStepNote state={state} role="manager" team={team} onGoTo={onGoTo} /> : null}
         <YourSeasonCard state={state} myTeam={team} onFinalStandings={onFinalStandings} />
         <p className="pp-sub" style={{ marginTop: 8 }}>Your last lineup, and every week before it, is on the Rosters tab.</p>
       </div>
@@ -50,10 +47,6 @@ export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, 
 
   return (
     <div>
-      <PeriodBanner state={state} extra={state.rosterLocked ? "Rosters locked for the weekend" : null} />
-      {/* The permanent half of the welcome card (issue #26) - for the person who
-        * dismissed it, or who joined three months ago and is back on a Thursday. */}
-      {onGoTo ? <NextStepNote state={state} role="manager" team={team} onGoTo={onGoTo} /> : null}
       <div className="pp-card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
           {/* RENAMING MOVED to the gear beside the team name in the header (Scott,
@@ -70,8 +63,12 @@ export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, 
         <LineupEditor state={state} team={team} onSwap={onSwap} onMoveStarter={onMoveStarter} showStats={dealt} />
       </div>
 
-      <div className="pp-card">
-        <h3 className="pp-h3">Play Scheme</h3>
+      <div className="pp-card" id="pp-play-scheme">
+        {/* A Weekly game says this on the "You're in" card above instead (table.jsx). */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+          <h3 className="pp-h3">Play Scheme</h3>
+          {isTable(state) ? null : <SchemeStatus state={state} />}
+        </div>
         <SchemeForm state={state} team={team} onSubmit={(sc) => onSubmitScheme(team.id, sc)} disabled={schemeDisabled} disabledReason={disabledReason} />
       </div>
     </div>

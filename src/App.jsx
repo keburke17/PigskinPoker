@@ -48,7 +48,7 @@ import { readColorScheme, saveColorScheme } from "./storage/colorScheme.js";
 import { hasName } from "./storage/profile.js";
 import { MyAccount, OwnerNamesProvider, WelcomeSeat, meCard, ownerNamesValue } from "./components/profile.jsx";
 import { RecapReminder, WeeklyRecap } from "./components/weeklyRecap.jsx";
-import { ResultStrip, SchemeTicket } from "./components/schemeTicket.jsx";
+import { NoSchemeTicket, ResultStrip, SchemeTicket } from "./components/schemeTicket.jsx";
 import { CommissionerTab } from "./components/commissioner.jsx";
 import { MySeatCard } from "./components/table.jsx";
 import { AdminScreen } from "./components/AdminScreen.jsx";
@@ -1088,6 +1088,9 @@ export default function App() {
             * answer in Around the league, so the strip is left off it on purpose. See
             * src/components/schemeTicket.jsx. */}
           {myTeam ? <SchemeTicket state={state} team={myTeam} onOpen={() => goToTab("myteam")} /> : null}
+          {myTeam && tab === "myteam" ? (
+            <NoSchemeTicket state={state} team={myTeam} onOpen={() => document.getElementById("pp-play-scheme")?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+          ) : null}
           {/* Regular weeks only: once the playoffs are on, last regular week's recap has
             * had its moment and the strip would sit there all postseason. */}
           {myRecap && tab === "myteam" && state.currentPeriod.type === "week" ? (

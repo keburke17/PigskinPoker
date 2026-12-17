@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { SUIT_GLYPH, formatClock, hasSplitStats, periodLabel, periodTitle, statLineTotals } from "../engine/index.js";
+import { SUIT_GLYPH, formatClock, hasSplitStats, periodLabel, statLineTotals } from "../engine/index.js";
 
 export function SuitBadge({ position }) {
   return <span className={"pp-suit-badge pp-suit-" + position} title={position}>{SUIT_GLYPH[position] || "?"}</span>;
@@ -160,21 +160,27 @@ export function EmptyState({ children }) {
   return <div className="pp-empty">{children}</div>;
 }
 
-export function phaseText(state) {
+/* "Schemes open" / "Schemes closed", or null before the deal and after the finish.
+ *
+ * This replaced the "Week 3 - Schemes open" strip that sat at the top of the Week, My
+ * Team and Rosters tabs (Scott, 2026-12-16: the week is "stated all over the place across
+ * the site"). Now it is one quiet word beside "Your week" on the scoreboard card and on
+ * My Team, and nowhere on Rosters. */
+export function schemeStatus(state) {
   const phase = state.currentPeriod.phase;
-  if (phase === "pre-deal") return "Not dealt yet";
-  if (phase === "dealt") return state.rosterLocked ? "Rosters locked" : "Schemes open";
-  if (phase === "schemes-processed") return "Stats in progress";
-  return phase;
+  if (phase === "dealt" && !state.rosterLocked) return "Schemes open";
+  if (phase === "dealt" || phase === "schemes-processed" || phase === "stats") return "Schemes closed";
+  return null;
 }
 
-export function PeriodBanner({ state, extra }) {
+export function SchemeStatus({ state, prefix }) {
+  const words = schemeStatus(state);
+  if (!words) return null;
+  const open = words === "Schemes open";
   return (
-    <div className="pp-period-banner">
-      <span className="pp-period-banner-label">{periodTitle(state)}</span>
-      <span className="pp-period-banner-phase">{phaseText(state)}</span>
-      {extra ? <span className="pp-period-banner-extra">{extra}</span> : null}
-    </div>
+    <span className={"pp-scheme-status" + (open ? " pp-scheme-status-open" : "")}>
+      {open ? <span className="pp-scheme-status-dot" aria-hidden="true" /> : null}{prefix ? prefix + " - " : ""}{words}
+    </span>
   );
 }
 

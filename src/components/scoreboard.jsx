@@ -22,7 +22,7 @@
 
 import { ICON, hostTitle, periodTitle, periodWord, projectCurrentPeriod, roundPoints, showingLive } from "../engine/index.js";
 import { WeekActivityCard } from "./activity.jsx";
-import { EmptyState, PeriodBanner } from "./atoms.jsx";
+import { EmptyState, SchemeStatus, schemeStatus } from "./atoms.jsx";
 import { myPlayoffStanding } from "./playoffs.jsx";
 
 
@@ -77,6 +77,8 @@ function MyWeekCard({ state, team, rows, onGoTo }) {
             {showingLive(state) ? (
               <span className="pp-live-pill" style={{ marginLeft: 6 }} title="Includes live, unofficial numbers from games in progress. The official numbers replace them when the stats are final.">LIVE</span>
             ) : null}
+            {/* Where the week strip's "Schemes open" went (Scott, 2026-12-16). */}
+            {schemeStatus(state) ? <span style={{ marginLeft: 10 }}><SchemeStatus state={state} /></span> : null}
           </div>
           <h2 className="pp-h2" style={{ marginBottom: 2 }}>{team.name}</h2>
           <div className="pp-sub" style={{ marginBottom: 0 }}>
@@ -115,7 +117,6 @@ export function WeekScoreboard({ state, myTeam, onSeeAllActivity, onGoTo }) {
   if (period.phase === "pre-deal") {
     return (
       <div>
-        <PeriodBanner state={state} />
         <div className="pp-card">
           <EmptyState>
             {periodTitle(state)} has not been dealt yet. Scores appear here as soon as the
@@ -130,7 +131,6 @@ export function WeekScoreboard({ state, myTeam, onSeeAllActivity, onGoTo }) {
   if (rows.length === 0) {
     return (
       <div>
-        <PeriodBanner state={state} />
         <div className="pp-card">
           <EmptyState>No teams are playing this {roundWord}.</EmptyState>
         </div>
@@ -140,7 +140,6 @@ export function WeekScoreboard({ state, myTeam, onSeeAllActivity, onGoTo }) {
 
   return (
     <div>
-      <PeriodBanner state={state} extra={state.rosterLocked ? "Rosters locked" : null} />
       {myTeam ? <MyWeekCard state={state} team={myTeam} rows={rows} onGoTo={onGoTo} /> : null}
       {/* Week and score, then the action, then the scoreboard - Scott's arrangement, chosen on
         * 2026-09-08 out of four (OQ-20). Dropping the lineup from the card above is what
