@@ -52,7 +52,7 @@ const SEAT_PILL = {
  * shows the same three, so they are worded once, here (plainer since 2026-12-16, Scott:
  * a commissioner should be able to pick one without guessing). */
 export const FILL_CHOICES = [
-  { value: TABLE_FILL.DEALER, title: "I pick",
+  { value: TABLE_FILL.DEALER, title: "Commish picks",
     body: "Nobody new gets in until you tap Put In. Players already in stay in.",
     best: "a group of friends where you decide who plays." },
   { value: TABLE_FILL.LINE, title: "Next in line",
