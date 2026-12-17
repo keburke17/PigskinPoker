@@ -269,25 +269,32 @@ export function MySeatCard({ state, team, onSetSeat, quiet = false }) {
   const full = spotsOpen(state) < 1;
   const note = handNote(state, team.id);
 
-  /* The quiet line under everything on My Team (seatCardOnTop, Scott 2026-12-17): the
-   * same buttons and the same "are you sure", in small type and out of the way. */
+  /* Under everything on My Team (seatCardOnTop, Scott 2026-12-17): out of the way but
+   * easy to find once you scroll - small outlined buttons and one short line saying what
+   * each does, with the same "are you sure". */
   if (quiet) {
     return (
       <div className="pp-seat-quiet">
-        <div className="pp-seat-quiet-row">
-          <span className="pp-seat-quiet-head">{head}</span>
-          {!confirming && (seat === SEAT.SEATED || waiting) ? (
-            <button type="button" className="pp-linkbtn pp-seat-quiet-btn" disabled={!!busy} onClick={() => setConfirmSitOut(true)}>Sit out {next}</button>
-          ) : null}
-          {!confirming && seat === SEAT.SITTING_OUT ? (
-            <button type="button" className="pp-linkbtn" disabled={!!busy} onClick={() => move(SEAT.SEATED)}>I&apos;m Back</button>
-          ) : null}
-          {!confirming && seat !== SEAT.LEFT ? (
-            <button type="button" className="pp-linkbtn pp-seat-quiet-btn" disabled={!!busy} onClick={() => setConfirmLeave(true)}>Leave the league</button>
-          ) : null}
-        </div>
-        {seat === SEAT.SITTING_OUT && !confirming ? (
-          <div className="pp-seat-quiet-note">Your spot is saved. Tap I&apos;m Back before {next} is dealt and you play it.</div>
+        <div className="pp-seat-quiet-head">{head}</div>
+        {!confirming ? (
+          <div className="pp-seat-quiet-note">
+            {seat === SEAT.SITTING_OUT
+              ? "Your spot is saved. Tap I'm Back before " + next + " is dealt and you play it."
+              : "Can't play " + next + "? Sitting out keeps your spot. Leaving opens it for someone else."}
+          </div>
+        ) : null}
+        {!confirming ? (
+          <div className="pp-lobby-btns" style={{ marginTop: 8 }}>
+            {seat === SEAT.SEATED || waiting ? (
+              <button type="button" className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmSitOut(true)}>Sit Out {next}</button>
+            ) : null}
+            {seat === SEAT.SITTING_OUT ? (
+              <button type="button" className="pp-btn pp-btn-sm pp-btn-gold" disabled={!!busy} onClick={() => move(SEAT.SEATED)}>I&apos;m Back</button>
+            ) : null}
+            {seat !== SEAT.LEFT ? (
+              <button type="button" className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmLeave(true)}>Leave The League</button>
+            ) : null}
+          </div>
         ) : null}
         {confirmSitOut ? (
           <div className="pp-lobby-btns" style={{ marginTop: 6 }}>
