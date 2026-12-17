@@ -7,11 +7,12 @@
  * ticking so that happens at kickoff rather than at the next reload.
  */
 
-import { LINEUP_LOCK, isTable, lineupLockMode, teamPeriodScore } from "../engine/index.js";
+import { LINEUP_LOCK, lineupLockMode, teamPeriodScore } from "../engine/index.js";
 import { SchemeStatus } from "./atoms.jsx";
 import { LineupEditor } from "./lineup.jsx";
 import { SchemeForm } from "./scheme.jsx";
 import { YourSeasonCard } from "./playoffs.jsx";
+import { SchemeBox, schemesOpenFor } from "./schemeTicket.jsx";
 
 export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, onGoTo, onFinalStandings }) {
   /* Once the champion is crowned the season is over and nothing more is dealt (Scott,
@@ -45,8 +46,28 @@ export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, 
     ? "Rosters are locked for this " + (state.currentPeriod.type === "playoff" ? "round" : "week") + " - scheme submission is closed." + swapNote
     : null;
 
+  /* While schemes are open the picker leads My Team INSIDE the ticket - "No scheme yet"
+   * or what is locked in, with the form under it in one box (Scott, 2026-12-17: the
+   * scheme is "essentially one of the only things to do in this game"). The roster comes
+   * straight after. Any other time there is nothing to pick, so the lineup leads and the
+   * closed form drops back to the bottom. */
+  const schemesOpen = schemesOpenFor(state, team);
+  const form = <SchemeForm state={state} team={team} onSubmit={(sc) => onSubmitScheme(team.id, sc)} disabled={schemeDisabled} disabledReason={disabledReason} />;
+  const schemeCard = schemesOpen ? (
+    <SchemeBox state={state} team={team}>{form}</SchemeBox>
+  ) : (
+    <div className="pp-card" id="pp-play-scheme">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+        <h3 className="pp-h3">Play Scheme</h3>
+        <SchemeStatus state={state} />
+      </div>
+      {form}
+    </div>
+  );
+
   return (
     <div>
+      {schemesOpen ? schemeCard : null}
       <div className="pp-card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
           {/* RENAMING MOVED to the gear beside the team name in the header (Scott,
@@ -63,14 +84,7 @@ export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, 
         <LineupEditor state={state} team={team} onSwap={onSwap} onMoveStarter={onMoveStarter} showStats={dealt} />
       </div>
 
-      <div className="pp-card" id="pp-play-scheme">
-        {/* A Weekly game says this on the "You're in" card above instead (table.jsx). */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-          <h3 className="pp-h3">Play Scheme</h3>
-          {isTable(state) ? null : <SchemeStatus state={state} />}
-        </div>
-        <SchemeForm state={state} team={team} onSubmit={(sc) => onSubmitScheme(team.id, sc)} disabled={schemeDisabled} disabledReason={disabledReason} />
-      </div>
+      {schemesOpen ? null : schemeCard}
     </div>
   );
 }

@@ -48,9 +48,9 @@ import { readColorScheme, saveColorScheme } from "./storage/colorScheme.js";
 import { hasName } from "./storage/profile.js";
 import { MyAccount, OwnerNamesProvider, WelcomeSeat, meCard, ownerNamesValue } from "./components/profile.jsx";
 import { RecapReminder, WeeklyRecap } from "./components/weeklyRecap.jsx";
-import { NoSchemeTicket, ResultStrip, SchemeTicket } from "./components/schemeTicket.jsx";
+import { NoSchemeTicket, ResultStrip, SchemeTicket, schemesOpenFor } from "./components/schemeTicket.jsx";
 import { CommissionerTab } from "./components/commissioner.jsx";
-import { MySeatCard } from "./components/table.jsx";
+import { MySeatCard, seatCardOnTop } from "./components/table.jsx";
 import { AdminScreen } from "./components/AdminScreen.jsx";
 import { GoalpostIcon, TitleBall } from "./components/games.jsx";
 import { gameNameParts } from "./components/homeStatus.js";
@@ -1087,9 +1087,14 @@ export default function App() {
             * line saying what it did (Scott, 2026-10-16). The Week screen carries the full
             * answer in Around the league, so the strip is left off it on purpose. See
             * src/components/schemeTicket.jsx. */}
-          {myTeam ? <SchemeTicket state={state} team={myTeam} onOpen={() => goToTab("myteam")} /> : null}
-          {myTeam && tab === "myteam" ? (
-            <NoSchemeTicket state={state} team={myTeam} onOpen={() => document.getElementById("pp-play-scheme")?.scrollIntoView({ behavior: "smooth", block: "start" })} />
+          {/* "Pick your scheme" shows on every tab too, like the ticket (Scott, 2026-12-17),
+            * and tapping either lands on My Team. On My Team while schemes are open both
+            * give way to SchemeBox, the ticket with the picker inside it (MyTeamTab). */}
+          {myTeam && !(tab === "myteam" && schemesOpenFor(liveState, myTeam)) ? (
+            <>
+              <SchemeTicket state={state} team={myTeam} onOpen={() => goToTab("myteam")} />
+              <NoSchemeTicket state={state} team={myTeam} onOpen={() => goToTab("myteam")} />
+            </>
           ) : null}
           {/* Regular weeks only: once the playoffs are on, last regular week's recap has
             * had its moment and the strip would sit there all postseason. */}
@@ -1100,10 +1105,16 @@ export default function App() {
             <ResultStrip state={state} team={myTeam} onSeeWeek={() => goToTab("results")} />
           ) : null}
           {tab === "home" && <LeagueHomeTab key={leagueSub || "default"} state={state} myTeam={myTeam} initialSub={leagueSub} onRules={goToPlayoffRules} />}
-          {tab === "myteam" && myTeam && table ? <MySeatCard state={state} team={myTeam} onSetSeat={onSetSeat} lobbyOps={lobbyOps} /> : null}
-          {tab === "myteam" && myTeam && (
+          {/* A Weekly player's Sit Out / Leave: on top only when it explains why there is no
+            * roster to look at, otherwise a quiet line under everything (seatCardOnTop,
+            * Scott 2026-12-17). */}
+          {tab === "myteam" && myTeam && table && seatCardOnTop(state, myTeam) ? <MySeatCard state={state} team={myTeam} onSetSeat={onSetSeat} /> : null}
+          {/* Sitting out (or gone) with no roster this week: the status card is the whole
+            * screen - no twelve empty slots under it, no scheme box (Scott, 2026-12-17). */}
+          {tab === "myteam" && myTeam && !(table && !myTeam.roster && seatCardOnTop(state, myTeam)) && (
             <MyTeamTab state={liveState} team={myTeam} onSwap={(slot, benchIdx) => onSwap(myTeam.id, slot, benchIdx)} onMoveStarter={(from, to, fill) => onMoveStarter(myTeam.id, from, to, fill)} onSubmitScheme={onSubmitScheme} onGoTo={setTab} onFinalStandings={goToFinalStandings} />
           )}
+          {tab === "myteam" && myTeam && table && !seatCardOnTop(state, myTeam) ? <MySeatCard state={state} team={myTeam} onSetSeat={onSetSeat} quiet /> : null}
           {tab === "myteam" && !myTeam && <EmptyState>Your team couldn't be found - ask your commissioner to check the team list.</EmptyState>}
           {tab === "hub" && <RosterHubTab state={state} liveState={liveState} myTeam={myTeam} />}
           {tab === "results" && <ScoreboardTab state={liveState} myTeam={myTeam} onSeeAllActivity={goToActivity} onGoTo={goToTab} onFinalStandings={goToFinalStandings} />}

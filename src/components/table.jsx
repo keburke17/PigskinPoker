@@ -27,7 +27,7 @@ import {
   tableSeats,
 } from "../engine/index.js";
 import { ICON } from "../engine/constants.js";
-import { EmptyState, SchemeStatus } from "./atoms.jsx";
+import { EmptyState } from "./atoms.jsx";
 import { OwnerName } from "./profile.jsx";
 
 /* No poker words on screen (Scott, 2026-12-16): a player is IN for the week or OUT, or
@@ -211,7 +211,22 @@ function useAct() {
  * from the next week not yet dealt, and I'm Back puts you straight back in - so neither
  * needs the "your spot can go to somebody waiting" warning the line needed.
  */
-export function MySeatCard({ state, team, onSetSeat }) {
+/**
+ * Whether the full status card leads My Team, or the quiet line sits under everything.
+ *
+ * Scott, 2026-12-17: open My Team and see your roster and your scheme, not "are you
+ * leaving?". So a player who is in - or who is playing out this week whatever they chose
+ * for the next one - gets a small line at the very bottom with the same buttons. The
+ * full card stays on top only when it explains why there is no roster to look at: sitting
+ * out, gone, removed, joined after the deal, or still waiting from the old line.
+ */
+export function seatCardOnTop(state, team) {
+  const inNow = dealt(state) && periodTeamIds(state).includes(team.id);
+  if (inNow) return false;
+  return seatOf(state, team.id) !== SEAT.SEATED || dealt(state);
+}
+
+export function MySeatCard({ state, team, onSetSeat, quiet = false }) {
   const { busy, error, act } = useAct();
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [confirmSitOut, setConfirmSitOut] = useState(false);
@@ -254,16 +269,59 @@ export function MySeatCard({ state, team, onSetSeat }) {
   const full = spotsOpen(state) < 1;
   const note = handNote(state, team.id);
 
+  /* Under everything on My Team (seatCardOnTop, Scott 2026-12-17): out of the way but
+   * easy to find once you scroll - small outlined buttons and one short line saying what
+   * each does, with the same "are you sure". */
+  if (quiet) {
+    return (
+      <div className="pp-seat-quiet">
+        <div className="pp-seat-quiet-head">{head}</div>
+        {!confirming ? (
+          <div className="pp-seat-quiet-note">
+            {seat === SEAT.SITTING_OUT
+              ? "Your spot is saved. Tap I'm Back before " + next + " is dealt and you play it."
+              : "Can't play " + next + "? Sitting out keeps your spot. Leaving opens it for someone else."}
+          </div>
+        ) : null}
+        {!confirming ? (
+          <div className="pp-lobby-btns" style={{ marginTop: 8 }}>
+            {seat === SEAT.SEATED || waiting ? (
+              <button type="button" className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmSitOut(true)}>Sit Out {next}</button>
+            ) : null}
+            {seat === SEAT.SITTING_OUT ? (
+              <button type="button" className="pp-btn pp-btn-sm pp-btn-gold" disabled={!!busy} onClick={() => move(SEAT.SEATED)}>I&apos;m Back</button>
+            ) : null}
+            {seat !== SEAT.LEFT ? (
+              <button type="button" className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmLeave(true)}>Leave The League</button>
+            ) : null}
+          </div>
+        ) : null}
+        {confirmSitOut ? (
+          <div className="pp-lobby-btns" style={{ marginTop: 6 }}>
+            <span className="pp-sub" style={{ alignSelf: "center", margin: 0 }}>
+              Sit out {next}?{inNow ? " You still play out " + now + "." : ""} <strong>Your spot is saved</strong> - tap I&apos;m Back any time.
+            </span>
+            <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => move(SEAT.SITTING_OUT)}>Yes, Sit Out</button>
+            <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmSitOut(false)}>Keep Me In</button>
+          </div>
+        ) : null}
+        {confirmLeave ? (
+          <div className="pp-lobby-btns" style={{ marginTop: 6 }}>
+            <span className="pp-sub" style={{ alignSelf: "center", margin: 0 }}>Leave the league? Your wins are kept, but your spot opens for someone else.</span>
+            <button className="pp-btn pp-btn-sm" disabled={!!busy} onClick={() => move(SEAT.LEFT)}>Yes, Leave</button>
+            <button className="pp-btn pp-btn-sm pp-btn-ghost" disabled={!!busy} onClick={() => setConfirmLeave(false)}>Stay</button>
+          </div>
+        ) : null}
+        {error ? <div className="pp-hint pp-hint-bad">{error}</div> : null}
+      </div>
+    );
+  }
+
   return (
     <div className={"pp-card pp-status-card pp-status-" + SEAT_PILL[seat]}>
       <div className="pp-status-head">
         {seat !== SEAT.LEFT ? <span className={"pp-lb-pill pp-lb-" + pillClass}>{pill}</span> : null}
         <h3 className="pp-h3" style={{ margin: 0 }}>{head}</h3>
-        {/* This week's schemes, quietly - the card says "in for" NEXT week once this one is
-          * dealt, so it names the week (Scott, 2026-12-16). */}
-        {periodTeamIds(state).includes(team.id) ? (
-          <span style={{ marginLeft: "auto" }}><SchemeStatus state={state} prefix={periodTitle(state)} /></span>
-        ) : null}
       </div>
       {note && !isNew ? <p className="pp-sub" style={{ marginBottom: 0 }}><strong>{note.charAt(0).toUpperCase() + note.slice(1)}.</strong></p> : null}
       <p className="pp-sub">

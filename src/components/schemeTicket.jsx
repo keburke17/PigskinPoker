@@ -71,14 +71,53 @@ export function SchemeTicket({ state, team, onOpen }) {
   );
 }
 
+/**
+ * Whether this team can pick or change its scheme right now: dealt, not locked, and in
+ * the week. On My Team that is when the ticket and the form become one box.
+ */
+export function schemesOpenFor(state, team) {
+  if (!team || !team.roster || state.currentPeriod.phase !== "dealt" || state.rosterLocked) return false;
+  return periodTeams(state).some((t) => t.id === team.id);
+}
+
+/**
+ * The ticket with the picker INSIDE it, for My Team while schemes are open (Scott,
+ * 2026-12-17: "when the banner says no scheme selected, from there you should be able to
+ * select your scheme"). The same head as the tickets above - "No scheme yet" or what is
+ * locked in - and the form, the child, underneath in the same box. Other tabs keep the
+ * tappable tickets, which bring you here.
+ */
+export function SchemeBox({ state, team, children }) {
+  const sc = state.schemes[team.id];
+  const clock = autoProcessSchemes(state);
+  const words = sc ? schemeTicketWords(state, sc) : null;
+  return (
+    <div className={"pp-ticket pp-scheme-box " + (sc ? (SCHEME_CLASS[sc.type] || "pp-tk-quiet") : "pp-tk-miss")} id="pp-play-scheme">
+      <div className="pp-scheme-box-head">
+        <span className="pp-ticket-main">
+          <span className="pp-tk-chip">{sc ? SCHEME_LABEL[sc.type] || "Scheme" : "No scheme yet"}</span>
+          <span className="pp-ticket-big">{sc ? words.big : "Pick your scheme"}</span>
+          <span className="pp-ticket-sub">
+            {sc ? <><span className="pp-ticket-dot" />Locked in - {words.sub}</> : "Block, Steal or Redraw - or nothing happens to your roster this " + roundWord(state)}
+          </span>
+        </span>
+        <span className="pp-ticket-when">
+          <b>{sc ? (clock ? "Locks" : "Holds") : (clock ? "Due" : "Open")}</b>
+          <span>{clock ? schemeDeadlineWords(state) : "until schemes process"}</span>
+          {sc ? <span className="pp-ticket-change">Change it below</span> : null}
+        </span>
+      </div>
+      <div className="pp-scheme-box-form">{children}</div>
+    </div>
+  );
+}
+
 /* The other half of the ticket: nothing played yet (Scott, 2026-12-16 - "a note that it
  * isnt submitted yet kind of like the one that pops up and stays once you do"). My Team
  * only, so it nudges where the form is rather than on every screen. Gone the moment a
  * scheme is in, when the ticket above takes its place. */
 export function NoSchemeTicket({ state, team, onOpen }) {
-  if (!team || !team.roster || state.currentPeriod.phase !== "dealt" || state.rosterLocked) return null;
-  if (state.schemes[team.id]) return null;
-  if (!periodTeams(state).some((t) => t.id === team.id)) return null;
+  if (!schemesOpenFor(state, team) || state.schemes[team.id]) return null;
   const clock = autoProcessSchemes(state);
   return (
     <button type="button" className="pp-ticket pp-tk-miss" onClick={onOpen}>
