@@ -1453,8 +1453,50 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
   });
   if (error && !String(error.message).includes("duplicate key")) return fail(500, error.message);
 
+  /* An invite to an EXISTING team is a hand-over: the newcomer takes it, the old manager
+   * goes. Only after the insert above, so a failed join never leaves a team unmanaged. */
+  if (invite.role === "manager" && invite.team_id != null) {
+    await handOverTeam(db, invite.league_id, invite.team_id, user.id);
+  }
+
   await db.from("invites").update({ uses: invite.uses + 1 }).eq("id", invite.id);
   return good({ leagueId: invite.league_id, role: invite.role, alreadyMember: false });
+}
+
+/**
+ * THE AUTOMATIC HAND-OVER (Scott, 2026-12-17). A commissioner replaces a defunct manager
+ * by inviting someone new to that existing team. Until now the old manager stayed on it
+ * too - both could set the lineup and the scheme, last one in won - and no screen let the
+ * commissioner remove them. Now accepting the invite takes the team off everyone else:
+ * a manager leaves the league; a commissioner stays commissioner, with no team. The team
+ * itself - name, record, standings, roster - is untouched. One activity line says so,
+ * without naming anybody.
+ *
+ * Weekly leagues never get here: an invite there is for a player, not a team
+ * (createInvite), and Scott kept that as it is.
+ */
+async function handOverTeam(db, leagueId, teamId, newUserId) {
+  const { data: others } = await db.from("league_members")
+    .select("id, role").eq("league_id", leagueId).eq("team_id", teamId).neq("user_id", newUserId);
+  if (!others || others.length === 0) return;
+  for (const m of others) {
+    if (m.role === "commissioner") {
+      await db.from("league_members").update({ team_id: null }).eq("id", m.id);
+    } else {
+      await db.from("league_members").delete().eq("id", m.id);
+    }
+  }
+  const [{ data: team }, { data: season }] = await Promise.all([
+    db.from("teams").select("name").eq("id", teamId).maybeSingle(),
+    db.from("seasons").select("id").eq("league_id", leagueId).order("year", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (season) {
+    await db.from("events").insert({
+      season_id: season.id,
+      type: "seat",
+      text: (team?.name ?? "A team") + " has a new manager.",
+    });
+  }
 }
 
 /**

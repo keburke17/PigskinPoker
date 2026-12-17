@@ -788,7 +788,8 @@ function SeasonInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
       <h3 className="pp-h3" style={{ marginTop: 18 }}>Other Invites</h3>
       <p className="pp-sub" style={{ marginBottom: 10 }}>
         Rarely needed. Hand an existing team to someone new - a manager quit and a buddy is
-        taking over - or bring in a second commissioner.
+        taking over - or bring in a second commissioner. When they accept, the team is
+        theirs: the old manager is taken off it, and its record stays with the team.
       </p>
       <div className="pp-grid-2">
         <div className="pp-field">

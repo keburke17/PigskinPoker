@@ -1464,6 +1464,36 @@ gate()("joining a season with the invite link", () => {
     expect((await ops.redeemInvite(db, { code: inv.body.code, accountToken: acct.token, teamName: "Ignored" })).status).toBe(200);
     expect((await ops.whoami(db, { leagueId: lg.id, token: acct.token })).body.teamId).toBe(theirs);
     expect((await lg.view()).teams.map((t) => t.name)).toEqual(["The Commish"]);
+    /* The hand-over (Scott, 2026-12-17): the team was the commissioner's own, so they stay
+     * commissioner - with no team. */
+    const boss = await ops.whoami(db, { leagueId: lg.id, token: lg.boss.token });
+    expect(boss.status).toBe(200);
+    expect(boss.body.role).toBe("commissioner");
+    expect(boss.body.teamId).toBeNull();
+    await cleanup();
+  });
+
+  /* Scott, 2026-12-17: a new manager taking over a team takes it off the old one - who
+   * could otherwise still set its lineup and scheme - and the team keeps everything. */
+  it("hands the team over: the old manager is out of the league, the team untouched", async () => {
+    const lg = await makeSeason();
+    const old = await makeAccount(fresh());
+    expect((await ops.redeemInvite(db, { code: lg.code, accountToken: old.token, teamName: "Gone Fishing" })).status).toBe(200);
+    const oldTeam = (await ops.whoami(db, { leagueId: lg.id, token: old.token })).body.teamId;
+
+    const { data: season } = await db.from("seasons").select("id").eq("league_id", lg.id).single();
+    await db.from("periods").update({ phase: "dealt" }).eq("season_id", season.id);
+
+    const inv = await ops.createInvite(db, { leagueId: lg.id, token: lg.boss.token, teamId: oldTeam, role: "manager" });
+    expect(inv.status).toBe(200);
+    const fresher = await makeAccount(fresh());
+    expect((await ops.redeemInvite(db, { code: inv.body.code, accountToken: fresher.token })).status).toBe(200);
+
+    expect((await ops.whoami(db, { leagueId: lg.id, token: fresher.token })).body.teamId).toBe(oldTeam);
+    expect((await ops.whoami(db, { leagueId: lg.id, token: old.token })).status).not.toBe(200);
+    const after = await lg.view();
+    expect(after.teams.map((t) => t.name)).toContain("Gone Fishing");
+    expect(after.activityLog.some((e) => /Gone Fishing has a new manager/.test(e.text))).toBe(true);
     await cleanup();
   });
 

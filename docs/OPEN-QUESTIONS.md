@@ -3295,3 +3295,18 @@ designed, the new season should start pre-deal - that is what unlocks the teams 
 must keep the old season's history rather than delete it. Nor can a site admin remove a team mid-season -
 there is no admin route for it; if a team is abandoned mid-season, a manager can still be
 replaced by inviting someone new to that existing team.
+
+**The hand-over (Scott, 2026-12-17, the same conversation).** The only way into a Full
+Season league once it has started is a new manager taking over an existing team, by an
+invite the commissioner makes for that team. Until now accepting it left the old manager
+on the team too - both could set the lineup and the scheme, last one in won - and no
+screen let the commissioner remove them. Now accepting the invite IS the hand-over
+(`handOverTeam`, `server/operations.js`): the old manager leaves the league; if the old
+holder was a commissioner, they stay commissioner with no team. The team's name, record,
+standings and roster are untouched, and the activity log says "<team> has a new
+manager." without naming anybody. It applies wherever an invite can name a team - Full
+Season and Last Digit. **Weekly stays as it is** (Scott): an invite there is for a player,
+and a newcomer takes an open spot with a fresh record. **No Remove Manager button for now**
+(Scott: "do not worry about the button right now") - getting someone out with no
+replacement, or removing a second commissioner, is done by Kyle by hand until it is
+needed often enough to build.
