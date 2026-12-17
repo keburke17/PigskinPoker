@@ -3336,7 +3336,7 @@ outside made no sense: they arrived with no team, possibly into a full league. S
 Weekly has no team invites, so a Weekly commissioner who wants out names a co-commissioner
 and leaves from My Team like anybody else.
 
-### OQ-48. Renewing a league for next season. **[ANSWERED 2026-12-17 by Scott; not built yet]**
+### OQ-48. Renewing a league for next season. **[ANSWERED 2026-12-17 by Scott, in three rounds; being built]**
 
 **The question.** A finished league stayed finished for good: the champion card and Final
 Standings stayed up, nothing was dealt again, and a Full Season league's teams stayed
@@ -3402,11 +3402,27 @@ the big sites.
    limit carry over, and the new season's start week.)*
 6. **Renewal opens on June 1**, a buffer after the NFL schedule comes out in mid-May.
 
-**Still open:** question 5; whether the automatic removal is announced to the
-commissioner first; and Claude's reading of 3's timing, below.
+**Third round, Scott 2026-12-17** (settling what was still open):
 
-**Claude's reading of 3, waiting on Scott's yes.** A 2026 league not renewed by the
-2027 week-10 deal can no longer be renewed, and is removed in the off-season after the
-2027 season - two weeks after that Super Bowl, the same moment every other league
-closes. Its trophies stay. Removal deletes the league and everything in it, and there
-is no undo; `npm run db:backup` is the only copy (OQ-7, OQ-18).
+5. **A renewal keeps the league's settings** - scoring, playoff settings, team limit,
+   time zone. **The start week is chosen again**, and defaults to Week 1 when the league is
+   renewed before Week 1 begins.
+6. **June 1 is when new leagues open AND when leagues can be renewed** - the same date,
+   for the buffer ("make sure schedules and nfl stuff is in order"). Until now new Full
+   Season and Last Digit leagues reopened the moment the NFL schedule was published
+   (mid-May); they now wait for June 1. **Claude's reading, for Scott to correct:** a
+   new Weekly league waits for June 1 too, because between the off-season close and
+   June 1 there is no NFL week for one to play.
+7. **The renewal deadline and removal, confirmed.** No new Full Season or Last Digit
+   league after week 10, and a league not renewed by then cannot be renewed; it is removed
+   two weeks after the Super Bowl, when every league closes. A Weekly league with no
+   activity and no renewal all season is removed at the same moment. Trophies stay.
+8. **Renewal emails, to the commissioner of each league not yet renewed:** when leagues
+   open again (June 1); before Week 1, "with enough time to set up"; and before week 10.
+   **Claude's reading:** "before Week 1" is two weeks before Week 1's Tuesday deal, and
+   "before week 10" one week before week 10's Tuesday deal. Weekly gets the first two -
+   it has no week-10 deadline.
+
+**Worth knowing:** removal deletes a league and everything in it, with no undo
+(`npm run db:backup` is the only copy, and it is not on a schedule). It is the first time
+the site deletes anything by itself, so Kyle should know before it goes live.

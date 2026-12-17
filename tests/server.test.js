@@ -26,6 +26,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import * as ops from "../server/operations.js";
+import * as trophies from "../server/trophies.js";
+import { beforeOpening } from "../server/offseason.js";
+/* OQ-48: before June 1 nobody but an admin makes a league. A test that does not care what
+ * day it is makes its league on a day when making one is allowed - today, unless today is
+ * in the off-season - so the suite does not start failing every January. */
+const inSeason = () => (beforeOpening(Date.now()) ? Date.parse(new Date().getUTCFullYear() + "-09-15T16:00:00Z") : Date.now());
 import { fetchLeagueRows, hydrate, persistBlob } from "../server/league.js";
 import { repairSkippedWeek } from "../server/repairSkippedWeek.js";
 import { scheduledLeagueCheck } from "../server/leagueCheck.js";
@@ -1195,7 +1201,7 @@ gate()("creating a league", () => {
      * table: the league is born with their team, tied to their membership. Until
      * 2026-10-29 it was born with none. */
     const { token: jwt, userId } = await makeAccount("founder@example.test");
-    const r = await ops.createLeague(db, { accountToken: jwt, name: "Founders League", year: 2031, teamName: "The Commish" });
+    const r = await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "Founders League", year: 2031, teamName: "The Commish" });
     expect(r.status).toBe(200);
 
     const { data: teams } = await db.from("teams").select("id, name").eq("league_id", r.body.leagueId);
@@ -1219,20 +1225,20 @@ gate()("creating a league", () => {
   /* Scott, 2026-12-01: the time zone is chosen on the create screen. */
   it("keeps the time zone chosen at creation, defaults to Eastern, and refuses a made-up one", async () => {
     const { token: jwt } = await makeAccount("zoned@example.test");
-    const r = await ops.createLeague(db, { accountToken: jwt, name: "Zoned League", year: 2031, tz: "America/Chicago" });
+    const r = await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "Zoned League", year: 2031, tz: "America/Chicago" });
     expect(r.status).toBe(200);
     const { data: zoned } = await db.from("leagues").select("tz").eq("id", r.body.leagueId).single();
     expect(zoned.tz).toBe("America/Chicago");
 
-    const t = await ops.createLeague(db, { accountToken: jwt, name: "Zoned Table", year: 2031, mode: "table", seats: 6, tz: "America/Los_Angeles" });
+    const t = await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "Zoned Table", year: 2031, mode: "table", seats: 6, tz: "America/Los_Angeles" });
     const { data: table } = await db.from("leagues").select("tz").eq("id", t.body.leagueId).single();
     expect(table.tz).toBe("America/Los_Angeles");
 
-    const d = await ops.createLeague(db, { accountToken: jwt, name: "Unzoned League", year: 2031 });
+    const d = await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "Unzoned League", year: 2031 });
     const { data: plain } = await db.from("leagues").select("tz").eq("id", d.body.leagueId).single();
     expect(plain.tz).toBe("America/New_York");
 
-    const bad = await ops.createLeague(db, { accountToken: jwt, name: "Mars League", year: 2031, tz: "Mars/Olympus_Mons" });
+    const bad = await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "Mars League", year: 2031, tz: "Mars/Olympus_Mons" });
     expect(bad.status).toBe(400);
     const { data: none } = await db.from("leagues").select("id").eq("name", "Mars League");
     expect(none).toEqual([]);
@@ -1242,7 +1248,7 @@ gate()("creating a league", () => {
 
   it("names the commissioner's team after their email when they give no name", async () => {
     const { token: jwt } = await makeAccount("nameless.boss@example.test");
-    const r = await ops.createLeague(db, { accountToken: jwt, name: "Nameless League", year: 2031 });
+    const r = await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "Nameless League", year: 2031 });
     const { data: teams } = await db.from("teams").select("name").eq("league_id", r.body.leagueId);
     expect(teams.map((t) => t.name)).toEqual(["nameless.boss"]);
     await cleanupLeagues("Nameless League");
@@ -1256,7 +1262,7 @@ gate()("creating a league", () => {
      * 224 since 20260829000000 rebuilt the template from the live depth charts: each
      * NFL team's 1 QB, 2 RB, 2 WR, 1 TE and head coach. */
     const { token: jwt } = await makeAccount("stocker@example.test");
-    const r = await ops.createLeague(db, { accountToken: jwt, name: "Stocked League", year: 2032 });
+    const r = await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "Stocked League", year: 2032 });
     expect(r.status).toBe(200);
 
     const { count } = await db
@@ -1273,8 +1279,8 @@ gate()("creating a league", () => {
     /* The reason player_pool is a template rather than a shared table: marking someone
      * OUT is a statement about YOUR league. */
     const { token: jwt } = await makeAccount("divergence@example.test");
-    const a = await ops.createLeague(db, { accountToken: jwt, name: "Pool A", year: 2032 });
-    const b = await ops.createLeague(db, { accountToken: jwt, name: "Pool B", year: 2032 });
+    const a = await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "Pool A", year: 2032 });
+    const b = await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "Pool B", year: 2032 });
 
     await db.from("players").update({ status: "IR" })
       .eq("league_id", a.body.leagueId).eq("legacy_id", "p1");
@@ -1294,7 +1300,7 @@ gate()("creating a league", () => {
   it("is PRIVATE by default", async () => {
     // Forgetting to choose must fail closed.
     const { token: jwt } = await makeAccount("private@example.test");
-    const r = await ops.createLeague(db, { accountToken: jwt, name: "Quiet League", year: 2032 });
+    const r = await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "Quiet League", year: 2032 });
     const { data } = await db.from("leagues").select("visibility").eq("id", r.body.leagueId).single();
     expect(data.visibility).toBe("members");
     await cleanupLeagues("Quiet League");
@@ -1305,21 +1311,21 @@ gate()("creating a league", () => {
      * Codes are gone, so the same property is asserted against what an attacker
      * actually has: nothing, or a forged token. */
     const junk = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJoYWNrZXIifQ.not-a-signature";
-    expect((await ops.createLeague(db, { accountToken: null, name: "Codeless", year: 2033 })).status).toBe(401);
-    const r = await ops.createLeague(db, { accountToken: junk, name: "Codeless", year: 2033 });
+    expect((await ops.createLeague(db, { now: inSeason(), accountToken: null, name: "Codeless", year: 2033 })).status).toBe(401);
+    const r = await ops.createLeague(db, { now: inSeason(), accountToken: junk, name: "Codeless", year: 2033 });
     expect(r.status).toBe(401);
   });
 
   it("refuses a blank name", async () => {
     const { token: jwt } = await makeAccount("blank@example.test");
-    expect((await ops.createLeague(db, { accountToken: jwt, name: "   " })).status).toBe(400);
+    expect((await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "   " })).status).toBe(400);
   });
 
   it("lists the leagues an account belongs to, and only those", async () => {
     const { token: mine } = await makeAccount("mine@example.test");
     const { token: theirs } = await makeAccount("theirs@example.test");
-    const a = await ops.createLeague(db, { accountToken: mine, name: "Mine A", year: 2034 });
-    await ops.createLeague(db, { accountToken: theirs, name: "Theirs B", year: 2034 });
+    const a = await ops.createLeague(db, { now: inSeason(), accountToken: mine, name: "Mine A", year: 2034 });
+    await ops.createLeague(db, { now: inSeason(), accountToken: theirs, name: "Theirs B", year: 2034 });
 
     const r = await ops.myLeagues(db, { accountToken: mine });
     expect(r.status).toBe(200);
@@ -1337,8 +1343,8 @@ gate()("creating a league", () => {
   it("gives your score and place in your own leagues only", async () => {
     const { token: mine } = await makeAccount("scores-mine@example.test");
     const { token: theirs } = await makeAccount("scores-theirs@example.test");
-    const a = await ops.createLeague(db, { accountToken: mine, name: "Scores A", year: 2034, teamName: "My Team" });
-    const b = await ops.createLeague(db, { accountToken: theirs, name: "Scores B", year: 2034, teamName: "Their Team" });
+    const a = await ops.createLeague(db, { now: inSeason(), accountToken: mine, name: "Scores A", year: 2034, teamName: "My Team" });
+    const b = await ops.createLeague(db, { now: inSeason(), accountToken: theirs, name: "Scores B", year: 2034, teamName: "Their Team" });
 
     const r = await ops.myLeagueScores(db, { accountToken: mine });
     expect(r.status).toBe(200);
@@ -1366,7 +1372,7 @@ gate()("joining a season with the invite link", () => {
 
   async function makeSeason() {
     const boss = await makeAccount(fresh());
-    const made = await ops.createLeague(db, { accountToken: boss.token, name: NAME, year: 2033, teamName: "The Commish" });
+    const made = await ops.createLeague(db, { now: inSeason(), accountToken: boss.token, name: NAME, year: 2033, teamName: "The Commish" });
     expect(made.status).toBe(200);
     const id = made.body.leagueId;
     const inv = await ops.createInvite(db, { leagueId: id, token: boss.token, teamId: null, role: "manager" });
@@ -1577,7 +1583,7 @@ gate()("deleting a league", () => {
    * league_members row, and createLeague writes one. */
   const aLeague = async (email, name) => {
     const { token } = await accountFor(email);
-    const r = await ops.createLeague(db, { accountToken: token, name, year: 2035 });
+    const r = await ops.createLeague(db, { now: inSeason(), accountToken: token, name, year: 2035 });
     expect(r.status).toBe(200);
     return { token, id: r.body.leagueId, name };
   };
@@ -2369,7 +2375,7 @@ gate()("the NFL week mapping", () => {
 
   it("maps a brand new league's first week at creation", async () => {
     const { token: jwt } = await makeAccount("kickoff@example.test");
-    const r = await ops.createLeague(db, { accountToken: jwt, name: "Kickoff League", year: 2033 });
+    const r = await ops.createLeague(db, { now: inSeason(), accountToken: jwt, name: "Kickoff League", year: 2033 });
     expect(r.status).toBe(200);
 
     const { data: season } = await db
@@ -4251,7 +4257,7 @@ gate()("table mode", () => {
   /** A table with a dealer, plus `joiners` players who redeemed its invite. */
   async function makeTable(seats, joiners = 0) {
     const dealer = await makeAccount("dealer-" + Math.random().toString(36).slice(2) + "@example.test");
-    const made = await ops.createLeague(db, {
+    const made = await ops.createLeague(db, { now: inSeason(),
       accountToken: dealer.token, name: NAME, year: 2033, mode: "table", seats, teamName: "The House",
     });
     expect(made.body).toMatchObject({ ok: true });
@@ -4289,10 +4295,10 @@ gate()("table mode", () => {
   it("refuses a hand size outside 2 to 12, and a season is still a season", async () => {
     const { token } = await makeAccount("seats-" + Math.random().toString(36).slice(2) + "@example.test");
     for (const seats of [1, 13, "lots", null]) {
-      const r = await ops.createLeague(db, { accountToken: token, name: NAME, year: 2033, mode: "table", seats });
+      const r = await ops.createLeague(db, { now: inSeason(), accountToken: token, name: NAME, year: 2033, mode: "table", seats });
       expect(r.status).toBe(400);
     }
-    const season = await ops.createLeague(db, { accountToken: token, name: NAME, year: 2033 });
+    const season = await ops.createLeague(db, { now: inSeason(), accountToken: token, name: NAME, year: 2033 });
     const { data } = await db.from("leagues").select("mode, table_seats").eq("id", season.body.leagueId).single();
     expect(data).toEqual({ mode: "season", table_seats: null });
     await cleanup();
@@ -4464,9 +4470,9 @@ gate()("table mode", () => {
    * so a stale client cannot write nonsense, but nothing reads it. */
   it("still checks a fill choice sent at creation, and defaults it", async () => {
     const dealer = await makeAccount("fill-" + Math.random().toString(36).slice(2) + "@example.test");
-    const bad = await ops.createLeague(db, { accountToken: dealer.token, name: NAME, year: 2033, mode: "table", seats: 4, fill: "dice" });
+    const bad = await ops.createLeague(db, { now: inSeason(), accountToken: dealer.token, name: NAME, year: 2033, mode: "table", seats: 4, fill: "dice" });
     expect(bad.status).toBe(400);
-    const plain = await ops.createLeague(db, { accountToken: dealer.token, name: NAME, year: 2034, mode: "table", seats: 4 });
+    const plain = await ops.createLeague(db, { now: inSeason(), accountToken: dealer.token, name: NAME, year: 2034, mode: "table", seats: 4 });
     expect(plain.status).toBe(200);
     expect(hydrate(await fetchLeagueRows(db, plain.body.leagueId))._meta.tableFill).toBe("line");
     await cleanup();
@@ -4693,7 +4699,7 @@ gate()("last digit", () => {
 
   async function makeGame({ draw = "random", joiners = 0, startWeek = 3 } = {}) {
     const boss = await makeAccount("ld-boss-" + rand() + "@example.test");
-    const made = await ops.createLeague(db, {
+    const made = await ops.createLeague(db, { now: inSeason(),
       accountToken: boss.token, name: NAME, year: 2033, mode: "lastdigit", startWeek, teamDraw: draw, teamName: "Scott",
     });
     expect(made.body).toMatchObject({ ok: true, mode: "lastdigit" });
@@ -4728,10 +4734,10 @@ gate()("last digit", () => {
   it("refuses a start week outside 1 to 18 and a draw it does not know", async () => {
     const { token } = await makeAccount("ld-bad-" + rand() + "@example.test");
     for (const startWeek of [0, 19, "soon", null]) {
-      const r = await ops.createLeague(db, { accountToken: token, name: NAME, year: 2033, mode: "lastdigit", startWeek, teamDraw: "random" });
+      const r = await ops.createLeague(db, { now: inSeason(), accountToken: token, name: NAME, year: 2033, mode: "lastdigit", startWeek, teamDraw: "random" });
       expect(r.status).toBe(400);
     }
-    const r = await ops.createLeague(db, { accountToken: token, name: NAME, year: 2033, mode: "lastdigit", startWeek: 1, teamDraw: "hat" });
+    const r = await ops.createLeague(db, { now: inSeason(), accountToken: token, name: NAME, year: 2033, mode: "lastdigit", startWeek: 1, teamDraw: "hat" });
     expect(r.status).toBe(400);
     await cleanup();
   });
@@ -5432,7 +5438,7 @@ gate()("the public cut-off (OQ-44)", () => {
     await db.from("site_admins").upsert({ email: ADMIN, note: "test" }, { onConflict: "email" });
     return acct.token;
   };
-  const create = (token, over) => ops.createLeague(db, { accountToken: token, name: NAME, year: 2031, feed, ...over });
+  const create = (token, over) => ops.createLeague(db, { now: inSeason(), accountToken: token, name: NAME, year: 2031, feed, ...over });
   const count = async () => (await db.from("leagues").select("id").eq("name", NAME)).data.length;
 
   it("closes a Full Season league and a Last Digit game once week 10's deal has gone, and writes nothing", async () => {
@@ -5480,6 +5486,20 @@ gate()("the public cut-off (OQ-44)", () => {
     const offSeason = { ...feed, fetchWeekStarts: async ({ season }) => ({ weekStarts: season === 2031 ? weekStarts : {} }) };
     const r = await ops.createLeague(db, { accountToken: await player(), name: NAME, year: 2032, feed: offSeason, now: Date.parse("2032-02-15T16:00:00Z") });
     expect(r.status).toBe(403);
+  });
+
+  it("is closed to every game before June 1, Weekly included, and open to an admin (OQ-48)", async () => {
+    const MAY_31 = Date.parse("2031-05-31T16:00:00Z");
+    const token = await player();
+    for (const over of [{ startWeek: 1, maxTeams: 4 }, { mode: "table", seats: 4, startWeek: 1 }, { mode: "lastdigit", startWeek: 1, teamDraw: "random" }]) {
+      const r = await create(token, { ...over, now: MAY_31 });
+      expect(r.status).toBe(403);
+      expect(r.body.error).toMatch(/June 1/);
+    }
+    expect(await count()).toBe(0);
+    const options = await ops.seasonStartOptions(db, { accountToken: token, year: 2031, feed, now: MAY_31 });
+    expect(options.body.offSeasonMessage).toMatch(/June 1/);
+    expect((await create(await admin(), { mode: "table", seats: 4, startWeek: 1, now: MAY_31 })).status).toBe(200);
   });
 
   it("will not let a commissioner move the start past week 10", async () => {
@@ -5642,5 +5662,181 @@ gate()("live stats (OQ-42)", () => {
 
     const off = await ops.adminSetLiveStats(db, { leagueId, accountToken, enabled: false });
     expect(off.body.view._meta.liveStats).toBe(false);
+  });
+});
+
+/* RENEWING A LEAGUE (OQ-48, Scott 2026-12-17; server/offseason.js for the dates). The
+ * 2031 season's Super Bowl is week 22, 2032-02-06; it closes two weeks later. Renewal for
+ * 2032 opens June 1 and ends at week 10's deal. */
+gate()("renewing a league for next season (OQ-48)", () => {
+  const NAME = "Renewal League";
+  const DAY = 864e5;
+  const sched = (firstThursday) => {
+    const out = {};
+    for (let w = 1; w <= 22; w++) out[w] = new Date(Date.parse(firstThursday) + (w - 1) * 7 * DAY).toISOString();
+    return out;
+  };
+  const S = { 2031: sched("2031-09-05T00:20:00Z"), 2032: sched("2032-09-10T00:20:00Z"), 2033: sched("2033-09-09T00:20:00Z") };
+  const feed = {
+    fetchWeekStarts: async ({ season }) => ({ weekStarts: S[season] ?? {} }),
+    fetchSeasonGames: async () => ({ games: [] }),
+    fetchKickoffs: async () => { throw new Error("no kickoffs in this test"); },
+    fetchDepthCharts: async () => { throw new Error("no depth charts in this test"); },
+  };
+  const AUGUST = Date.parse("2031-08-15T16:00:00Z");
+  const CLOSE = Date.parse(S[2031][22]) + 14 * DAY;
+  const APRIL = Date.parse("2032-04-10T16:00:00Z");
+  const JUNE = Date.parse("2032-06-02T16:00:00Z");
+  const WEEK10_2032 = Date.parse(S[2032][10]); // after that Tuesday's deal
+
+  beforeEach(async () => { await resetDemo(); await db.from("leagues").delete().like("name", NAME + "%"); });
+  afterAll(async () => {
+    await db.from("leagues").delete().like("name", NAME + "%");
+    await db.from("season_finishes").delete().like("league_name", NAME + "%");
+  });
+
+  /* A Full Season league of two: the commissioner's team and one manager's. */
+  async function league(over = {}) {
+    const boss = await makeAccount("renew-boss-" + Date.now() + "@example.test");
+    const r = await ops.createLeague(db, { accountToken: boss.token, name: NAME, year: 2031, feed, now: AUGUST, startWeek: 1, maxTeams: 4, teamName: "Boss Team", ...over });
+    expect(r.status).toBe(200);
+    const leagueId = r.body.leagueId;
+    const mgr = await makeAccount("renew-mgr-" + Date.now() + "@example.test");
+    if ((over.mode ?? "season") === "season") {
+      const added = await ops.addTeam(db, { leagueId, token: boss.token, name: "Second Team" });
+      expect(added.status).toBe(200);
+      const { data: team } = await db.from("teams").select("id").eq("league_id", leagueId).eq("name", "Second Team").single();
+      await db.from("league_members").insert({ league_id: leagueId, user_id: mgr.userId, role: "manager", team_id: team.id });
+      await db.from("profiles").upsert({ user_id: mgr.userId, first_name: "Dana", last_name: "Kowalski" }, { onConflict: "user_id" });
+    }
+    return { leagueId, boss, mgr };
+  }
+  const seasonOf = async (leagueId) => (await db.from("seasons").select("*").eq("league_id", leagueId)).data;
+  const finishesOf = async (leagueId) => (await db.from("season_finishes").select("*").eq("league_id", leagueId)).data;
+
+  it("does not close before two weeks after the Super Bowl", async () => {
+    const { leagueId } = await league();
+    const r = await ops.closeSeason(db, { leagueId, feed, now: CLOSE - 1 });
+    expect(r.closed).toBe(false);
+    expect((await seasonOf(leagueId))[0].closed_at).toBeNull();
+  });
+
+  it("closes once: every team's finish written for its manager, as First L., never twice", async () => {
+    const { leagueId, mgr } = await league();
+    const r = await ops.closeSeason(db, { leagueId, feed, now: CLOSE });
+    expect(r).toMatchObject({ closed: true, rows: 2 });
+    expect((await seasonOf(leagueId))[0].closed_at).not.toBeNull();
+    const rows = await finishesOf(leagueId);
+    expect(rows).toHaveLength(2);
+    const dana = rows.find((x) => x.user_id === mgr.userId);
+    expect(dana).toMatchObject({ league_name: NAME, game: "season", season_year: 2031, team_name: "Second Team", owner_name: "Dana K.", team_count: 2 });
+    expect((await ops.closeSeason(db, { leagueId, feed, now: CLOSE + DAY })).why).toBe("already closed");
+    expect(await finishesOf(leagueId)).toHaveLength(2);
+  });
+
+  it("will not renew before June 1, or for anyone but the commissioner", async () => {
+    const { leagueId, boss, mgr } = await league();
+    await ops.closeSeason(db, { leagueId, feed, now: CLOSE });
+    const early = await ops.renewLeague(db, { leagueId, token: boss.token, feed, now: APRIL });
+    expect(early.status).toBe(409);
+    expect(early.body.error).toMatch(/June 1/);
+    expect((await ops.renewLeague(db, { leagueId, token: mgr.token, feed, now: JUNE })).status).toBe(403);
+    expect((await seasonOf(leagueId))[0].year).toBe(2031);
+  });
+
+  it("renews: a fresh 2032 season, pre-deal from Week 1, same teams and settings, trophies kept", async () => {
+    const { leagueId, boss } = await league();
+    await db.from("seasons").update({ scoring_next: { yardsPerPoint: 20, pointsPerTD: 6, coachWin: 2, coachTie: 1, coachLoss: 0 } }).eq("league_id", leagueId);
+    await ops.closeSeason(db, { leagueId, feed, now: CLOSE });
+    const r = await ops.renewLeague(db, { leagueId, token: boss.token, feed, now: JUNE });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ year: 2032, startWeek: 1 });
+
+    const seasons = await seasonOf(leagueId);
+    expect(seasons).toHaveLength(1);
+    expect(seasons[0]).toMatchObject({ year: 2032, closed_at: null, playoff_completed: false, champion_team_id: null, scoring_next: null });
+    expect(seasons[0].renewed_at).not.toBeNull();
+    expect(seasons[0].scoring_config.yardsPerPoint).toBe(20);
+    const { data: periods } = await db.from("periods").select("type, number, phase").eq("season_id", seasons[0].id);
+    expect(periods).toEqual([{ type: "week", number: 1, phase: "pre-deal" }]);
+    expect(r.body.view.teams.map((t) => t.name).sort()).toEqual(["Boss Team", "Second Team"]);
+    expect(r.body.view._meta.renewedAt).not.toBeNull();
+    expect(await finishesOf(leagueId)).toHaveLength(2);
+    // Teams are unlocked again until the first deal (OQ-47).
+    expect((await ops.addTeam(db, { leagueId, token: boss.token, name: "Third Team" })).status).toBe(200);
+    // And it cannot be renewed a second time.
+    expect((await ops.renewLeague(db, { leagueId, token: boss.token, feed, now: JUNE })).status).toBe(409);
+  });
+
+  it("lets the commissioner pick a later start week, and not one past week 10", async () => {
+    const { leagueId, boss } = await league();
+    await ops.closeSeason(db, { leagueId, feed, now: CLOSE });
+    expect((await ops.renewLeague(db, { leagueId, token: boss.token, startWeek: 11, feed, now: JUNE })).status).toBe(400);
+    const r = await ops.renewLeague(db, { leagueId, token: boss.token, startWeek: 3, feed, now: JUNE });
+    expect(r.body.startWeek).toBe(3);
+    expect((await db.from("leagues").select("season_start_week").eq("id", leagueId).single()).data.season_start_week).toBe(3);
+  });
+
+  it("cannot be renewed once week 10's deal has gone", async () => {
+    const { leagueId, boss } = await league();
+    await ops.closeSeason(db, { leagueId, feed, now: CLOSE });
+    const late = await ops.renewLeague(db, { leagueId, token: boss.token, feed, now: WEEK10_2032 });
+    expect(late.status).toBe(409);
+    expect(late.body.error).toMatch(/Week 10/);
+  });
+
+  it("hands Last Digit's NFL teams out afresh", async () => {
+    const { leagueId, boss } = await league({ mode: "lastdigit", startWeek: 1, teamDraw: "random", maxTeams: undefined });
+    await db.from("teams").update({ nfl_team: "DET" }).eq("league_id", leagueId);
+    await ops.closeSeason(db, { leagueId, feed, now: CLOSE });
+    const r = await ops.renewLeague(db, { leagueId, token: boss.token, feed, now: JUNE });
+    expect(r.status).toBe(200);
+    const { data: teams } = await db.from("teams").select("nfl_team").eq("league_id", leagueId);
+    expect(teams.every((t) => t.nfl_team === null)).toBe(true);
+  });
+
+  it("shows your trophy case, another player's card, and the league's Past Champions - names as First L.", async () => {
+    const { leagueId, boss, mgr } = await league();
+    await ops.closeSeason(db, { leagueId, feed, now: CLOSE });
+    const mine = await trophies.myTrophies(db, { accountToken: mgr.token });
+    expect(mine.body.trophies).toEqual([expect.objectContaining({ year: 2031, league: NAME, team: "Second Team", of: 2 })]);
+    expect(JSON.stringify(mine.body)).not.toMatch(/user_id|@example/);
+
+    const { data: team } = await db.from("teams").select("legacy_id").eq("league_id", leagueId).eq("name", "Second Team").single();
+    const card = await trophies.playerCard(db, { leagueId, token: boss.token, teamId: team.legacy_id });
+    expect(card.body.player).toMatchObject({ name: "Dana K.", initials: "DK" });
+    expect(card.body.trophies).toHaveLength(1);
+    expect(JSON.stringify(card.body)).not.toMatch(/Kowalski|@example/);
+    // Not a member: nothing.
+    const stranger = await makeAccount("renew-stranger-" + Date.now() + "@example.test");
+    expect((await trophies.playerCard(db, { leagueId, token: stranger.token, teamId: team.legacy_id })).status).toBe(401);
+
+    const history = await trophies.leagueHistory(db, { leagueId, token: boss.token });
+    expect(history.body.year).toBe(2031);
+    expect(history.body.top.length).toBeGreaterThan(0);
+    expect(history.body.champions.every((c) => c.year === 2031)).toBe(true);
+  });
+
+  it("the hourly job closes, emails the commissioner once, and removes a league not renewed - trophies kept", async () => {
+    const { leagueId } = await league();
+    let run = await ops.scheduledOffseason(db, { feed, now: CLOSE });
+    expect(run.body.ok).toBe(true);
+    expect((await seasonOf(leagueId))[0].closed_at).not.toBeNull();
+
+    await ops.scheduledOffseason(db, { feed, now: JUNE });
+    expect(Object.keys((await seasonOf(leagueId))[0].renewal_notices)).toEqual(["renew_open"]);
+    run = await ops.scheduledOffseason(db, { feed, now: JUNE + DAY });
+    expect(run.body.leagues.filter((l) => l.step === "remind")).toHaveLength(0);
+
+    // Not renewed: removed at the 2032 season's close, and not before.
+    const nextClose = Date.parse(S[2032][22]) + 14 * DAY;
+    await ops.scheduledOffseason(db, { feed, now: nextClose - DAY });
+    expect((await db.from("leagues").select("id").eq("id", leagueId)).data).toHaveLength(1);
+    await ops.scheduledOffseason(db, { feed, now: nextClose });
+    expect((await db.from("leagues").select("id").eq("id", leagueId)).data).toHaveLength(0);
+    const kept = (await db.from("season_finishes").select("league_id, league_name").eq("league_name", NAME)).data;
+    expect(kept.length).toBeGreaterThanOrEqual(2);
+    expect(kept.every((k) => k.league_id === null)).toBe(true);
+    await db.from("season_finishes").delete().eq("league_name", NAME);
   });
 });

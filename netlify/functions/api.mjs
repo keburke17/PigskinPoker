@@ -16,6 +16,7 @@ import * as ops from "../../server/operations.js";
 import * as adminConsole from "../../server/adminConsole.js";
 import * as profiles from "../../server/profiles.js";
 import * as feedback from "../../server/feedback.js";
+import * as trophies from "../../server/trophies.js";
 
 const json = (status, body) => ({
   statusCode: status,
@@ -42,6 +43,14 @@ const ROUTES = {
   seasonStartOptions: (db, p) => ops.seasonStartOptions(db, { accountToken: p.accountToken, year: p.year, tz: p.tz }),
   setSeasonStart: (db, p) => ops.setSeasonStart(db, { leagueId: p.leagueId, token: p.token, startWeek: p.startWeek, maxTeams: p.maxTeams }),
   myLeagues: (db, p) => ops.myLeagues(db, p),
+  /* OQ-48 (Scott, 2026-12-17): renewing a league for next season, and the trophy case.
+   * Renew is the commissioner's, from June 1 to the league's deadline; the date rules are
+   * the server's (server/offseason.js), never the caller's - no `now` or `feed` passes. */
+  renewalStatus: (db, p) => ops.renewalStatus(db, { leagueId: p.leagueId, token: p.token }),
+  renewLeague: (db, p) => ops.renewLeague(db, { leagueId: p.leagueId, token: p.token, startWeek: p.startWeek ?? null }),
+  myTrophies: (db, p) => trophies.myTrophies(db, { accountToken: p.accountToken }),
+  playerCard: (db, p) => trophies.playerCard(db, { leagueId: p.leagueId, token: p.token, teamId: p.teamId }),
+  leagueHistory: (db, p) => trophies.leagueHistory(db, { leagueId: p.leagueId, token: p.token }),
   /* Your score and place in each league, for the homepage rows (2026-12-16). */
   myLeagueScores: (db, p) => ops.myLeagueScores(db, { accountToken: p.accountToken }),
   /* Player profiles (Scott, 2026-12-15): the person's own name, bio and colours. */
