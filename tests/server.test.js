@@ -1418,6 +1418,20 @@ gate()("joining a season with the invite link", () => {
   /* OQ-47 (Scott, 2026-12-17): "once the league is set, the teams are locked in once the
    * season and game starts" - and it "remains locked until a new season begins", so a
    * commissioner cannot erase a team from the final standings once the champion is in. */
+  /* Found 2026-12-17: removing a team a real person had joined failed on the database's
+   * "a manager has a team" check. They now leave with it, as in a Weekly league. */
+  it("removes a joined team before the season, and its manager with it", async () => {
+    const lg = await makeSeason();
+    const joiner = await makeAccount(fresh());
+    expect((await ops.redeemInvite(db, { code: lg.code, accountToken: joiner.token, teamName: "Second Thoughts" })).status).toBe(200);
+    const theirs = (await ops.whoami(db, { leagueId: lg.id, token: joiner.token })).body.teamId;
+    const r = await ops.removeTeam(db, { leagueId: lg.id, token: lg.boss.token, teamId: theirs });
+    expect(r.status).toBe(200);
+    expect(r.body.view.teams.map((t) => t.name)).not.toContain("Second Thoughts");
+    expect((await ops.whoami(db, { leagueId: lg.id, token: joiner.token })).status).not.toBe(200);
+    await cleanup();
+  });
+
   it("lets the commissioner add and remove teams before the season, never after the first deal", async () => {
     const lg = await makeSeason();
     const added = await ops.addTeam(db, { leagueId: lg.id, token: lg.boss.token, name: "Preseason Pick" });

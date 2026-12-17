@@ -4121,6 +4121,24 @@ export async function removeTeam(db, { leagueId, token, teamId }) {
   if (ctx.error) return ctx.error;
   if (!ctx.view.teams.some((t) => t.id === teamId)) return fail(404, "Unknown team.");
   if (seasonTeamsLocked(ctx.view)) return fail(409, TEAMS_LOCKED);
+  /* Its people go with it, as a Weekly removal does (removeFromTable). Left for the
+   * database, league_members.team_id would be set null on a MANAGER row, which its check
+   * constraint forbids - so removing any team somebody had actually joined failed
+   * outright (found 2026-12-17). A commissioner on it stays commissioner, teamless. */
+  const uuid = teamRow(ctx.rows, teamId)?.id;
+  if (uuid) {
+    const { data: on } = await db.from("league_members").select("id, role").eq("league_id", leagueId).eq("team_id", uuid);
+    const managers = (on ?? []).filter((m) => m.role !== "commissioner").map((m) => m.id);
+    const comms = (on ?? []).filter((m) => m.role === "commissioner").map((m) => m.id);
+    if (managers.length) {
+      const { error: e1 } = await db.from("league_members").delete().in("id", managers);
+      if (e1) return fail(500, e1.message);
+    }
+    if (comms.length) {
+      const { error: e2 } = await db.from("league_members").update({ team_id: null }).in("id", comms);
+      if (e2) return fail(500, e2.message);
+    }
+  }
   const blob = JSON.parse(JSON.stringify(ctx.view));
   blob.teams = blob.teams.filter((t) => t.id !== teamId);
   delete blob.schemes[teamId];
