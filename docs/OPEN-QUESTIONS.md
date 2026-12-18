@@ -3380,7 +3380,7 @@ chatter on each player. Could this game have it, kept clean of hate speech?
   console, with a red count), Mute (this device only), and Delete (the commissioner, in his
   own league: "Message removed by the commish").
 
-**As built.** `supabase/migrations/20261217000000_league_chat.sql` (`chat_messages`, read by
+**As built.** `supabase/migrations/20261217120000_league_chat.sql` (`chat_messages`, read by
 members for Realtime and written only by the server; `chat_reports`, server-only),
 `server/chat.js`, `src/chat/`, `src/components/chat.jsx`. Mutes, declines, what you
 reported and where you last read are kept on each device, not in the database - a new
