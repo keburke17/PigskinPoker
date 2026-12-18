@@ -95,6 +95,7 @@ import { fetchLeagueRows, hydrate, persistBlob } from "./league.js";
 import { selectAll } from "../src/storage/selectAll.js";
 import { shortName } from "../src/storage/profile.js";
 import { newFeedbackCount } from "./feedback.js";
+import { openChatReportCount } from "./chat.js";
 import {
   generateInviteCode,
   hashInviteSecret,
@@ -4310,14 +4311,17 @@ export async function adminWhoami(db, { accountToken }) {
    * the hourly checker has open, for the count on the Admin button. Admins only. */
   let openProblems = 0;
   let newFeedback = 0;
+  let chatReports = 0;
   if (admin) {
     const { count } = await db.from("league_alerts")
       .select("id", { count: "exact", head: true }).is("resolved_at", null);
     openProblems = count ?? 0;
     // And the Feedback tab's notes nobody has marked done (2026-12-15).
     newFeedback = await newFeedbackCount(db);
+    // And chat messages a member reported (OQ-49, 2026-12-17).
+    chatReports = await openChatReportCount(db);
   }
-  return good({ admin: !!admin, email: user.email ?? null, ...(admin ? { openProblems, newFeedback } : {}) });
+  return good({ admin: !!admin, email: user.email ?? null, ...(admin ? { openProblems, newFeedback, chatReports } : {}) });
 }
 
 /** The 32 teams, the master name for each, and wherever a league disagrees. */

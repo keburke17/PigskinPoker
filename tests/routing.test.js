@@ -114,7 +114,7 @@ describe("buildPath", () => {
      *
      * Pinned literally rather than imported from App, which would make the two agree by
      * construction and prove nothing. If a tab is added, this fails and asks for both. */
-    expect(TABS).toEqual(["home", "myteam", "hub", "results", "rules", "comm", "schedule"]);
+    expect(TABS).toEqual(["home", "myteam", "hub", "results", "rules", "comm", "schedule", "chat"]);
     expect(parsePath("/l/x/hub").tab).toBe("hub");
     /* `schedule` is Last Digit's NFL schedule (OQ-37). Its board is `results`, the same
      * default tab as everyone else's, so a bare /l/<id> lands on the board. */
