@@ -18,8 +18,8 @@
  * and a client cannot re-roll a deal it did not like.
  */
 
-import { randomBytes } from "node:crypto";
-import { STARTER_SLOTS, computeStarterPoints, createDefaultState, isSeasonOpening, roundPoints, seasonTeamsLocked } from "../src/engine/index.js";
+import { randomBytes, randomUUID } from "node:crypto";
+import { STARTER_SLOTS, computeStarterPoints, createDefaultState, isSeasonOpening, roundPoints, seasonFinishes, seasonTeamsLocked } from "../src/engine/index.js";
 import { emptyCumulative, uid } from "../src/engine/helpers.js";
 import { DEFAULT_SCORING } from "../src/engine/constants.js";
 import { savePlayoffSettings } from "../src/engine/playoffs.js";
@@ -119,6 +119,11 @@ import {
   CREATION_CLOSED, CUTOFF_MODES, earliestStartWeek, firstWeekVerdict, PUBLIC_START_LAST,
   publicCreationClosed, SEASON_START_LAST, SEASON_TEAMS_MIN, startWeekProblem,
 } from "./seasonStart.js";
+import {
+  beforeOpening, closesAt, OFF_SEASON_CREATION, removalVerdict, renewalReminderDue, renewalVerdict, SITE_TZ,
+} from "./offseason.js";
+import { sendEmail, siteUrl } from "./email/resend.js";
+import { pruneCopies, removalSparedUntil, saveCopy } from "./safetyNet.js";
 
 const PHASE_RULES = {
   dealPeriod: ["pre-deal"],
@@ -580,7 +585,13 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
    * NFL weeks 1 to 10, unless an admin is making it - see server/seasonStart.js. Asked
    * BEFORE anything is written, and whether or not the caller named a start week, so the
    * API's old no-start-week path is not a way round it. */
-  if (CUTOFF_MODES.includes(mode) && !(await verifySiteAdmin(db, accountToken))) {
+  const creatorIsAdmin = !!(await verifySiteAdmin(db, accountToken));
+  /* OQ-48 (Scott, 2026-12-17): nobody but a site admin makes a league of ANY game before
+   * June 1 - the off-season, and a buffer after the NFL schedule comes out. */
+  if (!creatorIsAdmin && beforeOpening(now, tz ?? SITE_TZ)) {
+    return fail(403, OFF_SEASON_CREATION, { reason: "closed" });
+  }
+  if (CUTOFF_MODES.includes(mode) && !creatorIsAdmin) {
     const closed = await creationClosedFor(seasonYear, weekStarts, now, tz ?? "America/New_York", feed);
     if (closed) return fail(403, CREATION_CLOSED, { reason: "closed" });
     if (startWeek != null && Number(startWeek) > PUBLIC_START_LAST) {
@@ -919,6 +930,7 @@ export async function removeFromTable(db, { leagueId, token, teamId }) {
   }
 
   const inHand = ctx.view.currentPeriod.phase !== "pre-deal" && periodTeamIds(ctx.view).includes(teamId);
+  await saveCopy(db, leagueId, "team_removed", team.name);
   const { error } = await db.from("teams").update({
     seat: SEAT.LEFT,
     ...OFF_THE_LINE,
@@ -1107,8 +1119,14 @@ export async function myLeagues(db, { accountToken }) {
    * more often than any one league, and must not cost a full hydrate per row. A failure
    * here costs the line, never the list: the facts come back empty and the row still
    * opens the league. */
-  const { data: seasons } = await db
-    .from("seasons").select("id, league_id, year, status, playoff_completed, champion_team_id").in("league_id", leagueIds);
+  /* closed_at / renewed_at arrived with OQ-48's migration; a database without it still
+   * gets every other fact on the line. */
+  let { data: seasons, error: seasonsError } = await db
+    .from("seasons").select("id, league_id, year, status, playoff_completed, champion_team_id, closed_at, renewed_at").in("league_id", leagueIds);
+  if (seasonsError) {
+    ({ data: seasons } = await db
+      .from("seasons").select("id, league_id, year, status, playoff_completed, champion_team_id").in("league_id", leagueIds));
+  }
   const seasonIds = (seasons ?? []).map((s) => s.id);
   const { data: periods } = seasonIds.length
     ? await db.from("periods").select("season_id, type, number, phase, kickoffs, dealt_at, nfl_week, corrections_close_at").in("season_id", seasonIds)
@@ -1129,6 +1147,10 @@ export async function myLeagues(db, { accountToken }) {
         teamName: teams?.find((t) => t.id === m.team_id)?.name ?? null,
         /* My Account's "titles" count (2026-12-15): did this person's team win it. */
         champion: !!m.team_id && (seasons ?? []).some((x) => x.league_id === m.league_id && x.champion_team_id === m.team_id),
+        /* OQ-48: closed for the off-season (the row says "thanks for playing", and a
+         * commissioner's carries Renew), and the season it is or was. */
+        closed: (seasons ?? []).some((x) => x.league_id === m.league_id && x.closed_at),
+        seasonYear: (seasons ?? []).find((x) => x.league_id === m.league_id)?.year ?? null,
         ...leagueHomeFacts({
           league,
           seasons: (seasons ?? []).filter((x) => x.league_id === m.league_id),
@@ -1727,6 +1749,7 @@ export async function deleteLeague(db, { leagueId, token, confirmName }) {
     return fail(400, "Type the league's name exactly - " + league.name + " - to delete it.");
   }
 
+  await saveCopy(db, leagueId, "deleted");
   const { error } = await db.from("leagues").delete().eq("id", leagueId);
   if (error) return fail(500, "Could not delete the league: " + error.message);
   return good({ leagueId, name: league.name });
@@ -3981,6 +4004,8 @@ export async function seasonStartOptions(db, { accountToken, year, tz = null, fe
   const admin = !!(await verifySiteAdmin(db, accountToken));
   const closed = admin ? false : await creationClosedFor(season, weekStarts, now, zoneOf({ tz }), feed);
   return good({
+    /* OQ-48: before June 1 every game is closed, Weekly included. */
+    offSeasonMessage: !admin && beforeOpening(now, zoneOf({ tz })) ? OFF_SEASON_CREATION : null,
     earliest,
     latest: SEASON_START_LAST,
     weeks: earliest == null ? [] : Array.from({ length: SEASON_START_LAST - earliest + 1 }, (_, i) => earliest + i),
@@ -4126,6 +4151,7 @@ export async function removeTeam(db, { leagueId, token, teamId }) {
    * constraint forbids - so removing any team somebody had actually joined failed
    * outright (found 2026-12-17). A commissioner on it stays commissioner, teamless. */
   const uuid = teamRow(ctx.rows, teamId)?.id;
+  await saveCopy(db, leagueId, "team_removed", teamRow(ctx.rows, teamId)?.name ?? null);
   if (uuid) {
     const { data: on } = await db.from("league_members").select("id, role").eq("league_id", leagueId).eq("team_id", uuid);
     const managers = (on ?? []).filter((m) => m.role !== "commissioner").map((m) => m.id);
@@ -5087,4 +5113,403 @@ export async function adminStep(db, { accountToken, leagueId, step, expect, feed
     });
   }
   return out;
+}
+
+/* =====================================================================================
+ * THE OFF-SEASON AND RENEWAL (OQ-48, Scott 2026-12-17). The date rules are pure, in
+ * server/offseason.js; the places are the engine's, in src/engine/finishes.js. This is
+ * the reading and writing:
+ *
+ *   closeSeason        at the close (two weeks after the Super Bowl), write every team's
+ *                      finish into season_finishes - everybody's trophy case - and stamp
+ *                      seasons.closed_at. The league then shows "thanks for playing".
+ *   renewLeague        the commissioner's Renew, from June 1 to the deadline: the old
+ *                      season and everything in it goes, a fresh one starts pre-deal with
+ *                      the same teams and settings.
+ *   scheduledOffseason the hourly job: closes, renewal emails, and removing a league that
+ *                      was not renewed. REMOVAL DELETES A LEAGUE WITH NO UNDO, and only
+ *                      ever after its finishes are written.
+ * ===================================================================================== */
+
+/** This league's season row and the NFL season after it, with both schedules. */
+async function offseasonFacts(season, feed, cache = new Map()) {
+  const read = async (y) => {
+    if (!cache.has(y)) cache.set(y, await readWeekStarts(y, feed));
+    return cache.get(y);
+  };
+  const year = Number(season.year);
+  return { year, weekStarts: await read(year), nextWeekStarts: await read(year + 1) };
+}
+
+/** Who holds each team, as user ids and "First L.", for the finishes. */
+async function holdersOf(db, leagueId) {
+  const { data: members } = await db
+    .from("league_members").select("user_id, team_id").eq("league_id", leagueId).not("team_id", "is", null);
+  const userIds = [...new Set((members ?? []).map((m) => m.user_id))];
+  const { data: profiles } = userIds.length
+    ? await db.from("profiles").select("user_id, first_name, last_name").in("user_id", userIds)
+    : { data: [] };
+  const nameOf = new Map((profiles ?? []).map((p) => [p.user_id, shortName(p.first_name, p.last_name)]));
+  const byTeam = new Map();
+  (members ?? []).forEach((m) => {
+    if (!byTeam.has(m.team_id)) byTeam.set(m.team_id, []);
+    byTeam.get(m.team_id).push({ userId: m.user_id, name: nameOf.get(m.user_id) ?? null });
+  });
+  return byTeam;
+}
+
+/**
+ * Write this season's finishes and mark it closed. Idempotent: a season already closed is
+ * left alone, and the unique key stops a retried hour writing a second trophy.
+ *
+ * @returns {{ closed: boolean, why: string, rows?: number }}
+ */
+export async function closeSeason(db, { leagueId, feed, now = Date.now() }) {
+  const rows = await fetchLeagueRows(db, leagueId);
+  if (!rows) return { closed: false, why: "no such league" };
+  const season = rows.seasons[0];
+  const league = rows.leagues[0];
+  if (!season) return { closed: false, why: "no season" };
+  if (season.closed_at) return { closed: false, why: "already closed" };
+  const { year, weekStarts } = await offseasonFacts(season, feed);
+  if (now < closesAt(year, weekStarts, zoneOf(league))) return { closed: false, why: "not yet two weeks after the Super Bowl" };
+
+  const view = hydrate(rows);
+  const games = league.mode === LAST_DIGIT ? await seasonGames(year, feed) : null;
+  const finishes = seasonFinishes(view, { games, now });
+  if (!finishes) return { closed: false, why: "the season's games could not be read" };
+
+  const uuidOf = new Map(rows.teams.map((t) => [t.legacy_id, t.id]));
+  const holders = await holdersOf(db, leagueId);
+  const out = [];
+  finishes.rows.forEach((f) => {
+    const teamId = uuidOf.get(f.teamId) ?? null;
+    const base = {
+      league_id: leagueId,
+      league_name: league.name,
+      game: finishes.game,
+      season_year: year,
+      team_id: teamId,
+      team_name: f.name || "A team",
+      place: f.place,
+      team_count: f.of,
+      champion: !!f.champion,
+      detail: f.detail ?? {},
+    };
+    const who = holders.get(teamId) ?? [];
+    if (!who.length) out.push({ ...base, user_id: null, owner_name: null });
+    who.forEach((h) => out.push({ ...base, user_id: h.userId, owner_name: h.name }));
+  });
+  if (out.length) {
+    const { error } = await db.from("season_finishes")
+      .upsert(out, { onConflict: "league_id,season_year,team_id,user_id", ignoreDuplicates: true });
+    if (error) return { closed: false, why: "could not write the finishes: " + error.message };
+  }
+  const { error: stampError } = await db.from("seasons")
+    .update({ closed_at: new Date(now).toISOString() }).eq("id", season.id).is("closed_at", null);
+  if (stampError) return { closed: false, why: stampError.message };
+  await db.from("events").insert({
+    season_id: season.id,
+    type: "season",
+    text: "The " + year + " season is closed. Thanks for playing - see you next season.",
+  });
+  return { closed: true, why: "closed the " + year + " season", rows: out.length };
+}
+
+/** May the caller's league be renewed now, and from which week? For the homepage and Renew. */
+async function renewalFor(league, season, feed, now, cache) {
+  const { year, weekStarts, nextWeekStarts } = await offseasonFacts(season, feed, cache);
+  const tz = zoneOf(league);
+  const verdict = renewalVerdict({ mode: league.mode ?? "season", seasonYear: year, now, tz, weekStarts, nextWeekStarts });
+  const earliest = verdict.can ? earliestStartWeek(nextWeekStarts, now, tz) : null;
+  return { ...verdict, earliest, nextWeekStarts };
+}
+
+/**
+ * Renew a closed league for next season (Scott: "the renew button can be for the
+ * commissioner to renew"). Keeps the teams, their names, the members and every setting;
+ * the start week is chosen again, defaulting to the earliest still ahead - Week 1 when
+ * renewed before Week 1. Last Digit's NFL teams are handed out afresh.
+ */
+export async function renewLeague(db, { leagueId, token, startWeek = null, feed, now = Date.now() }) {
+  const ctx = await context(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  if (!isCommissioner(ctx.session)) {
+    return fail(AUTH_ERRORS.notCommissioner.status, AUTH_ERRORS.notCommissioner.error);
+  }
+  const league = ctx.rows.leagues[0];
+  const old = ctx.rows.seasons[0];
+  const mode = league.mode ?? "season";
+  const tz = zoneOf(league);
+
+  const can = await renewalFor(league, old, feed, now);
+  if (!can.can) return fail(409, "This league can't be renewed: " + can.why + ".", { reason: "not-renewable" });
+  if (!old.closed_at) {
+    /* The hourly close has not reached it yet. Write the finishes now: renewing deletes
+     * the season they come from. */
+    const closed = await closeSeason(db, { leagueId, feed, now });
+    if (!closed.closed && closed.why !== "already closed") return fail(500, "Could not save last season's finishes: " + closed.why);
+  }
+
+  const week = startWeek == null || startWeek === "" ? can.earliest : Number(startWeek);
+  if (mode === LAST_DIGIT) {
+    if (!(Number.isInteger(week) && week >= 1 && week <= PUBLIC_START_LAST)) {
+      return fail(400, "Pick a starting week from 1 to " + PUBLIC_START_LAST + ".");
+    }
+  } else {
+    const problem = startWeekProblem(week, can.nextWeekStarts, now, tz);
+    if (problem) return fail(400, problem);
+  }
+  if (mode !== "table" && week > PUBLIC_START_LAST) {
+    return fail(400, "The last week a league can start in is Week " + PUBLIC_START_LAST + ".");
+  }
+
+  /* The new season: the old row whole, so every setting carries (scoring - with any
+   * change that was waiting for the next deal put in force - the playoff settings, the
+   * lineup lock), and the season's own record wiped. */
+  const year = can.year;
+  const newSeason = {
+    ...old,
+    id: randomUUID(),
+    year,
+    label: year + " Season",
+    status: "active",
+    scoring_config: old.scoring_next ?? old.scoring_config,
+    scoring_next: null,
+    playoff_started: false,
+    playoff_completed: false,
+    playoff_round_index: 0,
+    champion_team_id: null,
+    recap_deck: {},
+    closed_at: null,
+    renewal_notices: {},
+    renewed_at: new Date(now).toISOString(),
+    version: 1,
+    created_at: new Date(now).toISOString(),
+  };
+
+  /* A team nobody holds any more - its manager left, or was removed - is not carried into
+   * the new season, in every game (Scott, 2026-12-18: "a renewed league will renew without
+   * the teams that had previously left"). A team the commissioner made and never filled
+   * goes too; he can add it again before the first deal. Everyone else comes back, and in
+   * Weekly nobody is sitting out. */
+  const members = (await db.from("league_members").select("team_id").eq("league_id", leagueId)).data ?? [];
+  const held = new Set(members.map((m) => m.team_id).filter(Boolean));
+  const gone = ctx.rows.teams
+    .filter((t) => (mode === "table" && t.seat === SEAT.LEFT) || t.removed_at || !held.has(t.id))
+    .map((t) => t.id);
+  const staying = ctx.rows.teams.filter((t) => t.active && !gone.includes(t.id)).map((t) => t.id);
+
+  const firstWeek = mode === LAST_DIGIT
+    ? { number: 1, nfl_week: nextNflWeek({ periods: [], period: { type: "week", number: 1 }, weekStarts: can.nextWeekStarts, now }) }
+    : { number: week, nfl_week: week };
+  await saveCopy(db, leagueId, "renewed", String(old.year));
+  const { error: swapError } = await db.rpc("pp_renew_league", {
+    old_season: old.id,
+    new_season: newSeason,
+    first_period: { ...firstWeek, participant_team_ids: mode === "table" ? [] : staying },
+  });
+  if (swapError) {
+    if (/is not there any more/.test(swapError.message)) {
+      return fail(409, "This league was just renewed.", { reason: "renewed", view: await freshView(db, leagueId, ctx) });
+    }
+    return fail(500, "Could not renew the league: " + swapError.message);
+  }
+
+  /* The league itself: its start week, and the clock on - a renewed league is born like a
+   * new one (OQ-41), whatever it was before start weeks existed. */
+  const leagueUpdate = mode === LAST_DIGIT
+    ? { start_week: week }
+    : { season_start_week: week, auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true };
+  const { error: leagueError } = await db.from("leagues").update(leagueUpdate).eq("id", leagueId);
+  if (leagueError) console.warn("renewLeague: start week not written - " + leagueError.message);
+
+  if (gone.length) await db.from("teams").delete().in("id", gone);
+  if (mode === "table" && staying.length) {
+    await db.from("teams").update({ seat: SEAT.SEATED, ...OFF_THE_LINE, removed_at: null, removed_user_id: null }).in("id", staying);
+  }
+  if (mode === LAST_DIGIT && staying.length) {
+    await db.from("teams").update({ nfl_team: null }).in("id", staying);
+  }
+  await db.from("events").insert({
+    season_id: newSeason.id,
+    type: "season",
+    text: "The league was renewed for " + year + ". Welcome back!",
+  });
+  return good({ view: await freshView(db, leagueId, ctx), year, startWeek: week });
+}
+
+/** Where Renew stands for one league, for the homepage and the commissioner's screen. */
+export async function renewalStatus(db, { leagueId, token, feed, now = Date.now() }) {
+  const ctx = await context(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  const league = ctx.rows.leagues[0];
+  const season = ctx.rows.seasons[0];
+  if (!season?.closed_at) return good({ closed: false, can: false });
+  const r = await renewalFor(league, season, feed, now);
+  return good({
+    closed: true,
+    can: r.can && isCommissioner(ctx.session),
+    why: r.why,
+    year: r.year,
+    earliest: r.earliest,
+    latest: league.mode === "table" ? SEASON_START_LAST : PUBLIC_START_LAST,
+  });
+}
+
+/* ------------------------------------------------------------- the emails -- */
+
+const REMINDER_WORDS = {
+  renew_open: (l, y) => ({
+    subject: l + " - renew for " + y,
+    lead: "Leagues are open for the " + y + " season. Renew " + l + " to bring everybody back - every team returns with its name, and the standings start fresh.",
+  }),
+  renew_week1: (l, y) => ({
+    subject: l + " - Week 1 is two weeks away",
+    lead: "Week 1 of the " + y + " season is two weeks away, and " + l + " has not been renewed yet. Renew now to have everybody set up in time.",
+  }),
+  renew_week10: (l, y) => ({
+    subject: l + " - last chance to renew",
+    lead: l + " has not been renewed for " + y + ". The last week a league can start is Week " + PUBLIC_START_LAST + ", a week from now. After that it can't be renewed, and it is removed in the off-season.",
+  }),
+};
+
+async function sendRenewalReminder(db, { league, season, kind, year, now, env = process.env }) {
+  const { data: bosses } = await db
+    .from("league_members").select("user_id").eq("league_id", league.id).eq("role", "commissioner");
+  const words = REMINDER_WORDS[kind](league.name, year);
+  const link = siteUrl(env) + "/";
+  const text = words.lead + "\n\nRenew it from My Leagues on the homepage:\n" + link + "\n";
+  const html = "<p>" + escapeHtml(words.lead) + "</p><p><a href=\"" + link + "\">Renew it from My Leagues</a></p>";
+  /* Marked first, so a retried hour never mails a commissioner twice. A send that then
+   * fails is not retried - a missed reminder is better than a repeated one. */
+  const notices = { ...(season.renewal_notices ?? {}), [kind]: new Date(now).toISOString() };
+  const { error } = await db.from("seasons").update({ renewal_notices: notices }).eq("id", season.id);
+  if (error) return { sent: 0, why: error.message };
+  let sent = 0;
+  for (const b of bosses ?? []) {
+    try {
+      const { data } = await db.auth.admin.getUserById(b.user_id);
+      const to = data?.user?.email;
+      if (!to) continue;
+      const r = await sendEmail({ to, subject: words.subject, text, html }, { idempotencyKey: season.id + ":" + kind + ":" + b.user_id, env });
+      if (r.ok) sent++;
+    } catch (e) {
+      console.warn("renewal reminder: " + (e?.message ?? e));
+    }
+  }
+  return { sent, why: kind };
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c]);
+}
+
+/* ---------------------------------------------------------- the hourly job -- */
+
+/**
+ * Every league, once an hour: close what is due, remind commissioners, remove what was
+ * not renewed. One league failing never stops the others.
+ */
+export async function scheduledOffseason(db, { feed, now = Date.now(), env = process.env, leagueIds = null } = {}) {
+  const source = feed ?? sharedFeed(await selectFeed());
+  /* leagueIds narrows a run to some leagues - the tests' way of not sweeping up the
+   * shared demo league. The scheduled job passes nothing and reads every league. */
+  let query = db.from("leagues").select("id, name, mode, tz");
+  if (leagueIds) query = query.in("id", leagueIds);
+  const { data: leagues, error } = await query;
+  if (error) return good({ ok: false, error: error.message, leagues: [] });
+  const { data: seasons, error: seasonError } = await db
+    .from("seasons").select("id, league_id, year, closed_at, renewal_notices");
+  if (seasonError) return good({ ok: false, error: seasonError.message, leagues: [] });
+  const spared = await removalSparedUntil(db);
+  if (!leagueIds) await pruneCopies(db, now);
+  const cache = new Map();
+  const out = [];
+  let failed = 0;
+  for (const league of leagues ?? []) {
+    const season = (seasons ?? []).find((s) => s.league_id === league.id);
+    if (!season) continue;
+    try {
+      const { year, weekStarts, nextWeekStarts } = await offseasonFacts(season, source, cache);
+      const tz = zoneOf(league);
+      const closeAt = closesAt(year, weekStarts, tz);
+      if (now < closeAt) continue;
+      let closedAt = season.closed_at;
+      if (!closedAt) {
+        const c = await closeSeason(db, { leagueId: league.id, feed: source, now });
+        out.push({ league: league.name, step: "close", ...c });
+        if (!c.closed) { failed++; continue; }
+        closedAt = new Date(now).toISOString();
+      }
+      /* Removal - only ever with the finishes already written. */
+      const { data: periods } = await db.from("periods").select("phase, dealt_at").eq("season_id", season.id);
+      const dealtAny = (periods ?? []).some((p) => p.dealt_at || p.phase !== "pre-deal");
+      const gone = removalVerdict({
+        mode: league.mode ?? "season", seasonYear: year, now, closeAt,
+        nextCloseAt: closesAt(year + 1, nextWeekStarts, tz), dealtAny,
+      });
+      /* A league a site admin put back is not removed again at the same moment: only once
+       * the next removal moment comes round. */
+      const sparedTo = spared.get(league.id);
+      if (gone.remove && closedAt && !(sparedTo != null && gone.at != null && gone.at <= sparedTo)) {
+        await saveCopy(db, league.id, "removed", gone.why, gone.at);
+        const { error: delError } = await db.from("leagues").delete().eq("id", league.id);
+        if (delError) { failed++; out.push({ league: league.name, step: "remove", why: delError.message }); continue; }
+        console.log("[offseason] REMOVED league " + league.id + " (" + league.name + "): " + gone.why);
+        out.push({ league: league.name, step: "remove", why: gone.why });
+        continue;
+      }
+      const kind = renewalReminderDue({ mode: league.mode ?? "season", seasonYear: year, now, tz, weekStarts, nextWeekStarts });
+      if (kind && !(season.renewal_notices ?? {})[kind]) {
+        const r = await sendRenewalReminder(db, { league, season, kind, year: year + 1, now, env });
+        out.push({ league: league.name, step: "remind", ...r });
+      }
+    } catch (e) {
+      failed++;
+      out.push({ league: league.name, step: "failed", why: e?.message ?? String(e) });
+    }
+  }
+  return good({ ok: failed === 0, failed, leagues: out });
+}
+
+/**
+ * A manager leaves a Full Season or Last Digit league before its season starts (OQ-48,
+ * Scott 2026-12-17: "teams will have the ability to remove themselves once the league re
+ * opens if it is renewed"). Their team goes with them - it has played nothing this season
+ * yet - and their trophies stay. A Weekly player already leaves from My Team (setSeat).
+ *
+ * Not a commissioner: a commissioner steps down by naming a co-commissioner first (OQ-47).
+ */
+export async function leaveLeague(db, { leagueId, token, feed, now = Date.now() }) {
+  const ctx = await context(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  const league = ctx.rows.leagues[0];
+  const mode = league.mode ?? "season";
+  if (mode === "table") return fail(400, "Leave a Weekly league from My Team.");
+  if (isCommissioner(ctx.session)) {
+    return fail(409, "A commissioner can't leave - name a co-commissioner first, and they can hand your team on.", { reason: "commissioner" });
+  }
+  const team = ctx.rows.teams.find((t) => t.id === ctx.session.teamId);
+  if (!team) return fail(404, "You don't have a team here.");
+  if (mode === LAST_DIGIT) {
+    const weekStarts = await readWeekStarts(ctx.rows.seasons[0]?.year, feed);
+    const kickoff = Date.parse(weekStarts?.[league.start_week ?? 1] ?? "");
+    if (!Number.isFinite(kickoff) || now >= kickoff) {
+      return fail(409, "The game has started, so the teams are set for the season.", { reason: "started" });
+    }
+  } else if (seasonTeamsLocked(ctx.view)) {
+    return fail(409, "The season has started, so the teams are set for the season.", { reason: "started" });
+  }
+  await saveCopy(db, leagueId, "team_left", team.name);
+  const { error: memberError } = await db.from("league_members").delete().eq("league_id", leagueId).eq("team_id", team.id);
+  if (memberError) return fail(500, memberError.message);
+  const { count } = await db.from("league_members").select("id", { count: "exact", head: true }).eq("team_id", team.id);
+  if (!count) await db.from("teams").delete().eq("id", team.id);
+  await db.from("events").insert({
+    season_id: ctx.rows.seasons[0].id,
+    type: "seat",
+    text: team.name + " left the league.",
+  });
+  return good({ left: true });
 }

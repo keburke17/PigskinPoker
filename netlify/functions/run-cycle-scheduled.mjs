@@ -36,7 +36,7 @@
  */
 
 import { createSecretClient } from "../../server/supabase.js";
-import { scheduledKickoffRefresh, scheduledWeeklyCycle } from "../../server/operations.js";
+import { scheduledKickoffRefresh, scheduledOffseason, scheduledWeeklyCycle } from "../../server/operations.js";
 
 export async function handler() {
   let db;
@@ -88,6 +88,19 @@ export async function handler() {
     }
   } catch (e) {
     console.error("[kickoffs] unexpected:", e?.stack || e?.message || e);
+    status = 500;
+  }
+  /* OQ-48: the off-season - each league's close two weeks after the Super Bowl, the
+   * renewal emails, and removing a league that was not renewed. */
+  try {
+    const { body } = await scheduledOffseason(db, {});
+    if (body.leagues?.length || !body.ok) console.log("[offseason]", JSON.stringify(body));
+    if (!body.ok) {
+      console.error("[offseason] RUN FAILED:", body.error || body.failed + " league(s)");
+      status = 500;
+    }
+  } catch (e) {
+    console.error("[offseason] unexpected:", e?.stack || e?.message || e);
     status = 500;
   }
   return { statusCode: status };

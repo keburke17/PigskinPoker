@@ -198,7 +198,7 @@ export function LastDigitBoardTab({ state, myTeam, data, onSeeSchedule }) {
                     <div className="ld-teamrow">
                       <span className="ld-rank">{rankText(r)}</span>
                       <span className="ld-abbr">{r.nflTeam}</span>
-                      <span className="ld-who"><span className="ld-tn">{nflName(r.nflTeam)}</span><span className="ld-mn">{r.name}</span><OwnerName teamId={r.teamId} /></span>
+                      <span className="ld-who"><span className="ld-tn">{nflName(r.nflTeam)}</span><span className="ld-mn">{r.name}</span><OwnerName teamId={r.teamId} tappable /></span>
                     </div>
                   </td>
                   {weeks.map((w) => {
