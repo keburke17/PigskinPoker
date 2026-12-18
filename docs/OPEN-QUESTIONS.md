@@ -3486,8 +3486,13 @@ answers - each one a line to change if he reads it differently:
     **Only the site admins have it.** Putting a league back undoes everything that
     happened in it since the copy, which is too big a hammer for a commissioner; for one
     team gone from a league that is still playing, an admin puts back the copy from just
-    before the removal. **Not built: putting back ONE team into a league that has played
-    on since** - Scott: "maybe that part is a later fix".
+    before the removal. **Not built, and not wanted: putting back ONE team into a league
+    that has played on since.** Scott, 2026-12-18: a team removed by accident is noticed
+    almost at once; the commissioner adds it back into the open spot and it is dealt in
+    the next week as normal - "unfortunate, but there is no reason to ruin the league for
+    everyone else". A commissioner removing people on purpose is a bad commissioner, and
+    that is what the Feedback button is for. (A Full Season team can only be removed
+    before the first deal, so there it never arises.)
 12. **The automatic clock at renewal, explained:** every league made since 2026-11-30
     runs its week by itself (deal Tuesday morning, schemes Thursday 3am, stats, finish);
     some older leagues still have a site admin pressing those buttons. A renewal turns
