@@ -39,6 +39,7 @@ import { scheduledLivePull } from "../server/livePull.js";
 import * as adminConsole from "../server/adminConsole.js";
 import * as profiles from "../server/profiles.js";
 import * as feedback from "../server/feedback.js";
+import * as safetyNet from "../server/safetyNet.js";
 import { finalizeCurrentPeriod } from "../src/engine/standings.js";
 import { autoSeatIds, lobbyLine, nextHandTeamIds, periodTeamIds, slotAcceptsPosition, tableRecord } from "../src/engine/index.js";
 
@@ -5852,5 +5853,80 @@ gate()("renewing a league for next season (OQ-48)", () => {
     expect(kept.length).toBeGreaterThanOrEqual(2);
     expect(kept.every((k) => k.league_id === null)).toBe(true);
     await db.from("season_finishes").delete().eq("league_name", NAME);
+  });
+
+  it("renews without a team nobody holds any more, in a Full Season league too", async () => {
+    const { leagueId, boss, mgr } = await league();
+    await db.from("league_members").delete().eq("league_id", leagueId).eq("user_id", mgr.userId);
+    await ops.closeSeason(db, { leagueId, feed, now: CLOSE });
+    expect((await ops.renewLeague(db, { leagueId, token: boss.token, feed, now: JUNE })).status).toBe(200);
+    const { data: teams } = await db.from("teams").select("name").eq("league_id", leagueId);
+    expect(teams.map((t) => t.name)).toEqual(["Boss Team"]);
+  });
+
+  describe("the safety net: saved copies, and putting a league back", () => {
+    afterAll(async () => { await db.from("league_snapshots").delete().like("league_name", NAME + "%"); });
+
+    it("a copy covers every table that holds a league's rows", async () => {
+      const { leagueId } = await league();
+      const id = await safetyNet.saveCopy(db, leagueId, "deleted");
+      const { data } = await db.from("league_snapshots").select("data").eq("id", id).single();
+      expect(data.data.unlisted).toEqual([]);
+      expect(data.data.teams).toHaveLength(2);
+      expect(data.data.league_members.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it("only a site admin lists or puts back copies", async () => {
+      const { leagueId, boss } = await league();
+      const id = await safetyNet.saveCopy(db, leagueId, "deleted");
+      expect((await safetyNet.adminSavedCopies(db, { accountToken: boss.token })).status).toBe(403);
+      expect((await safetyNet.adminRestoreCopy(db, { accountToken: boss.token, snapshotId: id })).status).toBe(403);
+    });
+
+    it("puts a removed league back - teams, members, trophies - and the hourly job leaves it alone", async () => {
+      const { leagueId, mgr } = await league();
+      await ops.scheduledOffseason(db, { feed, leagueIds: [leagueId], now: CLOSE });
+      const nextClose = Date.parse(S[2032][22]) + 14 * DAY;
+      await ops.scheduledOffseason(db, { feed, leagueIds: [leagueId], now: nextClose });
+      expect((await db.from("leagues").select("id").eq("id", leagueId)).data).toHaveLength(0);
+
+      const admin = await stepAdmin();
+      const list = await safetyNet.adminSavedCopies(db, { accountToken: admin, query: NAME });
+      const copy = list.body.copies.find((c) => c.leagueId === leagueId && c.reason === "removed");
+      expect(copy).toMatchObject({ stillThere: false, teams: 2, season: 2031 });
+
+      const r = await safetyNet.adminRestoreCopy(db, { accountToken: admin, snapshotId: copy.id });
+      expect(r.status).toBe(200);
+      const { data: teams } = await db.from("teams").select("name").eq("league_id", leagueId).order("name");
+      expect(teams.map((t) => t.name)).toEqual(["Boss Team", "Second Team"]);
+      const { data: member } = await db.from("league_members").select("role").eq("league_id", leagueId).eq("user_id", mgr.userId);
+      expect(member).toEqual([{ role: "manager" }]);
+      expect((await finishesOf(leagueId)).length).toBe(2);
+
+      await ops.scheduledOffseason(db, { feed, leagueIds: [leagueId], now: nextClose + 3600e3 });
+      expect((await db.from("leagues").select("id").eq("id", leagueId)).data).toHaveLength(1);
+      await db.from("season_finishes").delete().eq("league_name", NAME);
+    });
+
+    it("undoes a renewal: last season back, and the renewed one saved in case", async () => {
+      const { leagueId, boss } = await league();
+      await ops.closeSeason(db, { leagueId, feed, now: CLOSE });
+      expect((await ops.renewLeague(db, { leagueId, token: boss.token, feed, now: JUNE })).status).toBe(200);
+      expect((await seasonOf(leagueId))[0].year).toBe(2032);
+
+      const admin = await stepAdmin();
+      const list = await safetyNet.adminSavedCopies(db, { accountToken: admin, query: NAME });
+      const before = list.body.copies.find((c) => c.leagueId === leagueId && c.reason === "renewed");
+      expect(before.stillThere).toBe(true);
+      expect((await safetyNet.adminRestoreCopy(db, { accountToken: admin, snapshotId: before.id })).status).toBe(200);
+
+      const seasons = await seasonOf(leagueId);
+      expect(seasons).toHaveLength(1);
+      expect(seasons[0].year).toBe(2031);
+      expect(seasons[0].closed_at).not.toBeNull();
+      const again = await safetyNet.adminSavedCopies(db, { accountToken: admin, query: NAME });
+      expect(again.body.copies.some((c) => c.leagueId === leagueId && c.reason === "restore" && c.season === 2032)).toBe(true);
+      await db.from("season_finishes").delete().eq("league_name", NAME);
+    });
   });
 });

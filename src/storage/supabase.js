@@ -542,6 +542,8 @@ export function createSupabaseStore(config) {
     /* The Feedback button (2026-12-15): anyone signed in sends; the admins read. */
     sendFeedback: (feedback) => callWithAccount("sendFeedback", { feedback }),
     adminFeedback: (show = "new") => callWithAccount("adminFeedback", { show }),
+    adminSavedCopies: (query = "") => callWithAccount("adminSavedCopies", { query }),
+    adminRestoreCopy: (snapshotId) => callWithAccount("adminRestoreCopy", { snapshotId }),
     adminFeedbackDone: (id, done = true) => callWithAccount("adminFeedbackDone", { id, done }),
     listCoaches: () => callWithAccount("listCoaches", {}),
     setCoach: (team, name) => callWithAccount("setCoach", { team, name }),

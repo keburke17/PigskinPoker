@@ -123,6 +123,7 @@ import {
   beforeOpening, closesAt, OFF_SEASON_CREATION, removalVerdict, renewalReminderDue, renewalVerdict, SITE_TZ,
 } from "./offseason.js";
 import { sendEmail, siteUrl } from "./email/resend.js";
+import { pruneCopies, removalSparedUntil, saveCopy } from "./safetyNet.js";
 
 const PHASE_RULES = {
   dealPeriod: ["pre-deal"],
@@ -929,6 +930,7 @@ export async function removeFromTable(db, { leagueId, token, teamId }) {
   }
 
   const inHand = ctx.view.currentPeriod.phase !== "pre-deal" && periodTeamIds(ctx.view).includes(teamId);
+  await saveCopy(db, leagueId, "team_removed", team.name);
   const { error } = await db.from("teams").update({
     seat: SEAT.LEFT,
     ...OFF_THE_LINE,
@@ -1747,6 +1749,7 @@ export async function deleteLeague(db, { leagueId, token, confirmName }) {
     return fail(400, "Type the league's name exactly - " + league.name + " - to delete it.");
   }
 
+  await saveCopy(db, leagueId, "deleted");
   const { error } = await db.from("leagues").delete().eq("id", leagueId);
   if (error) return fail(500, "Could not delete the league: " + error.message);
   return good({ leagueId, name: league.name });
@@ -4148,6 +4151,7 @@ export async function removeTeam(db, { leagueId, token, teamId }) {
    * constraint forbids - so removing any team somebody had actually joined failed
    * outright (found 2026-12-17). A commissioner on it stays commissioner, teamless. */
   const uuid = teamRow(ctx.rows, teamId)?.id;
+  await saveCopy(db, leagueId, "team_removed", teamRow(ctx.rows, teamId)?.name ?? null);
   if (uuid) {
     const { data: on } = await db.from("league_members").select("id, role").eq("league_id", leagueId).eq("team_id", uuid);
     const managers = (on ?? []).filter((m) => m.role !== "commissioner").map((m) => m.id);
@@ -5284,18 +5288,22 @@ export async function renewLeague(db, { leagueId, token, startWeek = null, feed,
     created_at: new Date(now).toISOString(),
   };
 
-  /* Weekly: who left or was removed is not carried into the new season. Everyone else
-   * plays, nobody sitting out - "everyone carries over". */
+  /* A team nobody holds any more - its manager left, or was removed - is not carried into
+   * the new season, in every game (Scott, 2026-12-18: "a renewed league will renew without
+   * the teams that had previously left"). A team the commissioner made and never filled
+   * goes too; he can add it again before the first deal. Everyone else comes back, and in
+   * Weekly nobody is sitting out. */
   const members = (await db.from("league_members").select("team_id").eq("league_id", leagueId)).data ?? [];
   const held = new Set(members.map((m) => m.team_id).filter(Boolean));
-  const gone = mode === "table"
-    ? ctx.rows.teams.filter((t) => t.seat === SEAT.LEFT || t.removed_at || !held.has(t.id)).map((t) => t.id)
-    : [];
+  const gone = ctx.rows.teams
+    .filter((t) => (mode === "table" && t.seat === SEAT.LEFT) || t.removed_at || !held.has(t.id))
+    .map((t) => t.id);
   const staying = ctx.rows.teams.filter((t) => t.active && !gone.includes(t.id)).map((t) => t.id);
 
   const firstWeek = mode === LAST_DIGIT
     ? { number: 1, nfl_week: nextNflWeek({ periods: [], period: { type: "week", number: 1 }, weekStarts: can.nextWeekStarts, now }) }
     : { number: week, nfl_week: week };
+  await saveCopy(db, leagueId, "renewed", String(old.year));
   const { error: swapError } = await db.rpc("pp_renew_league", {
     old_season: old.id,
     new_season: newSeason,
@@ -5414,6 +5422,8 @@ export async function scheduledOffseason(db, { feed, now = Date.now(), env = pro
   const { data: seasons, error: seasonError } = await db
     .from("seasons").select("id, league_id, year, closed_at, renewal_notices");
   if (seasonError) return good({ ok: false, error: seasonError.message, leagues: [] });
+  const spared = await removalSparedUntil(db);
+  if (!leagueIds) await pruneCopies(db, now);
   const cache = new Map();
   const out = [];
   let failed = 0;
@@ -5439,7 +5449,11 @@ export async function scheduledOffseason(db, { feed, now = Date.now(), env = pro
         mode: league.mode ?? "season", seasonYear: year, now, closeAt,
         nextCloseAt: closesAt(year + 1, nextWeekStarts, tz), dealtAny,
       });
-      if (gone.remove && closedAt) {
+      /* A league a site admin put back is not removed again at the same moment: only once
+       * the next removal moment comes round. */
+      const sparedTo = spared.get(league.id);
+      if (gone.remove && closedAt && !(sparedTo != null && gone.at != null && gone.at <= sparedTo)) {
+        await saveCopy(db, league.id, "removed", gone.why, gone.at);
         const { error: delError } = await db.from("leagues").delete().eq("id", league.id);
         if (delError) { failed++; out.push({ league: league.name, step: "remove", why: delError.message }); continue; }
         console.log("[offseason] REMOVED league " + league.id + " (" + league.name + "): " + gone.why);
@@ -5487,6 +5501,7 @@ export async function leaveLeague(db, { leagueId, token, feed, now = Date.now() 
   } else if (seasonTeamsLocked(ctx.view)) {
     return fail(409, "The season has started, so the teams are set for the season.", { reason: "started" });
   }
+  await saveCopy(db, leagueId, "team_left", team.name);
   const { error: memberError } = await db.from("league_members").delete().eq("league_id", leagueId).eq("team_id", team.id);
   if (memberError) return fail(500, memberError.message);
   const { count } = await db.from("league_members").select("id", { count: "exact", head: true }).eq("team_id", team.id);

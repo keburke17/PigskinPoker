@@ -248,6 +248,91 @@ export function FeedbackPanel({ store, onOpen, onCount = () => {} }) {
  * email and the leagues they are in. Both read adminPeople (server/adminConsole.js).
  */
 
+/* The safety net (Scott, 2026-12-18). A full copy of a league is saved before anything
+ * takes it, or a team in it, away; this lists them and puts one back. Putting one back
+ * replaces the league if it is still there - everything since the copy is undone - and
+ * saves the league as it is first, so that can be undone from this list too. */
+const GAME_WORD = { season: "Full Season", table: "Weekly", lastdigit: "Last Digit" };
+
+export function SavedCopiesPanel({ store, onOpen }) {
+  const [query, setQuery] = useState("");
+  const [asked, setAsked] = useState("");
+  const { data, error, loading, reload } = useAdminRead(() => store.adminSavedCopies(asked), [store, asked]);
+  const [confirming, setConfirming] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const copies = data?.copies ?? [];
+
+  const restore = async (c) => {
+    setBusy(true);
+    setResult(null);
+    const r = await store.adminRestoreCopy(c.id);
+    setBusy(false);
+    setConfirming(null);
+    setResult(r?.ok ? { ok: true, text: c.league + " is back, as it was " + ago(c.takenAt) + ".", leagueId: c.leagueId } : { ok: false, text: r?.message || "That did not work." });
+    reload();
+  };
+
+  return (
+    <>
+      {error ? <ErrorBanner message={{ headline: error }} /> : null}
+      <div className="pp-card">
+        <h3 className="pp-h3">Saved Copies</h3>
+        <p className="pp-sub">
+          A full copy of a league is saved just before it is removed, deleted or renewed, and
+          before a team is removed or a manager leaves. Put one back and the league returns
+          exactly as it was then - teams, members, weeks, standings. If the league is still
+          on the site, everything that happened in it since is replaced, and a copy of it as
+          it is now is saved first. Copies are kept for about a year.
+        </p>
+        <form style={{ display: "flex", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setAsked(query); }}>
+          <input className="pp-input" style={{ flex: 1 }} placeholder="League name" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button className="pp-btn pp-btn-sm" type="submit" disabled={loading}>{loading ? "..." : "Search"}</button>
+        </form>
+      </div>
+      {result ? (
+        <div className="pp-card" style={{ borderColor: result.ok ? "var(--gold)" : "var(--danger)" }}>
+          <p style={{ margin: 0 }}>{result.text}</p>
+          {result.ok ? <button type="button" className="pp-btn pp-btn-sm" style={{ marginTop: 8 }} onClick={() => onOpen(result.leagueId)}>Open league</button> : null}
+        </div>
+      ) : null}
+      <div className="pp-card">
+        {copies.length ? copies.map((c) => (
+          <div key={c.id} className="pp-feedback-item">
+            <div className={"pp-feedback-kind" + (c.stillThere ? "" : " game")}>{c.stillThere ? "ON SITE" : "GONE"}</div>
+            <div className="pp-feedback-text">
+              <div className="pp-feedback-said"><strong>{c.league}</strong> - {c.why}{c.note ? " (" + c.note + ")" : ""}</div>
+              <div className="pp-sub" style={{ margin: 0 }}>
+                {[GAME_WORD[c.game] ?? c.game, c.season ? String(c.season) : null, c.teams + " team" + (c.teams === 1 ? "" : "s"),
+                  c.members + " member" + (c.members === 1 ? "" : "s"), c.weeks + " week" + (c.weeks === 1 ? "" : "s"),
+                  "saved " + ago(c.takenAt), c.restoredAt ? "put back " + ago(c.restoredAt) : null].filter(Boolean).join(" - ")}
+              </div>
+              {confirming === c.id ? (
+                <p className="pp-sub" style={{ margin: "6px 0 0" }}>
+                  {c.stillThere
+                    ? "Replace " + c.league + " as it is now with this copy? Everything since " + ago(c.takenAt) + " is undone (a copy of now is saved first)."
+                    : "Put " + c.league + " back on the site as it was " + ago(c.takenAt) + "?"}
+                </p>
+              ) : null}
+            </div>
+            <div className="pp-feedback-acts">
+              {c.stillThere ? <button type="button" className="pp-btn pp-btn-sm" onClick={() => onOpen(c.leagueId)}>Open league</button> : null}
+              {confirming === c.id ? (
+                <>
+                  <button type="button" className="pp-btn pp-btn-sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</button>
+                  <button type="button" className="pp-btn pp-btn-sm pp-btn-danger" disabled={busy} onClick={() => restore(c)}>{busy ? "..." : "Put it back"}</button>
+                </>
+              ) : (
+                <button type="button" className="pp-btn pp-btn-sm pp-btn-gold" onClick={() => setConfirming(c.id)}>Put back</button>
+              )}
+            </div>
+          </div>
+        )) : <p className="pp-sub">{loading ? "Loading..." : "No saved copies yet."}</p>}
+      </div>
+    </>
+  );
+}
+
 const ago = (iso, now = Date.now()) => {
   if (!iso) return "never";
   const days = Math.floor((now - new Date(iso).getTime()) / 86400000);

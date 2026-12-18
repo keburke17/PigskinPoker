@@ -22,7 +22,7 @@
 import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TitleBall } from "./games.jsx";
-import { AdminLeague, FeedbackPanel, LeaguesPanel, OverviewPanel, PeoplePanel, ProblemsPanel } from "./adminConsole.jsx";
+import { AdminLeague, FeedbackPanel, LeaguesPanel, SavedCopiesPanel, OverviewPanel, PeoplePanel, ProblemsPanel } from "./adminConsole.jsx";
 
 function CoachRow({ row, onSave, busy }) {
   const [editing, setEditing] = useState(false);
@@ -144,6 +144,7 @@ const SECTIONS = [
   { key: "people", label: "People" },
   { key: "feedback", label: "Feedback" },
   { key: "problems", label: "Problems" },
+  { key: "copies", label: "Saved Copies" },
   { key: "coaches", label: "Head Coaches" },
 ];
 
@@ -274,6 +275,8 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
             <PeoplePanel store={store} onOpen={openLeague} />
           ) : section === "feedback" && store ? (
             <FeedbackPanel store={store} onOpen={openLeague} onCount={setFeedbackNow} />
+          ) : section === "copies" && store ? (
+            <SavedCopiesPanel store={store} onOpen={openLeague} />
           ) : section === "problems" && store ? (
             <ProblemsPanel store={store} onOpen={openLeague} />
           ) : section === "coaches" ? (

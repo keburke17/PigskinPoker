@@ -16,6 +16,7 @@ import * as ops from "../../server/operations.js";
 import * as adminConsole from "../../server/adminConsole.js";
 import * as profiles from "../../server/profiles.js";
 import * as feedback from "../../server/feedback.js";
+import * as safetyNet from "../../server/safetyNet.js";
 import * as trophies from "../../server/trophies.js";
 
 const json = (status, body) => ({
@@ -76,6 +77,8 @@ const ROUTES = {
   adminWhoami: (db, p) => ops.adminWhoami(db, p),
   sendFeedback: (db, p) => feedback.sendFeedback(db, { accountToken: p.accountToken, feedback: p.feedback }),
   adminFeedback: (db, p) => feedback.adminFeedback(db, { accountToken: p.accountToken, show: p.show }),
+  adminSavedCopies: (db, p) => safetyNet.adminSavedCopies(db, { accountToken: p.accountToken, query: p.query }),
+  adminRestoreCopy: (db, p) => safetyNet.adminRestoreCopy(db, { accountToken: p.accountToken, snapshotId: p.snapshotId }),
   adminFeedbackDone: (db, p) => feedback.adminFeedbackDone(db, { accountToken: p.accountToken, id: p.id, done: p.done !== false }),
   listCoaches: (db, p) => ops.listCoaches(db, p),
   setCoach: (db, p) => ops.setCoach(db, p),

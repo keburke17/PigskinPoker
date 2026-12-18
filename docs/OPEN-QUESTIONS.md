@@ -3464,3 +3464,36 @@ answers - each one a line to change if he reads it differently:
   week 10's (not Weekly).
 - **Needs Kyle:** migration `20261217000000_renewal.sql` (`npm run db:push`). Without it
   the hourly off-season step fails and logs, and nothing closes or renews.
+
+**Fourth round, Scott 2026-12-18:**
+
+9. **Weekly, Last Digit and Full Season all open June 1, and renewal with them.**
+   Confirmed - that is how it was built.
+10. **A renewed league comes back without the teams that had left** - in every game now,
+    not only Weekly. A team nobody holds at the renewal (its manager left, or it was
+    never filled) is not carried over; the commissioner can add one again before the
+    first deal.
+11. **A safety net for a league or a team that vanishes** ("if for whatever reason a
+    league just vanishes, i need a safety net"). Built the same day: before the hourly
+    removal, a commissioner's Delete League, a renewal, a team being removed or a manager
+    leaving, the server saves a full copy of the league (`league_snapshots`, migration
+    `20261218000000_league_snapshots.sql`, `server/safetyNet.js`). The admin console's
+    new **Saved Copies** tab lists them - gone or still on the site - and **Put back**
+    returns the league exactly as it was in the copy: teams, members, weeks, standings,
+    and its trophies linked back. A league still on the site is copied as it is first,
+    so a put-back can itself be undone. A league put back after the hourly removal is
+    not removed again until the next year's removal. Copies are kept about a year.
+    **Only the site admins have it.** Putting a league back undoes everything that
+    happened in it since the copy, which is too big a hammer for a commissioner; for one
+    team gone from a league that is still playing, an admin puts back the copy from just
+    before the removal. **Not built: putting back ONE team into a league that has played
+    on since** - Scott: "maybe that part is a later fix".
+12. **The automatic clock at renewal, explained:** every league made since 2026-11-30
+    runs its week by itself (deal Tuesday morning, schemes Thursday 3am, stats, finish);
+    some older leagues still have a site admin pressing those buttons. A renewal turns
+    the automatic week on, so a renewed old league runs itself like a new one - Scott's
+    rule since OQ-41 ("each league automatic"). Nothing for a commissioner to do.
+13. **The renewal reminder emails, in dates:** the commissioner of a league not yet
+    renewed gets one on June 1, one about two weeks before Week 1's first deal (late
+    August), and - Full Season and Last Digit only - one about a week before week 10's
+    deal (early November), the last chance to renew.

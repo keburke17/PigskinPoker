@@ -127,10 +127,10 @@ export function renewalVerdict({ mode, seasonYear, now, tz = SITE_TZ, weekStarts
  */
 export function removalVerdict({ mode, seasonYear, now, closeAt, nextCloseAt, dealtAny }) {
   if (nextCloseAt != null && now >= nextCloseAt) {
-    return { remove: true, why: "not renewed for " + (Number(seasonYear) + 1) };
+    return { remove: true, at: nextCloseAt, why: "not renewed for " + (Number(seasonYear) + 1) };
   }
   if (mode === "table" && !dealtAny && closeAt != null && now >= closeAt) {
-    return { remove: true, why: "no week was played in " + seasonYear };
+    return { remove: true, at: closeAt, why: "no week was played in " + seasonYear };
   }
   return { remove: false, why: "" };
 }
