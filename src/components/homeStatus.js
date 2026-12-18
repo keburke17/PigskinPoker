@@ -57,6 +57,11 @@ export function leagueSubtitle(league) {
  * rule that does not exist (the email says the same thing, server/notifyFacts.js).
  */
 export function leagueStatus(league, now = Date.now()) {
+  /* OQ-48: closed for the off-season, two weeks after the Super Bowl. A commissioner's
+   * row carries Renew underneath while renewal is open (June 1 to its deadline). */
+  if (league.closed) {
+    return "Off-season - see you next season";
+  }
   /* Last Digit (OQ-37) has no week to run - its league row carries a poker week 1 that
    * nothing ever deals - so it says which weeks it plays instead. */
   if (league.game === "lastdigit") {

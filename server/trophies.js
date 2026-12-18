@@ -14,8 +14,8 @@
 import { verifyAccount, verifySession } from "./auth.js";
 import { shortName } from "../src/storage/profile.js";
 
-const good = (body) => ({ status: 200, body });
-const fail = (status, error) => ({ status, body: { error } });
+const good = (body) => ({ status: 200, body: { ok: true, ...body } });
+const fail = (status, error) => ({ status, body: { ok: false, error } });
 
 /** One finish as the browser sees it: no ids, no user. */
 export function trophyOut(r) {

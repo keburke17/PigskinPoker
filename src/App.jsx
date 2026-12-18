@@ -47,6 +47,9 @@ import { PlayoffBanner, PlayoffIntro } from "./components/playoffs.jsx";
 import { readColorScheme, saveColorScheme } from "./storage/colorScheme.js";
 import { hasName } from "./storage/profile.js";
 import { MyAccount, OwnerNamesProvider, WelcomeSeat, meCard, ownerNamesValue } from "./components/profile.jsx";
+import {
+  OffSeasonPage, PlayerCardProvider, PlayerCardSheet, WelcomeBack, markWelcomeBackSeen, welcomeBackDue,
+} from "./components/offseason.jsx";
 import { RecapReminder, WeeklyRecap } from "./components/weeklyRecap.jsx";
 import { NoSchemeTicket, ResultStrip, SchemeTicket, schemesOpenFor } from "./components/schemeTicket.jsx";
 import { CommissionerTab } from "./components/commissioner.jsx";
@@ -333,6 +336,17 @@ export default function App() {
    * stopped for a name they could not save). */
   const [profile, setProfile] = useState(undefined);
   const [accountOpen, setAccountOpen] = useState(false);
+  /* OQ-48: your trophy case, read when My Account opens; another player's card; and the
+   * welcome-back card on a renewed league, closed for this visit. */
+  const [trophies, setTrophies] = useState(null);
+  const [playerCardFor, setPlayerCardFor] = useState(null);
+  const [welcomeBackClosed, setWelcomeBackClosed] = useState(false);
+  useEffect(() => {
+    if (!accountOpen || !store.myTrophies) return;
+    let cancelled = false;
+    Promise.resolve(store.myTrophies()).then((r) => { if (!cancelled && r?.ok) setTrophies(r); });
+    return () => { cancelled = true; };
+  }, [accountOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!account) { setProfile(account === null ? null : undefined); return; }
     let cancelled = false;
@@ -580,6 +594,7 @@ export default function App() {
   const myAccountSheet = accountOpen && account ? (
     <MyAccount
       profile={profile}
+      trophies={trophies}
       email={account.email}
       leagues={myLeagues}
       onSave={saveMyProfile}
@@ -641,6 +656,13 @@ export default function App() {
           adminFeedback={adminFeedback}
           onOpenAdmin={() => go({ name: "admin" })}
           loadStartWeeks={store.seasonStartOptions ? (tz) => store.seasonStartOptions(undefined, tz) : null}
+          /* OQ-48: Renew, on a closed league's row, for its commissioner. */
+          loadRenewal={store.renewalStatus ? (id) => store.renewalStatus(id) : null}
+          onRenew={store.renewLeague ? async (id, week) => {
+            const r = await store.renewLeague(id, week);
+            if (r.ok) setLeaguesTry((n) => n + 1);
+            return r;
+          } : null}
           error={loginError}
           setError={setLoginError}
         />
@@ -883,6 +905,24 @@ export default function App() {
     setWelcomeDismissed(true);
   };
 
+  /* OQ-48. A league two weeks past the Super Bowl is closed for the off-season: one page,
+   * "thanks for playing", until it is renewed. A renewed one greets its managers once. */
+  const offSeason = !!(state._meta && state._meta.closedAt);
+  const showWelcomeBack = !offSeason && !showWelcome && !welcomeBackClosed && welcomeBackDue(state);
+  const closeWelcomeBack = () => {
+    markWelcomeBackSeen(state);
+    setWelcomeBackClosed(true);
+  };
+  const onLeaveLeague = async () => {
+    const r = await store.leaveLeague();
+    if (r?.ok) {
+      markWelcomeBackSeen(state);
+      setLeaguesTry((n) => n + 1);
+      go({ name: "landing" });
+    }
+    return r;
+  };
+
   /* The weekly recap - OQ-31. Pops up once per week, the first time this person opens the
    * league after the finalize, and never on top of the welcome card. Written by the server
    * (src/recap/), so a manager without a team, a commissioner who plays none, or a week
@@ -961,8 +1001,21 @@ export default function App() {
      * beside their team name. Pylon Orange was dropped on 2026-11-17. See colorSchemes.jsx
      * for how a pick becomes these classes. Last Digit keeps its own look. */
     <OwnerNamesProvider value={ownerNamesValue(ownerNames, state.teams)}>
+    <PlayerCardProvider value={store.playerCard ? setPlayerCardFor : null}>
     <div className={"pp-root" + (lastDigit ? " ld-theme" : colorSchemeClasses(colorSchemes[colorGame], colorGame))}>
       {myAccountSheet}
+      {playerCardFor ? (
+        <PlayerCardSheet teamId={playerCardFor} load={(id) => store.playerCard(id)} onClose={() => setPlayerCardFor(null)} />
+      ) : null}
+      {showWelcomeBack ? (
+        <WelcomeBack
+          state={state}
+          team={myTeam}
+          lastDigit={lastDigit}
+          onLeave={!isCommissioner && myTeam && !table && store.leaveLeague ? onLeaveLeague : null}
+          onClose={closeWelcomeBack}
+        />
+      ) : null}
       {settingsOpen ? (
         <TeamSettingsSheet
           team={myTeam}
@@ -1064,7 +1117,7 @@ export default function App() {
             * says so; the only thing a manual flush could add is skipping a backoff of at most
             * 15 seconds, which is not worth a control. */}
           {saveStatus === "error" && saveErrorDetail ? <ErrorBanner message={{ headline: "Save failed - retrying automatically.", detail: saveErrorDetail }} /> : null}
-          <div className="pp-nav-wrap">
+          {offSeason ? null : <div className="pp-nav-wrap">
             <nav className="pp-nav">
               {(lastDigit ? LAST_DIGIT_NAV : NAV).map((n) => (
                 <button
@@ -1074,10 +1127,17 @@ export default function App() {
                 >{n.label}{n.count ? <span className="pp-admin-count">{n.count}</span> : null}</button>
               ))}
             </nav>
-          </div>
+          </div>}
         </div>
 
-        {lastDigit ? (
+        {offSeason ? (
+          <OffSeasonPage
+            state={state}
+            isCommissioner={isCommissioner}
+            loadHistory={() => (store.leagueHistory ? store.leagueHistory() : null)}
+            onHome={() => go({ name: "landing" })}
+          />
+        ) : lastDigit ? (
           <div style={{ paddingTop: 14 }}>
             {ldTab === "results" && (
               <LastDigitBoardTab
@@ -1173,6 +1233,7 @@ export default function App() {
         )}
       </div>
     </div>
+    </PlayerCardProvider>
     </OwnerNamesProvider>
   );
 }

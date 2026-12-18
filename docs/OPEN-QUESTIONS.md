@@ -3336,7 +3336,7 @@ outside made no sense: they arrived with no team, possibly into a full league. S
 Weekly has no team invites, so a Weekly commissioner who wants out names a co-commissioner
 and leaves from My Team like anybody else.
 
-### OQ-48. Renewing a league for next season. **[ANSWERED 2026-12-17 by Scott, in three rounds; being built]**
+### OQ-48. Renewing a league for next season. **[ANSWERED 2026-12-17 by Scott, in three rounds; built 2026-12-17]**
 
 **The question.** A finished league stayed finished for good: the champion card and Final
 Standings stayed up, nothing was dealt again, and a Full Season league's teams stayed
@@ -3426,3 +3426,41 @@ the big sites.
 **Worth knowing:** removal deletes a league and everything in it, with no undo
 (`npm run db:backup` is the only copy, and it is not on a schedule). It is the first time
 the site deletes anything by itself, so Kyle should know before it goes live.
+
+**As built, 2026-12-17.** What the league sees, and the choices Claude made inside Scott's
+answers - each one a line to change if he reads it differently:
+
+- **The close** (`closeSeason`, run by the hourly job; dates in `server/offseason.js`).
+  Two weeks after the Super Bowl - the last postseason week in nflverse's schedule, or
+  March 1 if the schedule cannot be read - every league writes each team's final place
+  into the trophy case and shows only "Thanks for playing", its Top 3 and Past Champions.
+  Full Season places come from the final standings when the bracket finished, else the
+  regular season; Weekly places from the Leaderboard (teams that played at least one week);
+  Last Digit's from its board.
+- **Trophies** are `season_finishes`, server-only. A row is written for each manager
+  holding a team at the close, with the league and team names copied in, so deleting a
+  league, removing a team or leaving keeps it. Anyone in a league can open another
+  player's card from the standings, the Leaderboard or the Last Digit board - "First L.",
+  favourite team, bio, trophy case - and never an email or last name.
+- **Renew** is a strip under the league's row in My Leagues, for the commissioner only,
+  from June 1. It replaces last season with a fresh one in a single database step
+  (`pp_renew_league`): same teams, names, colours, scoring (any scoring saved for "next
+  week" comes into force), playoff settings, team limit and time zone; standings, recaps,
+  rosters and the activity log start over. The clock switches go ON, as for a league made
+  with a start week. A Weekly league drops teams that left or were removed and seats the
+  rest; Last Digit clears every NFL team for a fresh draw or pick.
+- **Leaving.** A manager can leave a renewed Full Season league until the first deal, and
+  a Last Digit league until its start week kicks off - from the welcome-back card. That is
+  new: before OQ-48 only the commissioner could take a team out. A commissioner cannot
+  leave (the league would have nobody to run it). Weekly is left from My Team, as before.
+- **The June 1 opening** now applies to new leagues of every game (it was the NFL schedule
+  for Full Season and Last Digit). Site admins can still make one any time.
+- **Removal** (`removalVerdict`). At the close, a Full Season or Last Digit league that
+  was not renewed for the season just ended is removed; a Weekly league is removed when
+  it was not renewed and dealt no week all season. Only a league whose finishes were
+  already written can be removed.
+- **Emails** go to each commissioner of a league not yet renewed, at most once each
+  (`seasons.renewal_notices`): June 1, two weeks before Week 1's deal, and one week before
+  week 10's (not Weekly).
+- **Needs Kyle:** migration `20261217000000_renewal.sql` (`npm run db:push`). Without it
+  the hourly off-season step fails and logs, and nothing closes or renews.

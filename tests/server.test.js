@@ -5714,6 +5714,20 @@ gate()("renewing a league for next season (OQ-48)", () => {
   const seasonOf = async (leagueId) => (await db.from("seasons").select("*").eq("league_id", leagueId)).data;
   const finishesOf = async (leagueId) => (await db.from("season_finishes").select("*").eq("league_id", leagueId)).data;
 
+  it("lets a manager leave a renewed league before the first deal, keeping their trophies, and not after", async () => {
+    const { leagueId, boss, mgr } = await league();
+    await ops.closeSeason(db, { leagueId, feed, now: CLOSE });
+    expect((await ops.renewLeague(db, { leagueId, token: boss.token, feed, now: JUNE })).status).toBe(200);
+    expect((await ops.leaveLeague(db, { leagueId, token: boss.token, feed, now: JUNE })).status).toBe(409);
+    const r = await ops.leaveLeague(db, { leagueId, token: mgr.token, feed, now: JUNE });
+    expect(r.status).toBe(200);
+    const { data: teams } = await db.from("teams").select("name").eq("league_id", leagueId);
+    expect(teams.map((t) => t.name)).toEqual(["Boss Team"]);
+    const { data: kept } = await db.from("season_finishes").select("team_name").eq("user_id", mgr.userId);
+    expect(kept).toEqual([{ team_name: "Second Team" }]);
+    expect((await ops.leaveLeague(db, { leagueId, token: mgr.token, feed, now: JUNE })).status).toBeGreaterThanOrEqual(400);
+  });
+
   it("does not close before two weeks after the Super Bowl", async () => {
     const { leagueId } = await league();
     const r = await ops.closeSeason(db, { leagueId, feed, now: CLOSE - 1 });
@@ -5819,20 +5833,20 @@ gate()("renewing a league for next season (OQ-48)", () => {
 
   it("the hourly job closes, emails the commissioner once, and removes a league not renewed - trophies kept", async () => {
     const { leagueId } = await league();
-    let run = await ops.scheduledOffseason(db, { feed, now: CLOSE });
+    let run = await ops.scheduledOffseason(db, { feed, leagueIds: [leagueId], now: CLOSE });
     expect(run.body.ok).toBe(true);
     expect((await seasonOf(leagueId))[0].closed_at).not.toBeNull();
 
-    await ops.scheduledOffseason(db, { feed, now: JUNE });
+    await ops.scheduledOffseason(db, { feed, leagueIds: [leagueId], now: JUNE });
     expect(Object.keys((await seasonOf(leagueId))[0].renewal_notices)).toEqual(["renew_open"]);
-    run = await ops.scheduledOffseason(db, { feed, now: JUNE + DAY });
+    run = await ops.scheduledOffseason(db, { feed, leagueIds: [leagueId], now: JUNE + DAY });
     expect(run.body.leagues.filter((l) => l.step === "remind")).toHaveLength(0);
 
     // Not renewed: removed at the 2032 season's close, and not before.
     const nextClose = Date.parse(S[2032][22]) + 14 * DAY;
-    await ops.scheduledOffseason(db, { feed, now: nextClose - DAY });
+    await ops.scheduledOffseason(db, { feed, leagueIds: [leagueId], now: nextClose - DAY });
     expect((await db.from("leagues").select("id").eq("id", leagueId)).data).toHaveLength(1);
-    await ops.scheduledOffseason(db, { feed, now: nextClose });
+    await ops.scheduledOffseason(db, { feed, leagueIds: [leagueId], now: nextClose });
     expect((await db.from("leagues").select("id").eq("id", leagueId)).data).toHaveLength(0);
     const kept = (await db.from("season_finishes").select("league_id, league_name").eq("league_name", NAME)).data;
     expect(kept.length).toBeGreaterThanOrEqual(2);

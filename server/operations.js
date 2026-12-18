@@ -5403,9 +5403,13 @@ function escapeHtml(s) {
  * Every league, once an hour: close what is due, remind commissioners, remove what was
  * not renewed. One league failing never stops the others.
  */
-export async function scheduledOffseason(db, { feed, now = Date.now(), env = process.env } = {}) {
+export async function scheduledOffseason(db, { feed, now = Date.now(), env = process.env, leagueIds = null } = {}) {
   const source = feed ?? sharedFeed(await selectFeed());
-  const { data: leagues, error } = await db.from("leagues").select("id, name, mode, tz");
+  /* leagueIds narrows a run to some leagues - the tests' way of not sweeping up the
+   * shared demo league. The scheduled job passes nothing and reads every league. */
+  let query = db.from("leagues").select("id, name, mode, tz");
+  if (leagueIds) query = query.in("id", leagueIds);
+  const { data: leagues, error } = await query;
   if (error) return good({ ok: false, error: error.message, leagues: [] });
   const { data: seasons, error: seasonError } = await db
     .from("seasons").select("id, league_id, year, closed_at, renewal_notices");
@@ -5453,4 +5457,44 @@ export async function scheduledOffseason(db, { feed, now = Date.now(), env = pro
     }
   }
   return good({ ok: failed === 0, failed, leagues: out });
+}
+
+/**
+ * A manager leaves a Full Season or Last Digit league before its season starts (OQ-48,
+ * Scott 2026-12-17: "teams will have the ability to remove themselves once the league re
+ * opens if it is renewed"). Their team goes with them - it has played nothing this season
+ * yet - and their trophies stay. A Weekly player already leaves from My Team (setSeat).
+ *
+ * Not a commissioner: a commissioner steps down by naming a co-commissioner first (OQ-47).
+ */
+export async function leaveLeague(db, { leagueId, token, feed, now = Date.now() }) {
+  const ctx = await context(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  const league = ctx.rows.leagues[0];
+  const mode = league.mode ?? "season";
+  if (mode === "table") return fail(400, "Leave a Weekly league from My Team.");
+  if (isCommissioner(ctx.session)) {
+    return fail(409, "A commissioner can't leave - name a co-commissioner first, and they can hand your team on.", { reason: "commissioner" });
+  }
+  const team = ctx.rows.teams.find((t) => t.id === ctx.session.teamId);
+  if (!team) return fail(404, "You don't have a team here.");
+  if (mode === LAST_DIGIT) {
+    const weekStarts = await readWeekStarts(ctx.rows.seasons[0]?.year, feed);
+    const kickoff = Date.parse(weekStarts?.[league.start_week ?? 1] ?? "");
+    if (!Number.isFinite(kickoff) || now >= kickoff) {
+      return fail(409, "The game has started, so the teams are set for the season.", { reason: "started" });
+    }
+  } else if (seasonTeamsLocked(ctx.view)) {
+    return fail(409, "The season has started, so the teams are set for the season.", { reason: "started" });
+  }
+  const { error: memberError } = await db.from("league_members").delete().eq("league_id", leagueId).eq("team_id", team.id);
+  if (memberError) return fail(500, memberError.message);
+  const { count } = await db.from("league_members").select("id", { count: "exact", head: true }).eq("team_id", team.id);
+  if (!count) await db.from("teams").delete().eq("id", team.id);
+  await db.from("events").insert({
+    season_id: ctx.rows.seasons[0].id,
+    type: "seat",
+    text: team.name + " left the league.",
+  });
+  return good({ left: true });
 }

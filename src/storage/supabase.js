@@ -91,6 +91,25 @@ export function createSupabaseStore(config) {
     return { ok: false, reason: res.status === 401 ? "unauthorized" : "invalid", message: body.error };
   }
 
+  /* A league-scoped call for a league the store is not pointed at - Renew on the
+   * homepage. Same authorization as `call`: the account's token, as a league session. */
+  async function callLeague(id, action, params) {
+    if (!id) return { ok: false, reason: "invalid", message: "No league." };
+    let res;
+    try {
+      res = await fetch(apiPath, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(accountToken ? { authorization: "Bearer " + accountToken } : {}) },
+        body: JSON.stringify({ action, params: { ...params, leagueId: id } }),
+      });
+    } catch (e) {
+      return { ok: false, reason: "network", message: e?.message || "Network error" };
+    }
+    const body = await res.json().catch(() => ({}));
+    if (res.ok && body.ok) return { ...body, ok: true };
+    return { ok: false, reason: body.reason || (res.status === 401 ? "unauthorized" : "invalid"), message: body.error };
+  }
+
   async function call(action, params) {
     /* The account's access token, and there is no other kind. Supabase refreshes it;
      * nothing of ours is stored in localStorage for the server to trust. */
@@ -500,6 +519,15 @@ export function createSupabaseStore(config) {
       callWithAccount("createLeague", { name, year, visibility, ...opts }),
     myLeagues: () => callWithAccount("myLeagues", {}),
     myLeagueScores: () => callWithAccount("myLeagueScores", {}),
+    /* OQ-48 (Scott, 2026-12-17): renewing a league for next season, and the trophy case.
+     * Renew is pressed from the homepage, outside any league, so these name the league
+     * themselves rather than using the one the store is pointed at. */
+    renewalStatus: (id) => callLeague(id, "renewalStatus", {}),
+    renewLeague: (id, startWeek = null) => callLeague(id, "renewLeague", { startWeek }),
+    leagueHistory: (id = null) => callLeague(id || pinnedLeagueId || leagueId, "leagueHistory", {}),
+    playerCard: (teamId, id = null) => callLeague(id || pinnedLeagueId || leagueId, "playerCard", { teamId }),
+    myTrophies: () => callWithAccount("myTrophies", {}),
+    leaveLeague: (id = null) => callLeague(id || pinnedLeagueId || leagueId, "leaveLeague", {}),
     /* OQ-41: the NFL weeks a new season league may start in. */
     seasonStartOptions: (year, tz) => callWithAccount("seasonStartOptions", { year, tz }),
     /* `teamName` names the team an open invite makes for you; ignored when the invite

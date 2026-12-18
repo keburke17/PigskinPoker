@@ -51,6 +51,7 @@ const ROUTES = {
   myTrophies: (db, p) => trophies.myTrophies(db, { accountToken: p.accountToken }),
   playerCard: (db, p) => trophies.playerCard(db, { leagueId: p.leagueId, token: p.token, teamId: p.teamId }),
   leagueHistory: (db, p) => trophies.leagueHistory(db, { leagueId: p.leagueId, token: p.token }),
+  leaveLeague: (db, p) => ops.leaveLeague(db, { leagueId: p.leagueId, token: p.token }),
   /* Your score and place in each league, for the homepage rows (2026-12-16). */
   myLeagueScores: (db, p) => ops.myLeagueScores(db, { accountToken: p.accountToken }),
   /* Player profiles (Scott, 2026-12-15): the person's own name, bio and colours. */
