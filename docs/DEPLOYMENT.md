@@ -14,7 +14,7 @@ Three services, each doing one job:
 | Service | Holds | Costs |
 |---|---|---|
 | **GitHub** | The code | Free |
-| **Netlify** | The website, plus one server-side function | Free tier |
+| **Netlify** | The website, plus one server-side function | Personal plan, $9/mo (credit-billed - see "Usage and plan headroom") |
 | **Supabase** | The database | Free tier |
 
 Netlify watches GitHub. Push to `main` and it rebuilds and republishes automatically.
@@ -433,10 +433,92 @@ only check that would notice - which is exactly how it got missed the first time
 
 - **Projects pause after about a week of inactivity.** Invisible during the season,
   relevant in March. Resuming is one click in the dashboard. The first person back gets
-  an error rather than a spinner, so do not panic - no data is lost.
+  an error rather than a spinner, so do not panic - no data is lost. (The hourly
+  scheduled jobs query the database all year, which probably counts as activity - not
+  verified, so do not rely on it.)
 - Netlify free tier is generous for a dozen people. Function cold starts add roughly a
   second to the first request after a quiet period, which is why the app updates the
   screen optimistically and saves in the background.
+
+### Usage and plan headroom - snapshot 2026-12-19
+
+Read off the Supabase dashboard (Kyle, 2026-12-19), mid-season, with league chat (#177)
+and renewal (#176) not yet merged. A reference point for deciding when to pay, not a
+live figure - re-read the dashboard before acting on it.
+
+**Supabase - Free plan, well inside every quota:**
+
+| | Used | Free limit | Pro ($25/mo) includes |
+|---|---|---|---|
+| Database size | 40 MB | 500 MB | 8 GB, then $0.125/GB |
+| Egress | 0.24 GB | 5 GB | 250 GB, then $0.09/GB |
+| Cached egress | 0 | 5 GB | 250 GB, then $0.03/GB |
+| Monthly active users | 0 (as shown) | 50,000 | 100,000, then $0.00325/MAU |
+| File storage | 0 | 1 GB | 100 GB |
+| Realtime peak connections | 1 | 200 | |
+| Realtime messages | 4 | 2,000,000 | |
+| Edge Function invocations | 0 (we use Netlify) | 500,000 | |
+| Log ingestion | 0.03 GB | 1 GB | |
+
+**What Pro would actually buy us, in order of how much it matters here:**
+
+1. **Daily backups, kept 7 days.** Free has none - `npm run db:backup` is the only copy
+   of anything, it is manual, and since OQ-18 / OQ-48 leagues can be deleted. This is the
+   strongest reason to upgrade, and it is not about usage at all.
+2. **No pausing** after a week idle (the March problem above).
+3. Email support and 7-day log retention.
+
+Nothing in the usage table forces an upgrade. Free also limits an organization to two
+active projects.
+
+**Estimates for what is coming:**
+
+- **League chat (#177).** Realtime counts one connection per open browser tab (the league
+  and chat channels share a socket), and one message per chat line per member watching
+  when it lands. A busy 12-team league - 50 lines a day, ~3 people watching - is roughly
+  200 messages a day, 6,000 a month; the free 2M covers ~300 such leagues. The 200
+  concurrent connections means 200 people with a league open at the same moment.
+- **The Netlify side of chat is the one to watch.** Each open league screen calls
+  `chatFeed` on load, after each new message, and every 3 minutes - about 20 function
+  calls an hour per open tab, typing or not. 50 people with a league open an hour a day is
+  ~30,000 calls a month. If that bites, skip the 3-minute re-read while Realtime is
+  connected.
+- **Netlify's scheduled jobs are a fixed floor**, before anyone opens the site:
+  `live-stats-scheduled` every minute (~43,000 runs a month, most of them two small
+  queries), plus four hourly jobs and the 3-hourly stats pull (~3,100). On the credit
+  plan below these show up as Compute, not as a count against a limit.
+- **Renewal's saved copies (#176)** are full JSON copies of a league kept 400 days - the
+  first thing likely to move Database size noticeably, still far from 500 MB at this
+  number of leagues.
+
+**Netlify - Personal plan ($9/mo, 1,000 credits), credit-billed.** Cycle Nov 26 - Dec 26,
+read 2026-12-19 (23 days in):
+
+| | Credits | Note |
+|---|---|---|
+| Production deploys | 885 | 59 deploys - **about 15 credits each** |
+| Compute | 103.9 | functions, scheduled jobs included |
+| Web requests | 10.9 | 54,729 requests |
+| Bandwidth | 2.9 | |
+| **Total** | **1,002.8** | plan credits exhausted on day 23 |
+
+**Deploys are the cost; running the site is not.** Running costs come to ~150 credits a
+month. At the December pace (~77 deploys a month, ~1,300 credits) Personal does not cover
+it; Pro ($20/mo, 3,000 credits, unused credits roll over one month, larger tiers $33 for
+5,000 up to $126 for 20,000) covers ~190 deploys a month. Once development slows to
+maintenance (~10 deploys a month, ~300 credits) Personal is ample - it fits ~55.
+
+**When the plan credits run out, production deploys stop** - the site stays up on a small
+separate allowance of "operational credits", but a merge to `main` is not published until
+credits are added or the cycle resets. That happened on 2026-12-19. If a merge does not
+appear on the live site, check the credit balance before debugging the build.
+
+Cheapest lever: batch merges - three PRs merged together are one deploy. Skipping builds
+for docs-only changes is not worth it: 2 of December's 52 merges were docs or tests only.
+
+**Other paid services, for the same picture:** Resend's free 100 emails a day is shared
+with magic links and is the tightest limit we have - see `docs/EMAIL-SETUP.md`; its Pro
+is $20/mo.
 
 ---
 
