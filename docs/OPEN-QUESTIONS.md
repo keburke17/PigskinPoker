@@ -3335,3 +3335,170 @@ outside made no sense: they arrived with no team, possibly into a full league. S
 
 Weekly has no team invites, so a Weekly commissioner who wants out names a co-commissioner
 and leaves from My Team like anybody else.
+
+### OQ-48. Renewing a league for next season. **[ANSWERED 2026-12-17 by Scott, in three rounds; built 2026-12-17]**
+
+**The question.** A finished league stayed finished for good: the champion card and Final
+Standings stayed up, nothing was dealt again, and a Full Season league's teams stayed
+locked (OQ-47). All three games - Grab Bag Full Season, Grab Bag Weekly and Last Digit -
+need a way to run the same league again next year.
+
+**Already decided earlier the same day:** a Renew button for all three games; past seasons
+keep only the bare minimum, on each player's profile; a renewed Full Season league starts
+pre-deal, which is what unlocks its teams (OQ-47); no new teams at the team limit unless
+one is removed to make room.
+
+**Scott's answers, 2026-12-17:**
+
+1. **The off-season.** When the season is over it stays as it is for a couple of weeks -
+   champion crowned, and players can look around at the previous weeks. Then the league
+   says "thanks for playing, see you next season" and is closed for the off-season. It
+   opens again once the next NFL schedule is released (Scott asked when ESPN and Yahoo
+   reopen and said "around then"). The commissioner renews from the league's row in My
+   Leagues on the homepage, once it is open again.
+2. **Everyone carries over.** Once the league reopens and is renewed, any manager may
+   remove themselves. The commissioner can add and remove teams until the season's first
+   deal. A manager who is not a commissioner has their team renewed simply by opening the
+   league after it is renewed - nothing to confirm.
+3. **Team names and colours carry over.**
+4. **The trophy case** shows leagues won, if any, the final standing in each league, a
+   best-finish figure, how many weeks won in Weekly, "and whatever else you think should
+   go in there".
+5. **No old seasons inside the league.** A renewed league starts fresh - fresh schedule,
+   fresh standings and Leaderboard. Nobody needs last season's Week 5 by scrolling back
+   through the Rosters or the Scoreboard. The profile shows your past finishes, and the
+   league keeps a Past Champions list.
+6. **Weekly resets to 0. Last Digit holds a fresh draw, or a fresh pick** if the
+   commissioner picks.
+7. **Anyone can see another player's trophy case and profile**, but still never their
+   email or full last name - the "First L." rule (Player profiles, 2026-12-15) holds.
+
+**ESPN and Yahoo, checked 2026-12-17.** Yahoo has historically opened each new season
+around the NFL draft in late April, and renews private leagues automatically, carrying
+every manager over. ESPN offers league managers an "auto-reactivate" setting. Neither
+gives a fixed date. The NFL schedule comes out in mid-May, and the site already knows
+when it has: that is the signal `publicCreationClosed` (`server/seasonStart.js`) uses to
+reopen new leagues. Using the same signal keeps the two in step, within a few weeks of
+the big sites.
+
+**Second round, Scott 2026-12-17** (answering Claude's proposed fill-ins):
+
+1. **The close is two weeks after the Super Bowl, for all three games** - not two weeks
+   after each league's own last week. Until then the whole league stays open to look
+   around. After it, the league shows "thanks for playing" with the top 3 finishers.
+   A player still reaches their profile and everything else from the homepage.
+2. **Trophies belong to the person, not the league.** Win a league one year, play in a
+   different league with entirely different people the next, and the old trophy, finish
+   and stats still show on the profile.
+3. **A league that is not renewed is not renewed - and is eventually removed.** A Full
+   Season league or Last Digit game cannot be renewed once that season's sign-up has
+   closed (the week-10 cut-off, OQ-44). If it was not renewed by the end of that season,
+   it is removed automatically during the following off-season, for inactivity. A
+   Weekly league can be renewed at any point in the season, because it is played a week
+   at a time; one with no activity for a whole season is removed automatically after
+   that season ends.
+4. **Deleting a league or removing a team never removes anyone's trophies.**
+5. *(Not understood - asked again: whether scoring, the playoff start week and the team
+   limit carry over, and the new season's start week.)*
+6. **Renewal opens on June 1**, a buffer after the NFL schedule comes out in mid-May.
+
+**Third round, Scott 2026-12-17** (settling what was still open):
+
+5. **A renewal keeps the league's settings** - scoring, playoff settings, team limit,
+   time zone. **The start week is chosen again**, and defaults to Week 1 when the league is
+   renewed before Week 1 begins.
+6. **June 1 is when new leagues open AND when leagues can be renewed** - the same date,
+   for the buffer ("make sure schedules and nfl stuff is in order"). Until now new Full
+   Season and Last Digit leagues reopened the moment the NFL schedule was published
+   (mid-May); they now wait for June 1. **Claude's reading, for Scott to correct:** a
+   new Weekly league waits for June 1 too, because between the off-season close and
+   June 1 there is no NFL week for one to play.
+7. **The renewal deadline and removal, confirmed.** No new Full Season or Last Digit
+   league after week 10, and a league not renewed by then cannot be renewed; it is removed
+   two weeks after the Super Bowl, when every league closes. A Weekly league with no
+   activity and no renewal all season is removed at the same moment. Trophies stay.
+8. **Renewal emails, to the commissioner of each league not yet renewed:** when leagues
+   open again (June 1); before Week 1, "with enough time to set up"; and before week 10.
+   **Claude's reading:** "before Week 1" is two weeks before Week 1's Tuesday deal, and
+   "before week 10" one week before week 10's Tuesday deal. Weekly gets the first two -
+   it has no week-10 deadline.
+
+**Worth knowing:** removal deletes a league and everything in it, with no undo
+(`npm run db:backup` is the only copy, and it is not on a schedule). It is the first time
+the site deletes anything by itself, so Kyle should know before it goes live.
+
+**As built, 2026-12-17.** What the league sees, and the choices Claude made inside Scott's
+answers - each one a line to change if he reads it differently:
+
+- **The close** (`closeSeason`, run by the hourly job; dates in `server/offseason.js`).
+  Two weeks after the Super Bowl - the last postseason week in nflverse's schedule, or
+  March 1 if the schedule cannot be read - every league writes each team's final place
+  into the trophy case and shows only "Thanks for playing", its Top 3 and Past Champions.
+  Full Season places come from the final standings when the bracket finished, else the
+  regular season; Weekly places from the Leaderboard (teams that played at least one week);
+  Last Digit's from its board.
+- **Trophies** are `season_finishes`, server-only. A row is written for each manager
+  holding a team at the close, with the league and team names copied in, so deleting a
+  league, removing a team or leaving keeps it. Anyone in a league can open another
+  player's card from the standings, the Leaderboard or the Last Digit board - "First L.",
+  favourite team, bio, trophy case - and never an email or last name.
+- **Renew** is a strip under the league's row in My Leagues, for the commissioner only,
+  from June 1. It replaces last season with a fresh one in a single database step
+  (`pp_renew_league`): same teams, names, colours, scoring (any scoring saved for "next
+  week" comes into force), playoff settings, team limit and time zone; standings, recaps,
+  rosters and the activity log start over. The clock switches go ON, as for a league made
+  with a start week. A Weekly league drops teams that left or were removed and seats the
+  rest; Last Digit clears every NFL team for a fresh draw or pick.
+- **Leaving.** A manager can leave a renewed Full Season league until the first deal, and
+  a Last Digit league until its start week kicks off - from the welcome-back card. That is
+  new: before OQ-48 only the commissioner could take a team out. A commissioner cannot
+  leave (the league would have nobody to run it). Weekly is left from My Team, as before.
+- **The June 1 opening** now applies to new leagues of every game (it was the NFL schedule
+  for Full Season and Last Digit). Site admins can still make one any time.
+- **Removal** (`removalVerdict`). At the close, a Full Season or Last Digit league that
+  was not renewed for the season just ended is removed; a Weekly league is removed when
+  it was not renewed and dealt no week all season. Only a league whose finishes were
+  already written can be removed.
+- **Emails** go to each commissioner of a league not yet renewed, at most once each
+  (`seasons.renewal_notices`): June 1, two weeks before Week 1's deal, and one week before
+  week 10's (not Weekly).
+- **Needs Kyle:** migration `20261217000000_renewal.sql` (`npm run db:push`). Without it
+  the hourly off-season step fails and logs, and nothing closes or renews.
+
+**Fourth round, Scott 2026-12-18:**
+
+9. **Weekly, Last Digit and Full Season all open June 1, and renewal with them.**
+   Confirmed - that is how it was built.
+10. **A renewed league comes back without the teams that had left** - in every game now,
+    not only Weekly. A team nobody holds at the renewal (its manager left, or it was
+    never filled) is not carried over; the commissioner can add one again before the
+    first deal.
+11. **A safety net for a league or a team that vanishes** ("if for whatever reason a
+    league just vanishes, i need a safety net"). Built the same day: before the hourly
+    removal, a commissioner's Delete League, a renewal, a team being removed or a manager
+    leaving, the server saves a full copy of the league (`league_snapshots`, migration
+    `20261218000000_league_snapshots.sql`, `server/safetyNet.js`). The admin console's
+    new **Saved Copies** tab lists them - gone or still on the site - and **Put back**
+    returns the league exactly as it was in the copy: teams, members, weeks, standings,
+    and its trophies linked back. A league still on the site is copied as it is first,
+    so a put-back can itself be undone. A league put back after the hourly removal is
+    not removed again until the next year's removal. Copies are kept about a year.
+    **Only the site admins have it.** Putting a league back undoes everything that
+    happened in it since the copy, which is too big a hammer for a commissioner; for one
+    team gone from a league that is still playing, an admin puts back the copy from just
+    before the removal. **Not built, and not wanted: putting back ONE team into a league
+    that has played on since.** Scott, 2026-12-18: a team removed by accident is noticed
+    almost at once; the commissioner adds it back into the open spot and it is dealt in
+    the next week as normal - "unfortunate, but there is no reason to ruin the league for
+    everyone else". A commissioner removing people on purpose is a bad commissioner, and
+    that is what the Feedback button is for. (A Full Season team can only be removed
+    before the first deal, so there it never arises.)
+12. **The automatic clock at renewal, explained:** every league made since 2026-11-30
+    runs its week by itself (deal Tuesday morning, schemes Thursday 3am, stats, finish);
+    some older leagues still have a site admin pressing those buttons. A renewal turns
+    the automatic week on, so a renewed old league runs itself like a new one - Scott's
+    rule since OQ-41 ("each league automatic"). Nothing for a commissioner to do.
+13. **The renewal reminder emails, in dates:** the commissioner of a league not yet
+    renewed gets one on June 1, one about two weeks before Week 1's first deal (late
+    August), and - Full Season and Last Digit only - one about a week before week 10's
+    deal (early November), the last chance to renew.

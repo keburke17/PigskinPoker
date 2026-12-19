@@ -126,7 +126,7 @@ export function TableRecordPanel({ state, myTeam }) {
                     <td style={{ fontWeight: myTeam && myTeam.id === r.teamId ? 800 : 700 }}>
                       {leader ? <span className="pp-crown">{ICON.crown}</span> : null}
                       {r.name}
-                      <OwnerName teamId={r.teamId} />
+                      <OwnerName teamId={r.teamId} tappable />
                     </td>
                     <td style={{ ...mono, fontWeight: 800, fontSize: 15, color: gone ? undefined : "var(--gold-bright)" }}>{r.won}</td>
                     <td style={{ ...mono, color: "var(--text-dim)" }}>{r.played}</td>
