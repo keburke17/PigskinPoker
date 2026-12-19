@@ -42,7 +42,8 @@ afternoon.
   paid plan afterwards, so the trial's 5/min is a limit for the first week only. Until
   then the compare tool on the Mac mini (through 2026-12-05) shares the same key and
   the same 5/min - pace by the headers, and expect skipped minutes.
-- **Which plan (Kyle, 2026-12-02).** The key is on **GOAT** today. The pilot is built to
+- **Which plan (Kyle, 2026-12-02; ALL-STAR since 2026-12-19).** The key was on **GOAT**
+  until 2026-12-19 and is on **ALL-STAR** now. The pilot is built to
   need only **ALL-STAR**: it calls `/games` (free) and `/stats` (ALL-STAR) and nothing
   else, and paces itself by the rate-limit headers rather than assuming a tier - a full
   Sunday slate is ~10 requests a minute against ALL-STAR's 60. GOAT's extras (injury
@@ -119,7 +120,8 @@ URL. If it does not, the refresh is slower during the trial (see below), not bro
 The same for 1 league or 1,000 - it does not grow with leagues or viewers. On the trial's
 5/min that is one refresh a minute with no headroom, so the job must read balldontlie's
 `x-ratelimit-*` headers (as `tools/compare/bdl.js` does) and simply skip a minute when it
-is out. On GOAT's 600/min it is under 1% of the allowance.
+is out. On ALL-STAR's 60/min (the plan since 2026-12-19) a full slate is about a sixth of
+the allowance; on GOAT's 600/min it was under 1%.
 
 **Netlify limits.** One schedule per function (`* * * * *` is allowed) and about 30
 seconds a run. 3-4 requests fit easily if balldontlie lets them through as a burst; if the
@@ -184,8 +186,9 @@ what a Coach card says mid-game, and how often the screen refreshes.
 **Kyle** - done except two steps:
 - ~~Add `BALLDONTLIE_API_KEY` in Netlify~~ - done 2026-11-28, production only.
 - ~~Trial end, storage, opt-in~~ - decided, above.
-- ~~Which plan~~ - GOAT now; ALL-STAR is enough for live stats (above). The compare
-  report decides whether GOAT is worth keeping.
+- ~~Which plan~~ - **ALL-STAR since 2026-12-19** (Kyle moved the key down from GOAT).
+  ALL-STAR is enough for live stats and the injury news line (above); nothing changed on
+  the site. `docs/DEPLOYMENT.md`, "Usage and plan headroom", has what GOAT added.
 - ~~`npm run db:push`~~ - applied 2026-12-02, grants verified. Then tick the box on a
   league.
 
