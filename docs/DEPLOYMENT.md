@@ -515,10 +515,35 @@ appear on the live site, check the credit balance before debugging the build.
 
 Cheapest lever: batch merges - three PRs merged together are one deploy. Skipping builds
 for docs-only changes is not worth it: 2 of December's 52 merges were docs or tests only.
+On 2026-12-19 Kyle bought $10 of credits to get deploys moving again before the reset.
+
+**Build trend, Sep 20 - Dec 19** (Netlify's builds charts, read by eye - broad shape only):
+
+- **Builds a day have roughly doubled since October.** October was mostly 1-6 a day with
+  odd peaks near 10; late November and December run 5-15 on a working day, peaking at
+  ~18 (Dec 17). These counts include deploy previews - every push to an open pull
+  request - which is why they run well above production deploys (59 in the Nov 26 - Dec 19
+  cycle). Only production deploys show up as credits in the breakdown above.
+- **Build minutes stay small**: 1-5 minutes on an active day, never above ~8, because one
+  build takes well under a minute. Minutes are not what costs credits here; the flat
+  per-production-deploy charge is.
+- So the curve to watch is production deploys per month, which tracks how fast Scott is
+  shipping. A quiet month after the season should look like the left of this chart.
 
 **Other paid services, for the same picture:** Resend's free 100 emails a day is shared
 with magic links and is the tightest limit we have - see `docs/EMAIL-SETUP.md`; its Pro
 is $20/mo.
+
+**balldontlie - ALL-STAR, $9/mo, since 2026-12-19** (was GOAT, 2026-12-02 to 2026-12-19; Kyle
+moved it down). Its key drives the live in-game numbers (`live-stats-scheduled`) and
+the unofficial injury news line (`server/injuryNews.js`). The code calls three endpoints -
+`/games`, `/stats` and `/player_injuries` (`server/feed/balldontlie.js`) - and all three
+are on ALL-STAR, so **nothing changed on the site**. What GOAT added and we no longer
+have: practice days on the news line (`player_designations`) and depth charts, neither of
+which the code reads; and 600 requests a minute instead of ALL-STAR's 60. A full Sunday
+slate is ~10 a minute plus the hourly injury list, comfortably inside 60, and the client
+paces itself by the rate-limit headers either way. Below ALL-STAR, live stats stop: the
+job logs "balldontlie refused the key" each minute a game is on.
 
 ---
 
