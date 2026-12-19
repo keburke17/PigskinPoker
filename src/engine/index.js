@@ -31,3 +31,4 @@ export * from "./table.js";
 export * from "./lastDigit.js";
 export * from "./playoffs.js";
 export * from "./playoffStandings.js";
+export * from "./finishes.js";

@@ -519,6 +519,12 @@ export function hydrateLeague(db, opts = {}) {
        * puts in force. Server-owned (seasons.scoring_next), absent from decompose.js so no
        * blob write can clear it. Null when nothing is waiting. */
       scoringNext: season.scoring_next ?? null,
+      /* OQ-48: the NFL season this is, when it closed for the off-season (its finishes
+       * written to everybody's trophy case), and when it was renewed from the season
+       * before. All three server-owned and absent from decompose.js. */
+      seasonYear: season.year ?? null,
+      closedAt: season.closed_at ?? null,
+      renewedAt: season.renewed_at ?? null,
       /* OQ-32: where each player sits on his NFL team's depth chart - player id -> rank,
        * from the last pool refresh. The deal reads it to give each team's top healthy RB
        * and WR better odds; see src/engine/deal.js. In _meta for the reason kickoffs is:

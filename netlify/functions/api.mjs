@@ -17,6 +17,8 @@ import * as adminConsole from "../../server/adminConsole.js";
 import * as profiles from "../../server/profiles.js";
 import * as feedback from "../../server/feedback.js";
 import * as chat from "../../server/chat.js";
+import * as safetyNet from "../../server/safetyNet.js";
+import * as trophies from "../../server/trophies.js";
 
 const json = (status, body) => ({
   statusCode: status,
@@ -43,6 +45,15 @@ const ROUTES = {
   seasonStartOptions: (db, p) => ops.seasonStartOptions(db, { accountToken: p.accountToken, year: p.year, tz: p.tz }),
   setSeasonStart: (db, p) => ops.setSeasonStart(db, { leagueId: p.leagueId, token: p.token, startWeek: p.startWeek, maxTeams: p.maxTeams }),
   myLeagues: (db, p) => ops.myLeagues(db, p),
+  /* OQ-48 (Scott, 2026-12-17): renewing a league for next season, and the trophy case.
+   * Renew is the commissioner's, from June 1 to the league's deadline; the date rules are
+   * the server's (server/offseason.js), never the caller's - no `now` or `feed` passes. */
+  renewalStatus: (db, p) => ops.renewalStatus(db, { leagueId: p.leagueId, token: p.token }),
+  renewLeague: (db, p) => ops.renewLeague(db, { leagueId: p.leagueId, token: p.token, startWeek: p.startWeek ?? null }),
+  myTrophies: (db, p) => trophies.myTrophies(db, { accountToken: p.accountToken }),
+  playerCard: (db, p) => trophies.playerCard(db, { leagueId: p.leagueId, token: p.token, teamId: p.teamId }),
+  leagueHistory: (db, p) => trophies.leagueHistory(db, { leagueId: p.leagueId, token: p.token }),
+  leaveLeague: (db, p) => ops.leaveLeague(db, { leagueId: p.leagueId, token: p.token }),
   /* Your score and place in each league, for the homepage rows (2026-12-16). */
   myLeagueScores: (db, p) => ops.myLeagueScores(db, { accountToken: p.accountToken }),
   /* Player profiles (Scott, 2026-12-15): the person's own name, bio and colours. */
@@ -67,6 +78,8 @@ const ROUTES = {
   adminWhoami: (db, p) => ops.adminWhoami(db, p),
   sendFeedback: (db, p) => feedback.sendFeedback(db, { accountToken: p.accountToken, feedback: p.feedback }),
   adminFeedback: (db, p) => feedback.adminFeedback(db, { accountToken: p.accountToken, show: p.show }),
+  adminSavedCopies: (db, p) => safetyNet.adminSavedCopies(db, { accountToken: p.accountToken, query: p.query }),
+  adminRestoreCopy: (db, p) => safetyNet.adminRestoreCopy(db, { accountToken: p.accountToken, snapshotId: p.snapshotId }),
   adminFeedbackDone: (db, p) => feedback.adminFeedbackDone(db, { accountToken: p.accountToken, id: p.id, done: p.done !== false }),
   /* League chat (OQ-49). The first four are league routes, a member's session token; the
    * last two are the admins' Chat Reports tab. `now` is never taken from the browser. */

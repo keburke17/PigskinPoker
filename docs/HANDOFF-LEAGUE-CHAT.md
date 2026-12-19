@@ -19,7 +19,7 @@ Nothing in the game reads a message. Full decisions: `docs/OPEN-QUESTIONS.md`, O
 
 ## What it needs from you
 
-**One migration: `20261217120000_league_chat.sql`.** Additive - two new tables and one
+**One migration: `20261219000000_league_chat.sql`.** Additive - two new tables and one
 function, nothing existing touched.
 
 | | |
@@ -29,8 +29,11 @@ function, nothing existing touched.
 
 It was numbered `20261217000000` until this note - the same number as the renewal branch's
 `20261217000000_renewal.sql`, which would have collided in `schema_migrations`. Renumbered
-before either merged; the three pending files now sort renewal -> chat -> snapshots and do
-not depend on each other.
+before either merged. **Renumbered again on 2026-12-19, to `20261219000000`**, when #176
+was pushed and merged first: the hosted database then already had `20261218000000`, and
+Supabase refuses a migration numbered before the newest one applied. The same day it gained
+a last section that adds `chat_messages` to OQ-48's saved copies (and lists `chat_reports`
+as kept), because the safety net's own test fails on any league table it does not copy.
 
 **Realtime.** First feature that leans on Realtime for something people sit and watch. One
 channel per open Chat-capable screen (all league screens, for the red count), filtered to
@@ -53,15 +56,15 @@ depends on the migration for anything outside chat.
 ## What else is pending on the database
 
 `db:push` applies everything the hosted database is missing, so this is one command, not
-one per feature. As of 2026-12-17:
+one per feature. As of 2026-12-19:
 
 | Migration | Where | Status |
 |---|---|---|
-| `20261215000000_player_profiles.sql` | main | CLAUDE.md says it needs your push - **applied?** |
-| `20261216000000_feedback.sql` | main | same - **applied?** |
-| `20261217000000_renewal.sql` | `claude/elegant-goldberg-aypzkb` (not merged) | pending |
-| `20261217120000_league_chat.sql` | `scott/league-chat` (not merged) | pending |
-| `20261218000000_league_snapshots.sql` | `claude/elegant-goldberg-aypzkb` (not merged) | pending |
+| `20261215000000_player_profiles.sql` | main | applied (checked 2026-12-19) |
+| `20261216000000_feedback.sql` | main | applied (checked 2026-12-19) |
+| `20261217000000_renewal.sql` | main (#176) | applied 2026-12-19 |
+| `20261218000000_league_snapshots.sql` | main (#176) | applied 2026-12-19 |
+| `20261219000000_league_chat.sql` | `scott/league-chat` | pending |
 
 `db:push` only pushes files in the checkout you run it from, so run it from a checkout with
 the branches you mean to ship merged in - or once per branch, right before each merge.

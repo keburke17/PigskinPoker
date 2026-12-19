@@ -46,6 +46,8 @@ export function LandingScreen({
   feedback = null,
   onOpenAdmin,
   loadStartWeeks,
+  loadRenewal = null,
+  onRenew = null,
   error,
   setError,
 }) {
@@ -95,7 +97,7 @@ export function LandingScreen({
       const publicLatest = r?.ok ? (r.publicLatest ?? null) : null;
       const capped = leagueMode === "season" && publicLatest != null;
       const weeks = capped ? allWeeks.filter((w) => w <= publicLatest) : allWeeks;
-      setStartOptions({ weeks, failed: !r?.ok, tz, publicLatest, closedMessage: r?.ok ? (r.closedMessage ?? null) : null, forMode: leagueMode });
+      setStartOptions({ weeks, failed: !r?.ok, tz, publicLatest, closedMessage: r?.ok ? (r.closedMessage ?? null) : null, offSeasonMessage: r?.ok ? (r.offSeasonMessage ?? null) : null, forMode: leagueMode });
       /* A different zone can move the soonest week by one near Tuesday morning, so a
        * chosen week that is no longer on offer falls back to the soonest. */
       if (weeks.length) setSeasonStartWeek((w) => (w != null && weeks.includes(w) ? w : weeks[0]));
@@ -106,7 +108,9 @@ export function LandingScreen({
   const signedIn = !!account;
   /* OQ-44: closed to this person (never to an admin, never for a Weekly table), and the
    * last week a Last Digit game may start in. */
-  const closedMessage = leagueMode === "season" || leagueMode === "lastdigit" ? (startOptions?.closedMessage ?? null) : null;
+  /* OQ-48: before June 1 every game is closed, Weekly included. */
+  const closedMessage = startOptions?.offSeasonMessage
+    ?? (leagueMode === "season" || leagueMode === "lastdigit" ? (startOptions?.closedMessage ?? null) : null);
   const ldLast = startOptions?.publicLatest ?? 18;
   const ldStart = Math.min(startWeek, ldLast);
 
@@ -199,7 +203,14 @@ export function LandingScreen({
                 You are not in a league yet. Start a game below, or redeem an invite someone sent you.
               </p>
             ) : (
-              leagues.map((l) => <LeagueRow key={l.id} league={l} score={scores[l.id]} onOpen={() => onOpenLeague(l.id)} />)
+              leagues.map((l) => (
+                <div key={l.id}>
+                  <LeagueRow league={l} score={l.closed ? null : scores[l.id]} onOpen={() => onOpenLeague(l.id)} />
+                  {l.closed && l.role === "commissioner" && loadRenewal && onRenew ? (
+                    <RenewStrip league={l} loadRenewal={loadRenewal} onRenew={onRenew} />
+                  ) : null}
+                </div>
+              ))
             )}
             <button className="pp-btn pp-btn-ghost pp-btn-block pp-home-tap" onClick={() => { setMode("code"); setError(null); }}>
               Redeem an invite
@@ -505,6 +516,70 @@ export function nflWeekGuess(now = new Date()) {
   const tuesdayBefore = new Date(laborDay.getFullYear(), laborDay.getMonth(), laborDay.getDate() + 1);
   const week = Math.floor((now - tuesdayBefore) / (7 * 24 * 3600 * 1000)) + 1;
   return Math.min(Math.max(week, 1), 18);
+}
+
+/* Renew, under a closed league's row, for its commissioner (OQ-48, Scott 2026-12-17:
+ * "it can be on the league homepage once everything is open on the my leagues section").
+ * Asks the server whether renewal is open - it knows the dates and the schedule - and
+ * shows nothing at all until it is. */
+export function RenewStrip({ league, loadRenewal, onRenew }) {
+  const [status, setStatus] = useState(null);
+  const [asking, setAsking] = useState(false);
+  const [week, setWeek] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve(loadRenewal(league.id)).then((r) => {
+      if (cancelled || !r?.ok) return;
+      setStatus(r);
+      setWeek(r.earliest ?? null);
+    });
+    return () => { cancelled = true; };
+  }, [league.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!status?.can) return null;
+  const weeks = status.earliest == null ? [] : Array.from({ length: (status.latest ?? 10) - status.earliest + 1 }, (_, i) => status.earliest + i);
+  const renew = async () => {
+    setBusy(true);
+    setProblem(null);
+    const r = await onRenew(league.id, week);
+    setBusy(false);
+    if (!r?.ok) setProblem(r?.message || "Could not renew the league.");
+  };
+  return (
+    <div className="pp-card pp-card-tight pp-renew">
+      {!asking ? (
+        <>
+          <p className="pp-sub" style={{ margin: "0 0 8px" }}>The {status.year} season is open. Renew to bring everybody back.</p>
+          <button type="button" className="pp-btn pp-btn-gold pp-btn-block pp-home-tap" onClick={() => setAsking(true)}>
+            Renew for {status.year}
+          </button>
+        </>
+      ) : (
+        <>
+          <p style={{ margin: "0 0 8px" }}>
+            Start the {status.year} season? Every team comes back with its name. Standings start from zero, and{" "}
+            {status.year - 1} stays in everyone&apos;s trophy case.
+          </p>
+          {weeks.length > 1 ? (
+            <div className="pp-field">
+              <label className="pp-label" htmlFor={"renew-week-" + league.id}>Starts in NFL week</label>
+              <select id={"renew-week-" + league.id} className="pp-input" value={week ?? ""} onChange={(e) => setWeek(Number(e.target.value))}>
+                {weeks.map((w) => <option key={w} value={w}>Week {w}</option>)}
+              </select>
+            </div>
+          ) : null}
+          {problem ? <p className="pp-sub" style={{ margin: "0 0 8px", color: "var(--danger)" }}>{problem}</p> : null}
+          <div style={{ display: "flex", gap: 10 }}>
+            <button type="button" className="pp-btn pp-home-tap" style={{ flex: 1 }} disabled={busy} onClick={() => setAsking(false)}>Not yet</button>
+            <button type="button" className="pp-btn pp-btn-gold pp-home-tap" style={{ flex: 1 }} disabled={busy} onClick={renew}>
+              {busy ? "Renewing..." : "Renew"}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 /* One of your leagues: its game's picture, its name, who you are in it, and what is

@@ -22,6 +22,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { BIO_MAX, FAVORITE_TEAMS, NAME_MAX, shortName } from "../storage/profile.js";
+import { TrophyCase, usePlayerCardOpener } from "./offseason.jsx";
 import { ColorGrid } from "./colorSchemes.jsx";
 
 /* ------------------------------ names ---------------------------------- */
@@ -57,9 +58,19 @@ export function ownerNamesValue(byId, teams) {
 const sameName = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 
 /** The owner's short name on its own line under a team name. Nothing when unknown. */
-export function OwnerName({ teamId, inline = false }) {
+export function OwnerName({ teamId, inline = false, tappable = false }) {
   const name = useOwnerName(teamId);
+  const openCard = usePlayerCardOpener();
   if (!name) return null;
+  /* OQ-48: on the standings and the Leaderboard the name opens that player's card and
+   * trophy case. Only where it is not already inside another button. */
+  if (tappable && openCard) {
+    return (
+      <button type="button" className={(inline ? "pp-owner-inline" : "pp-owner") + " pp-owner-tap"} onClick={() => openCard(teamId)}>
+        {inline ? " (" + name + ")" : name}
+      </button>
+    );
+  }
   return inline
     ? <span className="pp-owner-inline"> ({name})</span>
     : <span className="pp-owner">{name}</span>;
@@ -256,7 +267,7 @@ function leagueWhere(l) {
  * The person's own page. An overlay, so it opens the same from the homepage and from
  * inside a league without a route of its own.
  */
-export function MyAccount({ profile, email, leagues = [], onSave, onOpenLeague, onSignOut, onClose }) {
+export function MyAccount({ profile, trophies = null, email, leagues = [], onSave, onOpenLeague, onSignOut, onClose }) {
   const [first, setFirst] = useState(profile?.firstName ?? "");
   const [last, setLast] = useState(profile?.lastName ?? "");
   const [fav, setFav] = useState(profile?.favoriteTeam ?? "");
@@ -286,7 +297,9 @@ export function MyAccount({ profile, email, leagues = [], onSave, onOpenLeague, 
   const favTeam = FAVORITE_TEAMS.find((t) => t.abbr === profile?.favoriteTeam);
   const since = profile?.createdAt ? new Date(profile.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" }) : null;
   const playing = leagues.filter((l) => !l.seasonOver).length;
-  const titles = leagues.filter((l) => l.champion).length;
+  /* The trophy case counts every finished season, in leagues since left or deleted too
+   * (OQ-48); before it loads, the leagues you are in now. */
+  const titles = trophies?.stats ? trophies.stats.titles : leagues.filter((l) => l.champion).length;
 
   return (
     <div className="pp-overlay" onClick={onClose}>
@@ -309,6 +322,8 @@ export function MyAccount({ profile, email, leagues = [], onSave, onOpenLeague, 
           <div className="pp-stat-tile"><strong>{playing}</strong><span>playing now</span></div>
           <div className="pp-stat-tile"><strong>{titles}</strong><span>{titles === 1 ? "title" : "titles"}</span></div>
         </div>
+
+        {trophies ? <TrophyCase trophies={trophies.trophies} stats={trophies.stats} withTitles={false} /> : null}
 
         {leagues.length ? (
           <div className="pp-settings-section">
