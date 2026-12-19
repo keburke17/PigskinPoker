@@ -39,6 +39,7 @@ import { scheduledLivePull } from "../server/livePull.js";
 import * as adminConsole from "../server/adminConsole.js";
 import * as profiles from "../server/profiles.js";
 import * as feedback from "../server/feedback.js";
+import * as usage from "../server/usage.js";
 import * as safetyNet from "../server/safetyNet.js";
 import { finalizeCurrentPeriod } from "../src/engine/standings.js";
 import { autoSeatIds, lobbyLine, nextHandTeamIds, periodTeamIds, slotAcceptsPosition, tableRecord } from "../src/engine/index.js";
@@ -4869,6 +4870,7 @@ gate()("site admin: the admin console", () => {
       adminConsole.adminPeople(db, { accountToken: token }),
       feedback.adminFeedback(db, { accountToken: token }),
       feedback.adminFeedbackDone(db, { accountToken: token, id: "00000000-0000-0000-0000-000000000000" }),
+      usage.adminUsage(db, { accountToken: token }),
     ];
     for (const r of await Promise.all(calls(null))) expect(r.status).toBe(403);
 
@@ -4931,6 +4933,39 @@ gate()("site admin: the admin console", () => {
     for (let i = 2; i < 10; i++) await feedback.sendFeedback(db, { accountToken: who.token, feedback: { topic: "general", body: "n" + i } });
     expect((await feedback.sendFeedback(db, { accountToken: who.token, feedback: { topic: "general", body: "eleventh" } })).status).toBe(429);
     await db.from("feedback").delete().not("id", "is", null);
+  });
+
+  /* The Usage tab (2026-12-19). */
+  it("keeps screen time from anyone signed in, names the league only for a member, and reports it to the admins", async () => {
+    await db.from("screen_time").delete().not("id", "is", null);
+    const token = await asAdmin();
+    const who = await accountFor("usage-person@example.test");
+    const startedAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const entry = { screen: "myteam", leagueId, startedAt, seconds: 120 };
+
+    expect((await usage.logScreenTime(db, { accountToken: null, entries: [entry] })).status).toBe(401);
+    // Not a member: the time is kept, the league is not.
+    expect((await usage.logScreenTime(db, { accountToken: who.token, entries: [entry, { ...entry, screen: "nope" }] })).body.saved).toBe(1);
+    const { data: team } = await db.from("teams").select("id").eq("league_id", leagueId).eq("legacy_id", T1).single();
+    await member("usage-person@example.test", "manager", team.id);
+    await usage.logScreenTime(db, { accountToken: who.token, entries: [entry] });
+    const { data: rows } = await db.from("screen_time").select("league_id, screen, seconds").eq("user_id", who.userId).order("id");
+    expect(rows).toEqual([
+      { league_id: null, screen: "myteam", seconds: 120 },
+      { league_id: leagueId, screen: "myteam", seconds: 120 },
+    ]);
+
+    // An admin's own time is left out of the report.
+    const admin = await accountFor(ADMIN);
+    await usage.logScreenTime(db, { accountToken: admin.token, entries: [{ ...entry, screen: "homepage" }] });
+    const r = await usage.adminUsage(db, { accountToken: token, days: 7 });
+    expect(r.status).toBe(200);
+    expect(r.body.screenTimeReady).toBe(true);
+    const me = r.body.people.find((p) => p.userId === who.userId);
+    expect(me).toMatchObject({ email: "usage-person@example.test", totalMinutes: 4 });
+    expect(r.body.people.some((p) => p.userId === admin.userId)).toBe(false);
+    expect(r.body.chat).toEqual(expect.objectContaining({ messages: expect.any(Number), byMove: expect.any(Array) }));
+    await db.from("screen_time").delete().not("id", "is", null);
   });
 
   it("shows the admins each note with its sender, and counts the new ones until marked done", async () => {

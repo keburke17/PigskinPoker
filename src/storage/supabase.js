@@ -72,7 +72,7 @@ export function createSupabaseStore(config) {
   /* For operations that identify an ACCOUNT rather than a league session: creating a
    * league, listing your leagues, redeeming an invite. The token goes in the BODY,
    * because the Authorization header means "this league session" to the server. */
-  async function callWithAccount(action, params) {
+  async function callWithAccount(action, params, { keepalive = false } = {}) {
     if (!accountToken) {
       return { ok: false, reason: "unauthorized", message: "Sign in first." };
     }
@@ -82,6 +82,8 @@ export function createSupabaseStore(config) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action, params: { ...params, accountToken } }),
+        /* Only screen time asks for it: a send as the page closes (useScreenTime.js). */
+        ...(keepalive ? { keepalive: true } : {}),
       });
     } catch (e) {
       return { ok: false, reason: "network", message: e?.message || "Network error" };
@@ -568,6 +570,9 @@ export function createSupabaseStore(config) {
     adminWhoami: () => callWithAccount("adminWhoami", {}),
     /* The Feedback button (2026-12-15): anyone signed in sends; the admins read. */
     sendFeedback: (feedback) => callWithAccount("sendFeedback", { feedback }),
+    /* Screen time (2026-12-19) for the admins' Usage tab: src/hooks/useScreenTime.js. */
+    logScreenTime: (entries, opts = {}) => callWithAccount("logScreenTime", { entries }, opts),
+    adminUsage: (days = 7) => callWithAccount("adminUsage", { days }),
     adminFeedback: (show = "new") => callWithAccount("adminFeedback", { show }),
     adminSavedCopies: (query = "") => callWithAccount("adminSavedCopies", { query }),
     adminRestoreCopy: (snapshotId) => callWithAccount("adminRestoreCopy", { snapshotId }),

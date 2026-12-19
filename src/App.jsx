@@ -68,6 +68,7 @@ import {
 } from "./components/lastDigit.jsx";
 import { useFreshVersion } from "./hooks/useFreshVersion.js";
 import { useLiveStats } from "./hooks/useLiveStats.js";
+import { useScreenTime } from "./hooks/useScreenTime.js";
 
 
 
@@ -151,6 +152,13 @@ export default function App() {
    * own; this is "who is the person", which only an account can. */
   const [account, setAccount] = useState(null);
   const [accountChecked, setAccountChecked] = useState(false);
+  /* Screen time for the admins' Usage tab (2026-12-19): signed-in people only, the
+   * homepage and the tabs of a league they are in. src/hooks/useScreenTime.js. */
+  useScreenTime(
+    store,
+    !account ? null : route.name === "landing" ? "homepage" : route.name === "league" && identity.role ? tab : null,
+    route.name === "league" ? route.leagueId : null,
+  );
 
   /* Pick up an account session on load - either restored from a previous visit, or
    * just arrived from a magic link, which the Supabase client strips out of the URL.

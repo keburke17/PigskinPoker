@@ -31,6 +31,7 @@ import { CP } from "../engine/constants.js";
 import { ErrorBanner, Tag } from "./atoms.jsx";
 import { CommDeleteLeaguePanel } from "./commissioner.jsx";
 import { OwnerName } from "./profile.jsx";
+import { UsageNote } from "./RulesTab.jsx";
 
 /* "Dana K., Pat Q." - no second full stop after a name that already ends in one. */
 const waitingList = (rows) => { const t = rows.map((e) => e.name).join(", "); return /\.$/.test(t) ? t : t + "."; };
@@ -413,6 +414,7 @@ export function LastDigitRulesTab({ state }) {
         Scores come from the real NFL results, usually within a few hours of each game ending.
         Nobody makes a move during the season: once the teams are handed out, the season plays itself.
       </p>
+      <UsageNote />
     </div>
   );
 }
