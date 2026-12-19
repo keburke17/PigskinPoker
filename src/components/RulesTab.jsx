@@ -60,6 +60,19 @@ export function playoffPlacesTable(state) {
   return rows;
 }
 
+/* Usage tracking (2026-12-19): the line that tells players screen time is counted, for
+ * the admins' Usage tab (server/usage.js, src/hooks/useScreenTime.js). Keep it true to
+ * what the hook sends - which screen, which league, when, how long - and nothing more. */
+export function UsageNote() {
+  return (
+    <p className="pp-sub" style={{ margin: "14px 4px 0" }}>
+      <strong>About the app:</strong> to see which screens get used, the app counts roughly how long
+      each screen is open and when. It never records what you type, pick or tap. Only the people who
+      run the site see it - never your league.
+    </p>
+  );
+}
+
 export function RuleCard({ title, children }) {
   return (
     <div className="pp-card pp-card-tight" style={{ marginBottom: 10 }}>
@@ -306,6 +319,8 @@ export function RulesTab({ state, role, initialOpen }) {
           </div>
         );
       })}
+
+      <UsageNote />
     </div>
   );
 }
