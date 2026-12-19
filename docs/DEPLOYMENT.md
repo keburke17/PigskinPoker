@@ -534,7 +534,7 @@ On 2026-12-19 Kyle bought $10 of credits to get deploys moving again before the 
 with magic links and is the tightest limit we have - see `docs/EMAIL-SETUP.md`; its Pro
 is $20/mo.
 
-**balldontlie - ALL-STAR since 2026-12-19** (was GOAT, 2026-12-02 to 2026-12-19; Kyle
+**balldontlie - ALL-STAR, $9/mo, since 2026-12-19** (was GOAT, 2026-12-02 to 2026-12-19; Kyle
 moved it down). Its key drives the live in-game numbers (`live-stats-scheduled`) and
 the unofficial injury news line (`server/injuryNews.js`). The code calls three endpoints -
 `/games`, `/stats` and `/player_injuries` (`server/feed/balldontlie.js`) - and all three
