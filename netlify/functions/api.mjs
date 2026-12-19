@@ -16,6 +16,7 @@ import * as ops from "../../server/operations.js";
 import * as adminConsole from "../../server/adminConsole.js";
 import * as profiles from "../../server/profiles.js";
 import * as feedback from "../../server/feedback.js";
+import * as chat from "../../server/chat.js";
 import * as safetyNet from "../../server/safetyNet.js";
 import * as trophies from "../../server/trophies.js";
 
@@ -80,6 +81,14 @@ const ROUTES = {
   adminSavedCopies: (db, p) => safetyNet.adminSavedCopies(db, { accountToken: p.accountToken, query: p.query }),
   adminRestoreCopy: (db, p) => safetyNet.adminRestoreCopy(db, { accountToken: p.accountToken, snapshotId: p.snapshotId }),
   adminFeedbackDone: (db, p) => feedback.adminFeedbackDone(db, { accountToken: p.accountToken, id: p.id, done: p.done !== false }),
+  /* League chat (OQ-49). The first four are league routes, a member's session token; the
+   * last two are the admins' Chat Reports tab. `now` is never taken from the browser. */
+  chatFeed: (db, p) => chat.chatFeed(db, { leagueId: p.leagueId, token: p.token, playerId: p.playerId }),
+  sendChat: (db, p) => chat.sendChat(db, { leagueId: p.leagueId, token: p.token, message: p.message }),
+  removeChatMessage: (db, p) => chat.removeChatMessage(db, { leagueId: p.leagueId, token: p.token, id: p.id }),
+  reportChatMessage: (db, p) => chat.reportChatMessage(db, { leagueId: p.leagueId, token: p.token, id: p.id }),
+  adminChatReports: (db, p) => chat.adminChatReports(db, { accountToken: p.accountToken, show: p.show }),
+  adminChatReportDone: (db, p) => chat.adminChatReportDone(db, { accountToken: p.accountToken, id: p.id, remove: p.remove === true }),
   listCoaches: (db, p) => ops.listCoaches(db, p),
   setCoach: (db, p) => ops.setCoach(db, p),
   syncCoaches: (db, p) => ops.syncCoaches(db, p),

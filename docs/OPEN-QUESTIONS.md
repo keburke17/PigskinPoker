@@ -3502,3 +3502,55 @@ answers - each one a line to change if he reads it differently:
     renewed gets one on June 1, one about two weeks before Week 1's first deal (late
     August), and - Full Season and Last Digit only - one about a week before week 10's
     deal (early November), the last chance to renew.
+
+### OQ-49. League chat, player chatter and trash talk. **[ANSWERED 2026-12-17 by Scott; built 2026-12-17]**
+
+(OQ-48 is taken by league renewal, on its own branch.)
+
+**The question.** Sleeper, ESPN and Yahoo all have league chat, and Sleeper and Yahoo have
+chatter on each player. Could this game have it, kept clean of hate speech?
+
+**The answer**, over five rounds of mockups the same day:
+
+- **One chat per league, members only, in every game** - Full Season, Weekly and Last Digit
+  each have a Chat tab. No private messages, no site-wide chat, no email: "chat lives in
+  the app only".
+- **Game moments in the feed, each as its own card** ("option A"): a week's rosters dealt,
+  a steal ("X stole P from Y"), and a player passing 20 points - "BIG DAY", on whichever
+  roster held him, bench included, with a second line when he was stolen that week.
+  **Blocks are not a moment.** Worked out from the league each time (`src/chat/moments.js`),
+  never stored.
+- **Player chatter, in this league only:** tap a player's name for who has had him this
+  season (week, team, points, BN / STOLEN) and what the league is saying about him.
+- **Trash talk** - Scott's "poke": a yellow flag to the left of the text bar opens a drawer;
+  pick one team or @Everyone, then a move. **Three a day**, @Everyone counting as one, in
+  the league's own time zone. Each move posts as a headline, "Sender -> Target", and its
+  line. Scott chose sixteen of fifty by number (1, 8, 15, 18, 22, 23, 31, 33, 34, 37, 38,
+  39, 43, 44, 46, 47) and reworded two: TIMEOUT "Icing the manager. Sit with that for a
+  minute." and WITH DEEPEST SYMPATHY "...you and your roster...". The words are in
+  `src/chat/moves.js`.
+- **Revenge moves, all four** (Buyer's Remorse, Return to Sender, Stolen Goods, Caught
+  Red-Handed): unlocked only for the team stolen from, aimed only at the thief, when the
+  stolen player finishes **under 5** points. The player's name and points fill themselves
+  in - Scott: "nobody will type those numbers in themselves". Free, once per steal, gone
+  when the next week is dealt.
+- **Incoming trash talk never pops up when the app opens** - "in the event guys are spamming
+  each other". The Chat tab's red count is the only alert; inside, an AIMED AT YOU box
+  carries Return fire (free, once per move) and Decline all. Repeats fold into one line.
+- **Keeping it clean: a word list, no AI.** "sometimes swearing and certain words can
+  amplify the trash talk ... im more concerned about racial slurs". Slurs are refused,
+  swearing is not. It matches whole words and does not read meaning - Scott asked, and was
+  told, that "I hate you" goes through. The refusal says only "Not sent. Slurs and hate
+  speech aren't allowed here." - never that swearing is fine ("i dont really want that
+  promoted").
+- **Hold a message** for Report to the site admins (a Chat Reports tab in the admin
+  console, with a red count), Mute (this device only), and Delete (the commissioner, in his
+  own league: "Message removed by the commish").
+
+**As built.** `supabase/migrations/20261219000000_league_chat.sql` (`chat_messages`, read by
+members for Realtime and written only by the server; `chat_reports`, server-only),
+`server/chat.js`, `src/chat/`, `src/components/chat.jsx`. Mutes, declines, what you
+reported and where you last read are kept on each device, not in the database - a new
+phone starts clean, which costs a re-mute and saved a migration's worth of tables.
+**Nothing in the game reads a message.** The migration needs Kyle's `db:push`; until then
+the Chat tab says it did not load and nothing else changes.

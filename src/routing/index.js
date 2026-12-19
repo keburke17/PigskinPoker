@@ -28,7 +28,7 @@
  * missing from this list is written into the URL happily and then silently parsed back
  * as DEFAULT_TAB, so the address bar and the screen disagree and a shared deep link takes
  * someone to the wrong tab. */
-export const TABS = ["home", "myteam", "hub", "results", "rules", "comm", "schedule"];
+export const TABS = ["home", "myteam", "hub", "results", "rules", "comm", "schedule", "chat"];
 
 /**
  * Where a bare /l/<leagueId> lands, and the tab whose segment buildPath omits.
@@ -55,7 +55,7 @@ export function parsePath(pathname) {
     /* The console's three places: /admin/problems, /admin/coaches, and one league at
      * /admin/l/<id>. A bare /admin, or anything else under it, is the league list. */
     if (parts[1] === "l" && parts[2]) return { name: "admin", leagueId: decodeURIComponent(parts[2]) };
-    if (parts[1] === "problems" || parts[1] === "coaches" || parts[1] === "overview" || parts[1] === "people" || parts[1] === "feedback" || parts[1] === "copies") return { name: "admin", section: parts[1] };
+    if (parts[1] === "problems" || parts[1] === "coaches" || parts[1] === "overview" || parts[1] === "people" || parts[1] === "feedback" || parts[1] === "copies" || parts[1] === "chat") return { name: "admin", section: parts[1] };
     return { name: "admin" };
   }
 
@@ -81,7 +81,7 @@ export function buildPath(route) {
   if (!route) return "/";
   if (route.name === "admin") {
     if (route.leagueId) return "/admin/l/" + encodeURIComponent(route.leagueId);
-    if (route.section === "problems" || route.section === "coaches" || route.section === "overview" || route.section === "people" || route.section === "feedback" || route.section === "copies") return "/admin/" + route.section;
+    if (route.section === "problems" || route.section === "coaches" || route.section === "overview" || route.section === "people" || route.section === "feedback" || route.section === "copies" || route.section === "chat") return "/admin/" + route.section;
     return "/admin";
   }
   if (route.name === "join") return route.code ? "/join/" + encodeURIComponent(route.code) : "/join";

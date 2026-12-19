@@ -490,6 +490,31 @@ export function hydrateLeague(db, opts = {}) {
        * week with a Wednesday game depends on it (OQ-40, src/engine/weeklyClock.js), and
        * the screen has to name the same deadline the clock will act on. */
       dealtAt: current?.dealt_at ?? null,
+      /* OQ-49: the facts the league chat's game moments are worked out from - when each
+       * week was dealt, when its schemes ran and what they did (`scheme_moves`, the
+       * recap's record), and its kickoff times. Display only, like everything in _meta;
+       * NOTHING IN THE GAME READS IT, and decompose never carries it. The moments are not
+       * stored anywhere - see src/chat/moments.js. */
+      chatLog: periodRows
+        /* Every week that was played - not only those with a deal time, which older
+         * weeks may lack. A week with none simply has no ROSTERS DEALT card. */
+        .filter((p) => p.dealt_at || p.phase !== "pre-deal")
+        .map((p) => {
+          const ran = db.schemes
+            .filter((s) => s.period_id === p.id && s.resolved_at)
+            .map((s) => s.resolved_at)
+            .sort();
+          return {
+            type: p.type,
+            number: p.number,
+            nflWeek: p.nfl_week ?? null,
+            current: !!current && p.id === current.id,
+            dealtAt: p.dealt_at,
+            schemesAt: ran.length ? ran[ran.length - 1] : null,
+            moves: Array.isArray(p.scheme_moves) ? p.scheme_moves : [],
+            kickoffs: p.kickoffs ?? {},
+          };
+        }),
       /* OQ-41 step #10: scoring saved while a week was being played, which the next deal
        * puts in force. Server-owned (seasons.scoring_next), absent from decompose.js so no
        * blob write can clear it. Null when nothing is waiting. */

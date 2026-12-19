@@ -22,6 +22,7 @@
 import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TitleBall } from "./games.jsx";
+import { ChatReportsPanel } from "./chat.jsx";
 import { AdminLeague, FeedbackPanel, LeaguesPanel, SavedCopiesPanel, OverviewPanel, PeoplePanel, ProblemsPanel } from "./adminConsole.jsx";
 
 function CoachRow({ row, onSave, busy }) {
@@ -143,16 +144,20 @@ const SECTIONS = [
   { key: "leagues", label: "Leagues" },
   { key: "people", label: "People" },
   { key: "feedback", label: "Feedback" },
+  /* OQ-49: chat messages a member reported. */
+  { key: "chat", label: "Chat Reports" },
   { key: "problems", label: "Problems" },
   { key: "copies", label: "Saved Copies" },
   { key: "coaches", label: "Head Coaches" },
 ];
 
-export function AdminScreen({ account, admin, checked, coaches, error, onSetCoach, onSyncAll, onSignInWithEmail, onLeave, route = {}, go = () => {}, store, problems = 0, feedback = 0 }) {
+export function AdminScreen({ account, admin, checked, coaches, error, onSetCoach, onSyncAll, onSignInWithEmail, onLeave, route = {}, go = () => {}, store, problems = 0, feedback = 0, chatReports = 0 }) {
   /* The Feedback tab reports its own count as notes are marked done, so the pill does not
    * wait for the next move between screens. */
   const [feedbackNow, setFeedbackNow] = useState(null);
   const feedbackCount = feedbackNow ?? feedback;
+  const [chatNow, setChatNow] = useState(null);
+  const chatCount = chatNow ?? chatReports;
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState(null);
   const [email, setEmail] = useState("");
@@ -260,7 +265,7 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
                   key={n.key}
                   className={"pp-nav-btn" + (section === n.key ? " active" : "")}
                   onClick={() => go(n.key === "leagues" ? { name: "admin" } : { name: "admin", section: n.key })}
-                >{n.label}{n.key === "problems" && problems ? <span className="pp-admin-count">{problems}</span> : null}{n.key === "feedback" && feedbackCount ? <span className="pp-admin-count">{feedbackCount}</span> : null}</button>
+                >{n.label}{n.key === "problems" && problems ? <span className="pp-admin-count">{problems}</span> : null}{n.key === "feedback" && feedbackCount ? <span className="pp-admin-count">{feedbackCount}</span> : null}{n.key === "chat" && chatCount ? <span className="pp-admin-count">{chatCount}</span> : null}</button>
               ))}
             </nav>
           </div>
@@ -275,6 +280,8 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
             <PeoplePanel store={store} onOpen={openLeague} />
           ) : section === "feedback" && store ? (
             <FeedbackPanel store={store} onOpen={openLeague} onCount={setFeedbackNow} />
+          ) : section === "chat" && store ? (
+            <ChatReportsPanel store={store} onOpen={openLeague} onCount={setChatNow} />
           ) : section === "copies" && store ? (
             <SavedCopiesPanel store={store} onOpen={openLeague} />
           ) : section === "problems" && store ? (

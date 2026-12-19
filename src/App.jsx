@@ -47,6 +47,7 @@ import { PlayoffBanner, PlayoffIntro } from "./components/playoffs.jsx";
 import { readColorScheme, saveColorScheme } from "./storage/colorScheme.js";
 import { hasName } from "./storage/profile.js";
 import { MyAccount, OwnerNamesProvider, WelcomeSeat, meCard, ownerNamesValue } from "./components/profile.jsx";
+import { ChatTab, PlayerChatterProvider, chatUnreadCount, useChat } from "./components/chat.jsx";
 import {
   OffSeasonPage, PlayerCardProvider, PlayerCardSheet, WelcomeBack, markWelcomeBackSeen, welcomeBackDue,
 } from "./components/offseason.jsx";
@@ -117,6 +118,9 @@ export default function App() {
    * Rosters (grid and full) to DRAW - every other screen, and every write, keeps using
    * `state`. See src/engine/live.js. */
   const live = useLiveStats(store, state && !isLastDigit(state) && identity.role ? state : null);
+  /* League chat (OQ-49): one feed and one Realtime channel for the Chat tab and its red
+   * count. Members only - a visitor to a public league has no chat. */
+  const chat = useChat(store, route.name === "league" ? route.leagueId : null, !!state && !!identity.role);
   const liveState = useMemo(() => (state && live ? withLiveStats(state, live) : state), [state, live]);
   /* Which week the Schedule tab opens on - set by the board's "Full schedule" link so it
    * lands on the week you were looking at. */
@@ -265,9 +269,11 @@ export default function App() {
   const [adminProblems, setAdminProblems] = useState(0);
   /* And the Feedback tab's notes nobody has marked done (2026-12-15). */
   const [adminFeedback, setAdminFeedback] = useState(0);
+  /* And chat messages a member reported (OQ-49, 2026-12-17). */
+  const [adminChatReports, setAdminChatReports] = useState(0);
   useEffect(() => {
     if (!accountChecked) return;
-    if (!account) { setSiteAdmin(false); setAdminProblems(0); setAdminFeedback(0); return; }
+    if (!account) { setSiteAdmin(false); setAdminProblems(0); setAdminFeedback(0); setAdminChatReports(0); return; }
     let cancelled = false;
     store.adminWhoami?.()
       .then((r) => {
@@ -275,6 +281,7 @@ export default function App() {
         setSiteAdmin(!!(r?.ok && r.admin));
         setAdminProblems(r?.ok && r.admin ? (r.openProblems ?? 0) : 0);
         setAdminFeedback(r?.ok && r.admin ? (r.newFeedback ?? 0) : 0);
+        setAdminChatReports(r?.ok && r.admin ? (r.chatReports ?? 0) : 0);
       })
       .catch(() => { if (!cancelled) setSiteAdmin(false); });
     return () => { cancelled = true; };
@@ -586,6 +593,7 @@ export default function App() {
         store={store}
         problems={adminProblems}
         feedback={adminFeedback}
+        chatReports={adminChatReports}
       />
     );
   }
@@ -969,25 +977,30 @@ export default function App() {
   /* LAST DIGIT HAS FOUR TABS AND NO OTHERS (OQ-37). No rosters, no lineups, no week to
    * run: the board, the NFL schedule, the rules, and the commissioner's setup. The board
    * sits on `results` so a bare /l/<id> lands on it, as every league's main screen does. */
+  /* League chat (OQ-49) in every game. The red count is messages since you last had it
+   * open - trash talk aimed at you included, which is its only alert (no pop-up). */
+  const chatNav = { key: "chat", label: "Chat", count: tab === "chat" ? 0 : chatUnreadCount(chat.feed, leagueId) };
   const LAST_DIGIT_NAV = [
     { key: "results", label: "Board" },
     { key: "schedule", label: "Schedule" },
+    chatNav,
     { key: "rules", label: "Rules" },
     ...(isCommissioner ? [{ key: "comm", label: "Commish" }] : []),
-    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems + adminFeedback }] : []),
+    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems + adminFeedback + adminChatReports }] : []),
   ];
   const NAV = [
     { key: "results", label: "Week" },
     ...(identity.role === "manager" || myTeam ? [{ key: "myteam", label: "My Team" }] : []),
     { key: "home", label: "League" },
     { key: "hub", label: "Rosters" },
+    chatNav,
     { key: "rules", label: "Rules" },
     ...(isCommissioner ? [{ key: "comm", label: "Commish" }] : []),
     /* Not a tab at all - it navigates OUT of the league to /admin, because the head
      * coaches are one list shared by every league (issue #40). It rides in the nav
      * because that is where a person looks for it, and it is drawn for the two site
      * admins only, so it costs nobody else a pill. */
-    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems + adminFeedback }] : []),
+    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems + adminFeedback + adminChatReports }] : []),
   ];
 
   return (
@@ -1001,6 +1014,7 @@ export default function App() {
      * beside their team name. Pylon Orange was dropped on 2026-11-17. See colorSchemes.jsx
      * for how a pick becomes these classes. Last Digit keeps its own look. */
     <OwnerNamesProvider value={ownerNamesValue(ownerNames, state.teams)}>
+    <PlayerChatterProvider state={state} store={identity.role ? store : null} myTeamId={myTeam ? myTeam.id : null}>
     <PlayerCardProvider value={store.playerCard ? setPlayerCardFor : null}>
     <div className={"pp-root" + (lastDigit ? " ld-theme" : colorSchemeClasses(colorSchemes[colorGame], colorGame))}>
       {myAccountSheet}
@@ -1161,7 +1175,8 @@ export default function App() {
                 onDeleteLeague={onDeleteLeague}
               />
             )}
-            {!["results", "schedule", "rules", "comm"].includes(ldTab) || (tab === "comm" && !isCommissioner) ? (
+            {tab === "chat" && <ChatTab state={state} store={store} leagueId={leagueId} chat={chat} myTeamId={myTeam ? myTeam.id : null} ownerOf={(id) => ownerNames[id] || null} />}
+            {!["results", "schedule", "rules", "comm", "chat"].includes(ldTab) || (tab === "comm" && !isCommissioner) ? (
               <EmptyState>Last Digit has no screen here. <button className="pp-btn pp-btn-sm" onClick={() => goToTab("results")}>Go to the board</button></EmptyState>
             ) : null}
           </div>
@@ -1208,6 +1223,7 @@ export default function App() {
           )}
           {tab === "myteam" && myTeam && table && !seatCardOnTop(state, myTeam) ? <MySeatCard state={state} team={myTeam} onSetSeat={onSetSeat} quiet /> : null}
           {tab === "myteam" && !myTeam && <EmptyState>Your team couldn't be found - ask your commissioner to check the team list.</EmptyState>}
+          {tab === "chat" && <ChatTab state={state} store={store} leagueId={leagueId} chat={chat} myTeamId={myTeam ? myTeam.id : null} ownerOf={(id) => ownerNames[id] || null} />}
           {tab === "hub" && <RosterHubTab state={state} liveState={liveState} myTeam={myTeam} />}
           {tab === "results" && <ScoreboardTab state={liveState} myTeam={myTeam} onSeeAllActivity={goToActivity} onGoTo={goToTab} onFinalStandings={goToFinalStandings} />}
           {tab === "rules" && <RulesTab key={rulesOpen || "rules"} state={state} role={identity.role} initialOpen={rulesOpen} />}
@@ -1234,6 +1250,7 @@ export default function App() {
       </div>
     </div>
     </PlayerCardProvider>
+    </PlayerChatterProvider>
     </OwnerNamesProvider>
   );
 }

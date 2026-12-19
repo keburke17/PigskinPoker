@@ -26,6 +26,7 @@ import {
 } from "../engine/index.js";
 import { EmptyState, PositionCard, statLineText } from "./atoms.jsx";
 import { PlayerIdLine, PlayerName, PointsColumn, TeamRosterBlock, liveGameText, slotMetaLine } from "./roster.jsx";
+import { usePlayerChatter } from "./chat.jsx";
 import { useInjuryNotes } from "./injury.jsx";
 import { TxLines } from "./activity.jsx";
 import { isPastWeek } from "./pastWeek.js";
@@ -155,6 +156,7 @@ function gridPoints(state, team, slot, player, bench, showStats) {
 }
 
 function GridCell({ state, team, slot, pid, bench, showStats, filter, isMine, move }) {
+  const chatter = usePlayerChatter();
   const player = getPlayer(state, pid);
   const hit = filter !== "ALL" && !!player && player.position === filter;
   const dim = filter !== "ALL" && !hit;
@@ -165,10 +167,15 @@ function GridCell({ state, team, slot, pid, bench, showStats, filter, isMine, mo
   const tag = gridMoveTag(move, player);
   /* OQ-42: a live, unofficial number - starter or bench - says LIVE, like the Full Rosters row. */
   const live = pts != null ? liveGameText(state, player, gridLine(state, team, slot, player, bench)) : null;
+  /* Tap the name for the player sheet (OQ-49), as on every other roster. */
+  const openSheet = chatter ? (e) => { e.stopPropagation(); chatter.open(player.id); } : null;
   return (
     <td className={cls}>
       <div className="pp-grid-name" title={player.name}>
-        <span>{shortPlayerName(player.name)}</span>
+        {openSheet ? (
+          <span className="pp-player-tap" role="button" tabIndex={0} onClick={openSheet}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") openSheet(e); }}>{shortPlayerName(player.name)}</span>
+        ) : <span>{shortPlayerName(player.name)}</span>}
         {injury && injury.pill ? (
           <span className={"pp-inj-pill pp-inj-" + injury.pill.toLowerCase()} title={injury.status}>{injury.pill}</span>
         ) : null}

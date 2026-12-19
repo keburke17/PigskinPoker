@@ -24,6 +24,7 @@ import {
 } from "../engine/index.js";
 import { EmptyState, PositionCard, statLineText } from "./atoms.jsx";
 import { useInjuryNotes } from "./injury.jsx";
+import { usePlayerChatter } from "./chat.jsx";
 
 const DOT = " " + ICON.dot + " ";
 
@@ -122,6 +123,19 @@ export function PlayerIdLine({ player, state }) {
 /* The name as the row shows it - J. Goff - with the full name kept for a long press or a
  * hover, since an initial is the one thing on the row that throws information away. */
 export function PlayerName({ player }) {
+  /* Inside a league, a tap on the name opens the player's sheet: who has had him this
+   * season and what the league is saying about him (player chatter, OQ-49). A span, not a
+   * button, because some rows are buttons themselves; the tap stops here. */
+  const chatter = usePlayerChatter();
+  if (player && chatter) {
+    const open = (e) => { e.stopPropagation(); e.preventDefault(); chatter.open(player.id); };
+    return (
+      <span
+        className="pp-roster-slot-name pp-player-tap" title={player.name} role="button" tabIndex={0}
+        onClick={open} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") open(e); }}
+      >{shortPlayerName(player.name)}</span>
+    );
+  }
   return (
     <span className="pp-roster-slot-name" title={player ? player.name : undefined}>
       {player ? shortPlayerName(player.name) : "empty slot"}

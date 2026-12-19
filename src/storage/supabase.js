@@ -393,6 +393,33 @@ export function createSupabaseStore(config) {
       };
     },
 
+    /* ----------------------------- chat (OQ-49) ---------------------------- */
+
+    /* The feed comes through the server, which adds "First L." names; Realtime only says
+     * that something changed. A separate channel from the league's on purpose: a message
+     * must not cost every open screen a full league re-read. Members only - the table's
+     * select policy, which Realtime applies, answers no to anybody else. */
+    chatFeed: (playerId = null) => call("chatFeed", playerId ? { playerId } : {}),
+    sendChat: (message) => call("sendChat", { message }),
+    removeChatMessage: (id) => call("removeChatMessage", { id }),
+    reportChatMessage: (id) => call("reportChatMessage", { id }),
+    adminChatReports: (show = "new") => callWithAccount("adminChatReports", { show }),
+    adminChatReportDone: (id, remove = false) => callWithAccount("adminChatReportDone", { id, remove }),
+    subscribeChat(fn) {
+      if (!leagueId) return () => {};
+      let timer = null;
+      const ch = sb.channel("chat-" + leagueId);
+      ch.on("postgres_changes", { event: "*", schema: "public", table: "chat_messages", filter: "league_id=eq." + leagueId }, () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => { timer = null; fn(); }, 300);
+      });
+      ch.subscribe();
+      return () => {
+        if (timer) clearTimeout(timer);
+        sb.removeChannel(ch);
+      };
+    },
+
     /* ------------------------------- auth -------------------------------- */
 
     /**
