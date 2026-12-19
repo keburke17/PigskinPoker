@@ -16,6 +16,7 @@ import * as ops from "../../server/operations.js";
 import * as adminConsole from "../../server/adminConsole.js";
 import * as profiles from "../../server/profiles.js";
 import * as feedback from "../../server/feedback.js";
+import * as usage from "../../server/usage.js";
 import * as chat from "../../server/chat.js";
 import * as safetyNet from "../../server/safetyNet.js";
 import * as trophies from "../../server/trophies.js";
@@ -99,6 +100,8 @@ const ROUTES = {
   adminAlerts: (db, p) => adminConsole.adminAlerts(db, { accountToken: p.accountToken }),
   /* Every person on the site, and the counts on the Overview tab (Scott, 2026-12-15). */
   adminPeople: (db, p) => adminConsole.adminPeople(db, { accountToken: p.accountToken }),
+  logScreenTime: (db, p) => usage.logScreenTime(db, { accountToken: p.accountToken, entries: p.entries }),
+  adminUsage: (db, p) => usage.adminUsage(db, { accountToken: p.accountToken, days: p.days }),
   adminLeague: (db, p) => adminConsole.adminLeague(db, p),
   /* Part 2: one step in one league - the same steps the commissioner and the clock
    * press, gated by site_admins, every press recorded in admin_actions. */

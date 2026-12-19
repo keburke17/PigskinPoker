@@ -345,7 +345,8 @@ export function peopleSummary({ users = [], profiles = [], members = [], leagues
   };
 }
 
-async function allUsers(db) {
+/** Every account, paged through Supabase Auth. Also read by server/usage.js. */
+export async function allUsers(db) {
   const out = [];
   const perPage = 1000;
   for (let page = 1; page < 1000; page++) {

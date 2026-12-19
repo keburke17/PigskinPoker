@@ -23,6 +23,7 @@ import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TitleBall } from "./games.jsx";
 import { ChatReportsPanel } from "./chat.jsx";
+import { UsagePanel } from "./adminUsage.jsx";
 import { AdminLeague, FeedbackPanel, LeaguesPanel, SavedCopiesPanel, OverviewPanel, PeoplePanel, ProblemsPanel } from "./adminConsole.jsx";
 
 function CoachRow({ row, onSave, busy }) {
@@ -143,6 +144,8 @@ const SECTIONS = [
   { key: "overview", label: "Overview" },
   { key: "leagues", label: "Leagues" },
   { key: "people", label: "People" },
+  /* 2026-12-19: time in the app by part of the week, and how chat is used. */
+  { key: "usage", label: "Usage" },
   { key: "feedback", label: "Feedback" },
   /* OQ-49: chat messages a member reported. */
   { key: "chat", label: "Chat Reports" },
@@ -278,6 +281,8 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
             <OverviewPanel store={store} onPeople={() => go({ name: "admin", section: "people" })} />
           ) : section === "people" && store ? (
             <PeoplePanel store={store} onOpen={openLeague} />
+          ) : section === "usage" && store ? (
+            <UsagePanel store={store} onOpen={openLeague} />
           ) : section === "feedback" && store ? (
             <FeedbackPanel store={store} onOpen={openLeague} onCount={setFeedbackNow} />
           ) : section === "chat" && store ? (
