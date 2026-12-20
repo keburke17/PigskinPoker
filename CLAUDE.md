@@ -88,7 +88,7 @@ trigger the prompt as well; and do not add them to the settings file to skip it.
 
 1. **Never commit on `main`.** Branch off the remote, so a bare `git push` cannot land on
    main: `git checkout -b scott/<short-name> --no-track origin/main`.
-2. `npm test` before committing: **1468 passed, 71 files**. If the output says
+2. `npm test` before committing: **1477 passed, 72 files**. If the output says
    files were *skipped*, Docker is not running, the security tests did not execute, and
    you have not verified what the green tick suggests. Say so rather than reporting a
    pass.
@@ -229,8 +229,9 @@ in a league that is actually being played is worse than a bug everyone has adapt
 - **The standings ladder is chosen when a league is made, and fixed from Week 1's deal**
   (`src/engine/standingsLadder.js`). **OQ-51, Scott 2026-12-20**, reversing OQ-13 (Kyle,
   2026-09-08, which had fixed every league on the reverse ladder): Standard (N teams, the
-  winner takes N, down to 1 - the default, and what every older league plays), Winner's
-  Bonus (the winner takes 2N), or Custom. Which one is `seasons.standings_ladder`, reaching
+  winner takes N, down to 1 - the default, and what every older league plays), By 2s,
+  Top 3 Bonus (+3/+2/+1), or Custom. **No preset pays the winner double** - Scott took
+  that one out. Which one is `seasons.standings_ladder`, reaching
   the engine as `_meta.standingsLadder` - server-owned, absent from `decompose.js`. **A
   custom ladder is the artifact's own `standingsPointsOverride`**, and it is read ONLY when
   the kind is `custom`: a state with no kind (the artifact's, every fixture) still plays
@@ -243,7 +244,8 @@ in a league that is actually being played is worse than a bug everyone has adapt
   deal (`setStandingsLadder`, `setPlayoffSettings`); after it only a site admin, from Tools
   (`adminSetStandingsLadder`, `adminSetPlayoffSettings`). Do not loosen either lock: a
   week paid on one ladder and the next on another, or a bracket re-cut "right before
-  playoffs", is exactly what Scott closed.
+  playoffs", is exactly what Scott closed. **A commissioner's playoffs start in NFL Week
+  14 to 18 and end by Week 18**; the formats offered come from `src/engine/playoffFormats.js`.
 - **`commissionerCode` and each team's `joinCode` still exist in the engine's state
   shape** (`src/engine/state.js`, `src/storage/demoLeague.js`) even though nothing
   persists or checks them any more. That shape is the artifact's, and
@@ -478,7 +480,7 @@ leagues exist, on purpose. `npm run db:reset` clears it.
 npm test
 ```
 
-1468 tests. Three groups worth knowing about:
+1477 tests. Three groups worth knowing about:
 
 - **`tests/parity.test.js`** is the safety net. It lifts the pure-JS region straight out
   of `LegacyProject/PigskinPokerCode.jsx`, runs it against `src/engine/` on identical
@@ -488,7 +490,7 @@ npm test
   just introduced, or a rules change that needs the designer's sign-off *and* an update
   to that file explaining what changed and why.
 - **`rls.test.js`, `server.test.js`, `bootstrap.test.js`, `notifyDb.test.js`** need the local Supabase stack
-  (started for you by `npm run dev`) and **skip themselves silently without it** - about 300 of the 1468
+  (started for you by `npm run dev`) and **skip themselves silently without it** - about 300 of the 1477
   tests. They cover every Row Level Security assertion, all server-side authorization,
   and the regression guard for a bug that would destroy the league on the first team
   added.

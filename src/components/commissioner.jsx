@@ -22,6 +22,8 @@ import {
   deepClone,
   defaultAdvancement,
   playoffWeekSpan,
+  playoffPlanProblem,
+  formatWords,
   savePlayoffSettings,
   autoAdvanceWeek,
   autoProcessSchemes,
@@ -39,6 +41,7 @@ import {
 import { MyTeamTab } from "./MyTeamTab.jsx";
 import { ConfirmButton, EmptyState, Tag, TypedConfirm } from "./atoms.jsx";
 import { StandingsLadderPanel } from "./standingsLadder.jsx";
+import { PlayoffPicker } from "./playoffPicker.jsx";
 
 export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam }) {
   const [newName, setNewName] = useState("");
@@ -457,9 +460,12 @@ export function CommScoringPanel({ state, onSave }) {
  */
 export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
   const cfg = state.playoffConfig || {};
-  const [startWeek, setStartWeek] = useState(cfg.startNflWeek == null ? "" : String(cfg.startNflWeek));
-  const [bracketSize, setBracketSize] = useState(cfg.bracketSize || 4);
-  const [advText, setAdvText] = useState((cfg.advancement || defaultAdvancement(cfg.bracketSize || 4)).join(", "));
+  /* One value for the shared picker (src/components/playoffPicker.jsx, OQ-51). */
+  const [plan, setPlan] = useState({
+    startWeek: cfg.startNflWeek == null ? "" : cfg.startNflWeek,
+    bracketSize: cfg.bracketSize || 4,
+    advancement: cfg.advancement || defaultAdvancement(cfg.bracketSize || 4),
+  });
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
 
@@ -476,18 +482,16 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
     );
   }
 
-  const parsedAdv = advText.split(",").map((s) => Number(s.trim())).filter((n) => !isNaN(n) && n > 0);
-  const span = playoffWeekSpan(Number(startWeek), parsedAdv);
-  const currentWeek = state._meta ? state._meta.nflWeek : null;
-
   const save = () => {
     setSaved(false);
     const result = savePlayoffSettings(state, {
-      startNflWeek: startWeek,
-      bracketSize: Number(bracketSize),
-      advancement: parsedAdv,
+      startNflWeek: plan.startWeek,
+      bracketSize: Number(plan.bracketSize),
+      advancement: plan.advancement,
     });
     if (result && result.error) { setError(result.error); return; }
+    const outside = anyTime ? null : playoffPlanProblem(plan.startWeek, plan.advancement);
+    if (outside) { setError(outside); return; }
     setError(null);
     setSaved(true);
     /* Only the three settings since 2026-12-11 (OQ-41 step #10) - the server checks them
@@ -515,7 +519,7 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
         <p className="pp-sub">
           Top <strong>{cfg.bracketSize}</strong> make the playoffs, starting in <strong>NFL week {cfg.startNflWeek}</strong>,
           advancing {(cfg.advancement || []).join(" " + ARROW + " ")}.
-          {fixedSpan ? " That is " + fixedSpan.rounds + " round" + (fixedSpan.rounds === 1 ? "" : "s") + " of football." : ""}
+          {fixedSpan ? " " + formatWords(cfg.startNflWeek, cfg.advancement) + "." : ""}
         </p>
         <p className="pp-sub" style={{ margin: 0 }}>
           Fixed for the season now that the first week has been dealt, so nobody is moved in or out
@@ -541,63 +545,18 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
         </p>
       ) : null}
 
-      <div className="pp-field">
-        <label className="pp-label">Playoffs start in NFL week</label>
-        <input
-          className="pp-input" type="number" min="1" max="23" value={startWeek} disabled={weekFixed}
-          onChange={(e) => { setStartWeek(e.target.value); setSaved(false); }}
-        />
-        <p className="pp-sub">
-          {started
-            ? "The season has started without a playoff week, so you can still set one - once. "
-            : "Fixed once the first week is dealt. "}
-          The week of the NFL season, not this league's own count.
-          {currentWeek ? " The league is playing NFL week " + currentWeek + " right now." : ""}
-        </p>
-      </div>
-
-      <div className="pp-field">
-        <label className="pp-label">Teams making the playoffs</label>
-        <input
-          className="pp-input" type="number" min="1" value={bracketSize} disabled={bracketFixed}
-          onChange={(e) => {
-            const n = Number(e.target.value) || 1;
-            setBracketSize(e.target.value);
-            setAdvText(defaultAdvancement(n).join(", "));
-            setSaved(false);
-          }}
-        />
-        <p className="pp-sub">
-          {bracketFixed ? "Fixed for the season now that the first week has been dealt. " : ""}
-          The top N by season standings. This league has {state.teams.length} team{state.teams.length === 1 ? "" : "s"}.
-        </p>
-      </div>
-
-      <div className="pp-field">
-        <label className="pp-label">How teams advance</label>
-        <input
-          className="pp-input" value={advText} disabled={bracketFixed}
-          onChange={(e) => { setAdvText(e.target.value); setSaved(false); }}
-        />
-        <p className="pp-sub">
-          Teams left after each round, ending at 1 - the champion. Eight teams playing down
-          to a winner is 8, 4, 2, 1.
-        </p>
-      </div>
-
-      {/* The arithmetic Scott did by hand when he set the rule: 8, 4, 2, 1 is three weeks
-          of football, not four, because nobody plays a round to stay champion. Showing the
-          weeks is the only way a commissioner sees a bracket run off the end of the season
-          before it actually does. */}
-      {span ? (
-        <p className={span.lastWeek > 18 ? "pp-warn" : "pp-sub"}>
-          {span.rounds} round{span.rounds === 1 ? "" : "s"} of football:
-          {" NFL week" + (span.firstWeek === span.lastWeek ? " " + span.firstWeek : "s " + span.firstWeek + " to " + span.lastWeek) + "."}
-          {span.lastWeek > 18
-            ? " That runs past week 18, the end of the regular season - the NFL's own playoffs are on by then and most of these players will not be playing."
-            : ""}
-        </p>
-      ) : null}
+      <PlayoffPicker
+        value={plan} maxTeams={state._meta?.maxTeams ?? 12} anyTime={anyTime} lockBracket={bracketFixed}
+        idPrefix={anyTime ? "admin-po" : "comm-po"}
+        onChange={(next) => { setPlan(next); setSaved(false); setError(null); }}
+      />
+      <p className="pp-sub">
+        {started
+          ? "The season has started without a playoff week, so you can still set one - once. Who gets in and how they advance are fixed."
+          : anyTime
+            ? "Changing these mid-season can move a team in or out of the playoffs."
+            : "Fixed once the first week is dealt."}
+      </p>
 
       {error ? <p className="pp-warn">{error}</p> : null}
       <button className="pp-btn pp-btn-gold" onClick={save}>Save Playoff Settings</button>

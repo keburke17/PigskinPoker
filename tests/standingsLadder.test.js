@@ -1,5 +1,5 @@
 /* OQ-51 (Scott, 2026-12-20): a Full Season league's standings ladder is chosen when the
- * league is made - Standard, Winner's Bonus or Custom - and fixed from the first deal.
+ * league is made - Standard, By 2s, Top 3 Bonus or Custom - and fixed from the first deal.
  * The engine half: which numbers each choice pays, the commissioner's custom ladder
  * checked, and finalize and the mid-week projection paying the same thing. The lock
  * itself is the server's, and tests/server.test.js covers it. */
@@ -33,9 +33,23 @@ describe("ladderFor", () => {
     expect(ladderFor(LADDER.STANDARD, null, 4)).toEqual([4, 3, 2, 1]);
   });
 
-  it("Winner's Bonus doubles the winner and leaves the rest standard", () => {
-    expect(ladderFor(LADDER.WINNER_BONUS, null, 12)).toEqual([24, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
-    expect(ladderFor(LADDER.WINNER_BONUS, null, 4)).toEqual([8, 3, 2, 1]);
+  it("By 2s doubles every place, keeping the gaps even", () => {
+    expect(ladderFor(LADDER.BY_TWOS, null, 12)).toEqual([24, 22, 20, 18, 16, 14, 12, 10, 8, 6, 4, 2]);
+    expect(ladderFor(LADDER.BY_TWOS, null, 4)).toEqual([8, 6, 4, 2]);
+  });
+
+  it("Top 3 Bonus is standard plus 3, 2 and 1 for the top three", () => {
+    expect(ladderFor(LADDER.TOP3_BONUS, null, 12)).toEqual([15, 13, 11, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(ladderFor(LADDER.TOP3_BONUS, null, 2)).toEqual([5, 3]);
+  });
+
+  it("no preset pays the winner double the runner-up - Scott, 2026-12-20", () => {
+    [LADDER.STANDARD, LADDER.BY_TWOS, LADDER.TOP3_BONUS].forEach((k) => {
+      [4, 8, 12].forEach((n) => {
+        const l = ladderFor(k, null, n);
+        expect(l[0]).toBeLessThan(2 * l[1]);
+      });
+    });
   });
 
   it("Custom pays the commissioner's numbers, top places first when fewer teams joined", () => {
@@ -70,7 +84,9 @@ describe("ladderKind - which ladder a state plays", () => {
 describe("cleanLadder - the commissioner's choice, checked", () => {
   it("accepts either preset with no numbers", () => {
     expect(cleanLadder("standard", null)).toEqual({ kind: "standard", custom: null });
-    expect(cleanLadder("winner_bonus", [1, 2, 3])).toEqual({ kind: "winner_bonus", custom: null });
+    expect(cleanLadder("by_twos", [1, 2, 3])).toEqual({ kind: "by_twos", custom: null });
+    expect(cleanLadder("top3_bonus", null)).toEqual({ kind: "top3_bonus", custom: null });
+    expect(cleanLadder("winner_bonus", null).error).toMatch(/Choose/);
   });
 
   it("refuses an unknown kind", () => {
@@ -100,10 +116,9 @@ describe("cleanLadder - the commissioner's choice, checked", () => {
 });
 
 describe("finalize and the projection pay the league's ladder", () => {
-  it("Winner's Bonus: the week's winner banks double", () => {
-    const s = scored(4, 7, { standingsLadder: "winner_bonus" });
-    const { state } = finalizeCurrentPeriod(s, RNG());
-    expect(paid(state)).toEqual([8, 3, 2, 1]);
+  it("By 2s and Top 3 Bonus pay what they say", () => {
+    expect(paid(finalizeCurrentPeriod(scored(4, 7, { standingsLadder: "by_twos" }), RNG()).state)).toEqual([8, 6, 4, 2]);
+    expect(paid(finalizeCurrentPeriod(scored(4, 7, { standingsLadder: "top3_bonus" }), RNG()).state)).toEqual([7, 5, 3, 1]);
   });
 
   it("Custom: the commissioner's numbers, for the teams that are in", () => {

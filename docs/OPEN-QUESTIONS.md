@@ -70,7 +70,7 @@ Each has a recommendation so you have something to say yes or no to.
 > plain-English explanation of how a week becomes standings points.
 >
 > **Reversed in part 2026-12-20 by Scott - OQ-51.** The ladder is a choice again, made when
-> a Full Season league is created (Standard, Winner's Bonus or Custom) and fixed from the
+> a Full Season league is created (Standard, By 2s, Top 3 Bonus or Custom) and fixed from the
 > first deal. Standard is still the default.
 
 ---
@@ -3640,10 +3640,20 @@ before playoffs too. That shouldn't be allowed."
 Three follow-ups, his answers:
 
 - **How he picks: presets or his own numbers.** Standard (N down to 1, what every league
-  plays today and the default), Winner's Bonus (the week's winner takes double, 2N), or
-  Custom (one number per place up to the team limit). **Winner's Bonus is a placeholder
-  name and shape** - the second preset was not specified, so Scott may rename it or swap it
-  for another.
+  plays today and the default), By 2s (2N, 2N-2 ... 2), Top 3 Bonus (Standard plus +3, +2,
+  +1 for the top three), or Custom (one number per place up to the team limit). A first
+  draft offered "Winner's Bonus", the winner taking double; Scott took it out the same day:
+  "double the points is wild. a team goes back to back that should all but guarantee they
+  make the playoffs. we cant have that large a bonus as a preset. maybe just a few extra
+  points." The +3 / +2 / +1 is the "few extra points" (`TOP3_BONUS`, one line to change).
+- **The playoff window: Week 14 to 18.** "make the earliest someone can make playoffs week
+  13? i guess? maybe week 14?" - built as 14. The bracket must also be over by the end of
+  Week 18. "Teams left each round" is offered as presets worked out from the start week and
+  the bracket size ("if you select 8 teams ... week 18 ... it would go 8-1. week 17 would
+  make it 8-4-1"), several shapes per number of rounds, each spelled out week by week, plus
+  "Type my own". `src/engine/playoffFormats.js`. Site admins are not held to the window.
+- **The create screen's sections are titled in turf green** - League, Standings Points,
+  Playoffs - "so the commish" sees which settings are which.
 - **When it locks: at the first deal**, for both the ladder and the whole playoff setup -
   the same moment the teams lock (OQ-47). Changeable on the Commish tab until then. A
   renewed league opens them again until its new season's first deal.

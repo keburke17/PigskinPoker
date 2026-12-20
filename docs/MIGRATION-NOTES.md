@@ -2541,8 +2541,8 @@ now deals anybody still `waiting` front first, ignoring `table_fill`, `lobby_hol
 
 **Rules change, Scott's.** It reverses most of OQ-13 above. A Full Season league's
 commissioner picks the standings ladder on the create screen - Standard (N down to 1, the
-default and what every existing league keeps), Winner's Bonus (the winner of the week takes
-2N) or Custom (his own numbers, one per place up to the team limit). He picks the playoffs
+default and what every existing league keeps), By 2s (2N .. 2), Top 3 Bonus (Standard plus
++3/+2/+1) or Custom (his own numbers, one per place up to the team limit). He picks the playoffs
 there too: start week (required, no default - OQ-16's trap), teams in, how they advance. He
 may change either on the Commish tab until Week 1 is dealt, and then both are fixed. Before
 this only the playoff start week was fixed; teams in and how they advance could change until
@@ -2555,7 +2555,7 @@ the bracket went live.
   the override exactly as before, so `tests/parity.test.js` did not move and the OQ-13
   assertions in `tests/finalize.test.js` and `tests/live.test.js` still hold.
 - Migration `20261222000000_standings_ladder.sql` adds `seasons.standings_ladder`
-  (`standard` / `winner_bonus` / `custom`, default `standard`). Server-owned like
+  (`standard` / `by_twos` / `top3_bonus` / `custom`, default `standard`). Server-owned like
   `scoring_next`, absent from `decompose.js`. Renewal and the safety net copy the season row
   whole, so both carry it. **Needs Kyle's `db:push`.** Without it, a league created with
   Standard still works; one created with another ladder, and any ladder save, fails with a
@@ -2567,3 +2567,8 @@ the bracket went live.
   `playoffs`, all optional at the API.
 - The playoff check uses `seasonOpening(ctx)` (pre-deal, nothing finalized) rather than the
   engine's `isSeasonOpening` alone, the same test `setSeasonStart` uses.
+- The playoffs are held to NFL Week 14 to 18, over by Week 18, for a commissioner
+  (`playoffPlanProblem`, `src/engine/playoffFormats.js`), at creation and in
+  `setPlayoffSettings`; a site admin is not. The formats offered are worked out from the
+  start week and bracket size (`advancementOptions`), shared by the create screen, the
+  Commish tab and Tools through `src/components/playoffPicker.jsx`.

@@ -9,10 +9,15 @@
  * ladder. That ladder is still the default - STANDARD below - and every league made
  * before today keeps it, because the column that names a league's ladder defaults to it.
  *
- * Three choices:
+ * Four choices (Scott, 2026-12-20, second round - Winner's Bonus, which paid the winner
+ * double, came out: "double the points is wild. a team goes back to back that should all
+ * but guarantee they make the playoffs"):
  *
  *   standard      N teams: the winner takes N, each place below one fewer, down to 1.
- *   winner_bonus  the same, except the winner of the week takes double - 2N.
+ *   by_twos       the same doubled all the way down - 2N, 2N-2 ... 2. The gaps between
+ *                 places stay even, so no one week counts for more than another.
+ *   top3_bonus    standard, plus a few extra points for the top three: +3, +2, +1
+ *                 (TOP3_BONUS). "maybe just a few extra points."
  *   custom        the commissioner's own numbers, 1st place first, one per place up to
  *                 the league's team limit. Stored in `standingsPointsOverride`, the
  *                 artifact's own field for exactly this, which survived OQ-13 for this
@@ -34,18 +39,23 @@ import { standingsPointsArray } from "./helpers.js";
 
 export const LADDER = Object.freeze({
   STANDARD: "standard",
-  WINNER_BONUS: "winner_bonus",
+  BY_TWOS: "by_twos",
+  TOP3_BONUS: "top3_bonus",
   CUSTOM: "custom",
 });
 
-export const LADDERS = [LADDER.STANDARD, LADDER.WINNER_BONUS, LADDER.CUSTOM];
+export const LADDERS = [LADDER.STANDARD, LADDER.BY_TWOS, LADDER.TOP3_BONUS, LADDER.CUSTOM];
 
 /** The names a commissioner reads. */
 export const LADDER_LABELS = {
   [LADDER.STANDARD]: "Standard",
-  [LADDER.WINNER_BONUS]: "Winner's Bonus",
+  [LADDER.BY_TWOS]: "By 2s",
+  [LADDER.TOP3_BONUS]: "Top 3 Bonus",
   [LADDER.CUSTOM]: "Custom",
 };
+
+/** What the top three earn on top of the standard ladder, 1st first. The one dial. */
+export const TOP3_BONUS = [3, 2, 1];
 
 /** The most teams a league can hold, so the longest custom ladder anyone needs. */
 export const LADDER_MAX_PLACES = 12;
@@ -71,7 +81,8 @@ export function ladderFor(kind, custom, teamCount) {
     return custom.slice(0, n).map((x) => Number(x) || 0);
   }
   const ladder = standingsPointsArray(n);
-  if (kind === LADDER.WINNER_BONUS && ladder.length) ladder[0] = 2 * n;
+  if (kind === LADDER.BY_TWOS) return ladder.map((x) => 2 * x);
+  if (kind === LADDER.TOP3_BONUS) return ladder.map((x, i) => x + (TOP3_BONUS[i] || 0));
   return ladder;
 }
 

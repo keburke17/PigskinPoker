@@ -24,6 +24,7 @@ import { emptyCumulative, uid } from "../src/engine/helpers.js";
 import { DEFAULT_SCORING } from "../src/engine/constants.js";
 import { savePlayoffSettings } from "../src/engine/playoffs.js";
 import { LADDER, LADDER_LABELS, LADDER_MAX_PLACES, cleanLadder, ladderFor } from "../src/engine/standingsLadder.js";
+import { playoffPlanProblem } from "../src/engine/playoffFormats.js";
 import { recapsApply, schemeMoves, writeWeekRecaps } from "../src/recap/index.js";
 import { decomposeLeague } from "../src/storage/decompose.js";
 import { FEED_COLUMN, SPLIT_COLUMN, SPLIT_STAT_FIELDS, splitColumnsFor } from "../src/storage/statLine.js";
@@ -640,6 +641,9 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
       });
       if (playoffPlan.error) return fail(400, playoffPlan.error);
       const pc = playoffPlan.playoffConfig;
+      /* Weeks 14 to 18, and over by Week 18 (Scott, 2026-12-20) - unless an admin makes it. */
+      const plan = creatorIsAdmin ? null : playoffPlanProblem(pc.startNflWeek, pc.advancement);
+      if (plan) return fail(400, plan);
       if (pc.bracketSize > (cap ?? SEASON_TEAMS_MAX)) {
         return fail(400, "More teams make the playoffs than the league can hold - " + (cap ?? SEASON_TEAMS_MAX) + ".");
       }
@@ -4309,6 +4313,13 @@ async function playoffSettingsWith(db, ctx, leagueId, { startNflWeek, bracketSiz
    * is OQ-16's: a league that never set a start week would never have playoffs, so its
    * commissioner may still SET that week once - but not touch who gets in or how they
    * advance. A site admin can change any of it, from Tools. */
+  /* A commissioner's playoffs start in Week 14 to 18 and are over by Week 18 (Scott,
+   * 2026-12-20, src/engine/playoffFormats.js). A site admin is held only to the engine's
+   * checks, so Tools can still fix any league. */
+  if (!admin && now != null) {
+    const plan = playoffPlanProblem(now, next.playoffConfig.advancement);
+    if (plan) return fail(400, plan);
+  }
   if (!admin && !seasonOpening(ctx)) {
     if (was != null) {
       return fail(409, PLAYOFFS_LOCKED, { reason: "started" });

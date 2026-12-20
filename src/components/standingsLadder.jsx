@@ -6,7 +6,7 @@
  *
  * One picker, three homes: the create screen, the commissioner's Scoring tab, and Tools.
  * It shows the ladder as the numbers a team will actually be paid, place by place,
- * because "Winner's Bonus" means nothing until you see 24, 11, 10 ... 1.
+ * because "Top 3 Bonus" means nothing until you see 15, 13, 11, 9 ... 1.
  */
 
 import { useState } from "react";
@@ -23,7 +23,8 @@ import { ARROW } from "../engine/constants.js";
 
 const BLURB = {
   [LADDER.STANDARD]: "The week's winner gets one point per team in the league, and each place below gets one fewer, down to 1 for last.",
-  [LADDER.WINNER_BONUS]: "Standard, except the week's winner gets double.",
+  [LADDER.BY_TWOS]: "Standard, doubled: the gap between every place is 2 points.",
+  [LADDER.TOP3_BONUS]: "Standard, plus a few extra points for the top three: +3 for 1st, +2 for 2nd, +1 for 3rd.",
   [LADDER.CUSTOM]: "Type your own numbers - one for each place, 1st first.",
 };
 

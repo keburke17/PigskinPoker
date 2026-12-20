@@ -520,7 +520,7 @@ export function hydrateLeague(db, opts = {}) {
        * blob write can clear it. Null when nothing is waiting. */
       scoringNext: season.scoring_next ?? null,
       /* OQ-51 (Scott, 2026-12-20): which standings ladder this season pays - standard,
-       * winner_bonus or custom (the custom numbers are `standingsPointsOverride`).
+       * by_twos, top3_bonus or custom (the custom numbers are `standingsPointsOverride`).
        * Chosen when the league is made, fixed from the first deal. Server-owned
        * (seasons.standings_ladder), absent from decompose.js; a database without the
        * column reads as standard, which is every league before that day. */

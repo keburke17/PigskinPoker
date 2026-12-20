@@ -267,12 +267,15 @@ created** (**OQ-51**, Scott 2026-12-20):
 | | |
 |---|---|
 | **Standard** | A reverse ladder: in a league of N teams the winner of the week takes N, and every place below takes one fewer, down to 1 for last. Six teams pay `6, 5, 4, 3, 2, 1`; twelve pay `12, 11 ... 1`. The default, and what every league made before 2026-12-20 plays. |
-| **Winner's Bonus** | Standard, except the winner of the week takes double: six teams pay `12, 5, 4, 3, 2, 1`. |
+| **By 2s** | Standard, doubled all the way down: six teams pay `12, 10, 8, 6, 4, 2`. The gaps between places stay even. |
+| **Top 3 Bonus** | Standard, plus a few extra points for the top three - +3, +2, +1: six teams pay `9, 7, 5, 3, 2, 1`. |
 | **Custom** | The commissioner's own numbers, one per place up to the league's team limit, 1st first. Whole numbers, 0 or more; no place worth more than the place above it; 1st worth something. A league that fills fewer places plays its top places' numbers. |
 
-Standard and Winner's Bonus follow however many teams are in the league at the first deal.
+The presets follow however many teams are in the league at the first deal. A preset that
+paid the winner double ("Winner's Bonus") was offered for a few hours and taken out the
+same day: "a team goes back to back that should all but guarantee they make the playoffs".
 
-**The ladder is fixed once Week 1 is dealt.** The commissioner may change it until then, on
+**The ladder is fixed once the first week is dealt.** The commissioner may change it until then, on
 the Commish tab; after it, a week already paid one way and the next week paid another would
 be unfair ("teams may have received only a 10 point total for finishing in first in week 1
 when a team could potentially win with 20 points"). A renewed league opens it again until
@@ -343,7 +346,7 @@ Implemented in `src/engine/corrections.js` and `server/statCorrections.js`.
 ## 8. Playoffs
 
 The commissioner sets three things when the league is created, and may change them until
-Week 1 is dealt - then **all three are fixed for the season** (OQ-51, Scott 2026-12-20: a
+the first week is dealt - then **all three are fixed for the season** (OQ-51, Scott 2026-12-20: a
 change mid-season could put a team in or out of the playoffs, "right before playoffs
 too"):
 
@@ -352,6 +355,14 @@ too"):
 | **Playoffs start in NFL week** | The week of the *NFL* season the bracket takes over. A league that joined in NFL week 3 calls that its week 3, so this is the football calendar, not the league's own count. |
 | **Teams making the playoffs** | The top N by season standings. |
 | **How teams advance** | Teams left after each round, ending at 1. Eight playing down to a winner is 8, 4, 2, 1. |
+
+**The playoff window (OQ-51, Scott 2026-12-20): the playoffs start in NFL Week 14 to 18, and
+are over by the end of Week 18.** The create screen offers the formats that fit the start
+week and the bracket size, each spelled out week by week - 8 teams from Week 18 can only go
+8 -> 1; from Week 17, 8 -> 4 -> 1 (Week 17: 8 play, Week 18: 4 play, then a champion). Every
+format offered sends home at least a quarter of the field each round. A commissioner may
+type his own within the same window. A site admin, from Tools, is not held to it.
+`src/engine/playoffFormats.js`.
 
 **The playoffs start themselves.** When the last regular week is finalized and the next NFL
 week is the nominated one, the bracket is seeded from the standings and the season moves to

@@ -492,6 +492,18 @@
 .pp-ladder-grid{ display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
 .pp-ladder-cell{ display:flex; flex-direction:column; gap:2px; }
 .pp-ladder-cell .pp-input{ padding:6px 8px; }
+/* The create screen's section titles - League, Standings Points, Playoffs (Scott,
+   2026-12-20) - in the scheme's turf green, the colour of PLAY: "each new setting". */
+.pp-create-section{
+  margin:18px 0 8px; padding-top:12px; border-top:1px solid var(--border-soft);
+  color:var(--gold-bright); font-family:var(--font-display); font-size:17px; font-weight:800;
+}
+.pp-create-section:first-of-type{ border-top:0; padding-top:0; margin-top:4px; }
+/* The playoff picker's week-by-week line-up. */
+.pp-playoff-weeks{ list-style:none; margin:2px 0 10px; padding:8px 10px; border-radius:8px; background:var(--surface-2); font-size:13.5px; }
+.pp-playoff-weeks li{ padding:2px 0; }
+.pp-playoff-weeks strong{ color:var(--gold-bright); }
+.pp-playoff-late strong{ color:#ff8a80; }
 @media (max-width: 480px){ .pp-grid-2{ grid-template-columns: 1fr; } }
 
 .pp-scheme-summary{
