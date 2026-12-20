@@ -86,7 +86,7 @@ export function WelcomeOverlay({ state, role, team, leagueName, alreadyMember, o
 
           <div className="pp-welcome-label">How it plays</div>
           <ul className="pp-welcome-plays">
-            <li><span className="pp-welcome-pip">12</span><span><strong>A new hand every week.</strong> Every team is dealt 12 random NFL players - 6 starters, 6 on the bench.</span></li>
+            <li><span className="pp-welcome-pip">12</span><span><strong>A new roster every week.</strong> Every team is dealt 12 random NFL players - 6 starters, 6 on the bench.</span></li>
             <li><span className="pp-welcome-pip">1</span><span>{SCHEME_LINE}</span></li>
             <li><span className="pp-welcome-pip">{SUIT_CH.star}</span><span><strong>Your starters score.</strong> Real NFL games, real points. Win the week, climb the standings.</span></li>
             <li><span className="pp-welcome-pip">{ICON.trophy}</span><span><strong>Playoffs crown a champion.</strong></span></li>
@@ -122,7 +122,7 @@ export function WelcomeOverlay({ state, role, team, leagueName, alreadyMember, o
 
           <div className="pp-welcome-label">How it plays</div>
           <ul className="pp-welcome-plays">
-            <li><span className="pp-welcome-pip">12</span><span><strong>A new hand every week.</strong> You&apos;re dealt 12 random NFL players - 6 starters, 6 on the bench.</span></li>
+            <li><span className="pp-welcome-pip">12</span><span><strong>A new roster every week.</strong> You&apos;re dealt 12 random NFL players - 6 starters, 6 on the bench.</span></li>
             <li><span className="pp-welcome-pip">1</span><span>{SCHEME_LINE}</span></li>
             <li><span className="pp-welcome-pip">{SUIT_CH.star}</span><span><strong>Only starters score.</strong> Real NFL games, real points. Win the week, climb the standings.</span></li>
             <li><span className="pp-welcome-pip">{ICON.clock}</span><span><strong>Two deadlines.</strong> Schemes close first. {weekly ? "Your lineup locks at the week's first kickoff." : "Your lineup stays open until each player's own game kicks off."}</span></li>
