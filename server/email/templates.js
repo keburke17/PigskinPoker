@@ -284,3 +284,41 @@ export function render(kind, facts) {
   if (!renderer) throw new Error("unknown notification kind: " + kind);
   return renderer(facts);
 }
+
+/* ------------------------------------------------- D. leagues are open -- */
+
+/**
+ * "Leagues are open" (Scott, 2026-12-20) - the one email that is not about a league. It
+ * goes on or after June 1 to people who ticked "Email me when new leagues open", once a
+ * year (server/news.js). Not in RENDERERS: it has no league, and its footer says why the
+ * person is getting it instead of naming one.
+ *
+ * @param {object} facts
+ * @param {number} facts.year            the season opening: 2027
+ * @param {string} facts.site            "https://www.week2week.games"
+ * @param {string} facts.unsubscribeUrl  turns this email off, and only this one
+ */
+export function renderLeaguesOpen({ year, site, unsubscribeUrl }) {
+  const subject = "Week to Week is open for " + year;
+  const games = [
+    "<strong>Grab Bag &middot; Full Season</strong> - a fresh 12-man roster every week, standings and playoffs",
+    "<strong>Grab Bag &middot; Weekly</strong> - play the weeks you want, win the week",
+    "<strong>Last Digit</strong> - hold one NFL team, score the last digit of its score",
+  ];
+  const lead = "New leagues are open for the " + year + " season. Start one, invite your crew, and you are set for Week 1.";
+  const why = "You are getting this because you asked to hear when new leagues open on Week to Week.";
+  const html = layout({
+    subtitle: "Leagues are open for " + year,
+    blocks: [p(esc(lead)), list(games)],
+    action: { href: site + "/", label: "Start a League" },
+    footer: esc(why) + "<br />" + '<a href="' + esc(unsubscribeUrl) + '" style="color:#6b7a6f;">Stop these emails</a>',
+  });
+  const text =
+    lead + "\n\n" +
+    "- Grab Bag - Full Season: a fresh 12-man roster every week, standings and playoffs\n" +
+    "- Grab Bag - Weekly: play the weeks you want, win the week\n" +
+    "- Last Digit: hold one NFL team, score the last digit of its score\n\n" +
+    "Start a league: " + site + "/\n" +
+    "\n---\n" + why + "\nStop these emails: " + unsubscribeUrl + "\n";
+  return { subject, text, html };
+}

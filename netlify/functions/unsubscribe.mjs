@@ -25,7 +25,7 @@
  */
 
 import { createSecretClient } from "../../server/supabase.js";
-import { readToken, prefUpdateFor, kindWords } from "../../server/email/unsubscribe.js";
+import { readToken, prefUpdateFor, kindWords, NEWS } from "../../server/email/unsubscribe.js";
 import { setPrefs } from "../../server/notify.js";
 
 const html = (status, body) => ({
@@ -129,9 +129,11 @@ export async function handler(event) {
     200,
     page({
       heading: "Done",
-      message:
-        "You will not get " + kindWords(read.kind) + " any more. Your team is untouched - " +
-        "the week still runs, and you can turn these back on from your account whenever you like.",
+      message: read.kind === NEWS
+        ? "You will not get " + kindWords(read.kind) + " any more. You can tick the box again in " +
+          "My Account whenever you like."
+        : "You will not get " + kindWords(read.kind) + " any more. Your team is untouched - " +
+          "the week still runs, and you can turn these back on from your account whenever you like.",
     })
   );
 }

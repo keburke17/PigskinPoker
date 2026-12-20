@@ -16,7 +16,7 @@
  *   - the commissioner-driven weekly flow.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createStore } from "./storage/index.js";
 import { viewLeagueId } from "./storage/types.js";
 import { useRoute } from "./routing/useRoute.js";
@@ -24,6 +24,7 @@ import { DEFAULT_TAB } from "./routing/index.js";
 import { LandingScreen } from "./components/LandingScreen.jsx";
 import { FeedbackButton } from "./components/feedback.jsx";
 import { previewVisitorId } from "./storage/previews.js";
+import { pageOfRoute, sourceOf } from "./storage/traffic.js";
 import { useLeague } from "./hooks/useLeague.js";
 import {
   ICON,
@@ -386,6 +387,19 @@ export default function App() {
   };
   const needName = !!account && !!profile && !hasName(profile);
 
+  /* THE SITE'S TRAFFIC (Scott, 2026-12-20): every page shown, signed out as well, for the
+   * admin console's Traffic tab. Once per page per league - not per tab inside a league,
+   * which screen_time already covers. Where they came from rides on the first page only.
+   * Never awaited; a count that fails changes nothing. */
+  const trafficKey = pageOfRoute(route) + ":" + (route.name === "league" ? routeLeagueId ?? "" : "");
+  const firstView = useRef(true);
+  useEffect(() => {
+    if (!store.pageViewed) return;
+    const source = firstView.current ? sourceOf(window.location.href, document.referrer, window.location.hostname) : null;
+    firstView.current = false;
+    store.pageViewed({ page: pageOfRoute(route), leagueId: route.name === "league" ? routeLeagueId : null, visitor: previewVisitorId(), source });
+  }, [trafficKey, store]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* Who holds each team here, "First L." by team - for the names under team names. */
   const [ownerNames, setOwnerNames] = useState({});
   const [ownerNamesTry, setOwnerNamesTry] = useState(0);
@@ -630,7 +644,7 @@ export default function App() {
       team={null}
       game={null}
       onPickColors={() => {}}
-      onSubmit={async ({ firstName, lastName }) => saveMyProfile({ firstName, lastName })}
+      onSubmit={async ({ firstName, lastName, newsEmails }) => saveMyProfile({ firstName, lastName, newsEmails })}
       {...extra}
     />
   );
@@ -674,6 +688,8 @@ export default function App() {
           onOpenAdmin={() => go({ name: "admin" })}
           /* The game previews (Scott, 2026-12-20): every open counted, signed out too. */
           onPreviewOpened={store.previewOpened ? (game) => { store.previewOpened(game, previewVisitorId()); } : null}
+          /* "Notify me when it opens" on a closed game (2026-12-20). */
+          onNotifyMe={account && profile ? () => saveMyProfile({ newsEmails: true }) : null}
           loadStartWeeks={store.seasonStartOptions ? (tz) => store.seasonStartOptions(undefined, tz) : null}
           /* OQ-48: Renew, on a closed league's row, for its commissioner. */
           loadRenewal={store.renewalStatus ? (id) => store.renewalStatus(id) : null}
@@ -891,9 +907,9 @@ export default function App() {
           boardName={lastDigit}
           colorScheme={colorSchemes[colorGame]}
           onPickColors={(id) => pickColorScheme(colorGame, id)}
-          onSubmit={async ({ firstName, lastName, teamName }) => {
+          onSubmit={async ({ firstName, lastName, teamName, newsEmails }) => {
             if (needName) {
-              const saved = await saveMyProfile({ firstName, lastName });
+              const saved = await saveMyProfile({ firstName, lastName, newsEmails });
               if (!saved.ok) return saved;
             }
             if (seatTeam && teamName && teamName !== seatTeam.name) onRenameMyTeam(seatTeam.id, teamName);

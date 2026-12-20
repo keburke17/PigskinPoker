@@ -353,45 +353,6 @@ function Tile({ label, value, sub }) {
   );
 }
 
-/* THE GAME PREVIEWS' COUNT (Scott, 2026-12-20): how many times each game's "How it plays"
- * was opened from the homepage - signed out too, which is the point before an ad goes
- * out. "Devices" tells ten opens by one person from ten people; it is a random id the
- * browser keeps, so a cleared browser or a second phone counts again. */
-const NUM = { textAlign: "right", whiteSpace: "nowrap" };
-function PreviewCounts({ store }) {
-  const { data, error } = useAdminRead(() => (store.adminPreviews ? store.adminPreviews() : Promise.resolve(null)), [store]);
-  if (!store.adminPreviews) return null;
-  const rows = data?.games ? [
-    ["Full Season", data.games.season], ["Weekly", data.games.table], ["Last Digit", data.games.lastdigit], ["All games", data.all],
-  ] : [];
-  return (
-    <div className="pp-card">
-      <h3 className="pp-h3">Game Previews</h3>
-      <p className="pp-sub">
-        Opens of "How it plays" on the homepage game cards. Devices is roughly how many different people;
-        signed out is how many opens came from someone without an account yet.
-      </p>
-      {error ? (
-        <p className="pp-sub" style={{ margin: 0 }}>Not counting yet - {error}</p>
-      ) : rows.length ? (
-        <div className="pp-table-scroll">
-          <table className="pp-table">
-            <thead><tr><th>Game</th><th style={NUM}>This week</th><th style={NUM}>All time</th><th style={NUM}>Devices</th><th style={NUM}>Signed out</th></tr></thead>
-            <tbody>
-              {rows.map(([label, n]) => (
-                <tr key={label} style={label === "All games" ? { fontWeight: 700 } : null}>
-                  <td>{label}</td><td style={NUM}>{n.thisWeek}</td><td style={NUM}>{n.total}</td>
-                  <td style={NUM}>{n.devices}</td><td style={NUM}>{n.signedOut}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : <p className="pp-sub" style={{ margin: 0 }}>Loading...</p>}
-    </div>
-  );
-}
-
 export function OverviewPanel({ store, onPeople }) {
   const { data, error, loading, reload } = useAdminRead(() => store.adminPeople(), [store]);
   const t = data?.totals;
@@ -424,7 +385,6 @@ export function OverviewPanel({ store, onPeople }) {
           </div>
         </>
       ) : loading ? <p className="pp-sub">Loading...</p> : null}
-      <PreviewCounts store={store} />
     </>
   );
 }

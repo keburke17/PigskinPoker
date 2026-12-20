@@ -2,7 +2,7 @@
  * own content. The database half is in tests/server.test.js and tests/rls.test.js. */
 
 import { describe, it, expect } from "vitest";
-import { cleanPreviewOpen, previewSummary, PREVIEW_GAMES } from "../src/storage/previews.js";
+import { cleanPreviewOpen, PREVIEW_GAMES } from "../src/storage/previews.js";
 import { PREVIEWS } from "../src/components/gamePreview.jsx";
 import { GAMES } from "../src/components/games.jsx";
 
@@ -18,28 +18,6 @@ describe("counting a preview open", () => {
     for (const bad of [null, "", "short", "<script>alert(1)</script>", "x".repeat(41), "has space here"]) {
       expect(cleanPreviewOpen({ game: "season", visitor: bad }).row.visitor).toBeNull();
     }
-  });
-
-  it("adds up opens, this week's, devices and signed-out per game and in all", () => {
-    const now = Date.parse("2026-12-20T12:00:00Z");
-    const day = 24 * 60 * 60 * 1000;
-    const at = (d) => new Date(now - d * day).toISOString();
-    const s = previewSummary([
-      { game: "season", visitor: "aaaaaaaa", signed_in: false, created_at: at(1) },
-      { game: "season", visitor: "aaaaaaaa", signed_in: false, created_at: at(10) },
-      { game: "season", visitor: "bbbbbbbb", signed_in: true, created_at: at(2) },
-      { game: "lastdigit", visitor: "aaaaaaaa", signed_in: false, created_at: at(3) },
-      { game: "table", visitor: null, signed_in: false, created_at: at(0) },
-      { game: "nonsense", visitor: "cccccccc", signed_in: false, created_at: at(0) },
-    ], now);
-    expect(s.games.season).toEqual({ total: 3, thisWeek: 2, devices: 2, signedOut: 2 });
-    expect(s.games.lastdigit).toEqual({ total: 1, thisWeek: 1, devices: 1, signedOut: 1 });
-    expect(s.games.table).toEqual({ total: 1, thisWeek: 1, devices: 0, signedOut: 1 });
-    expect(s.all).toEqual({ total: 5, thisWeek: 4, devices: 2, signedOut: 4 });
-  });
-
-  it("is all zeros with nothing counted", () => {
-    expect(previewSummary([]).all).toEqual({ total: 0, thisWeek: 0, devices: 0, signedOut: 0 });
   });
 });
 

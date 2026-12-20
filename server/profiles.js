@@ -42,7 +42,24 @@ export async function saveProfile(db, { accountToken, profile = {}, now = Date.n
     .select(PROFILE_COLS)
     .single();
   if (error) return fail(500, error.message);
-  return good({ profile: data });
+
+  /* "Email me when new leagues open" (Scott, 2026-12-20). Kept with the other email
+   * switches in notification_prefs, so its unsubscribe link can turn it off. */
+  const { data: prefs } = await db.from("notification_prefs").select("site_news").eq("user_id", user.id).maybeSingle();
+  let newsEmails = prefs?.site_news === true;
+  if (typeof profile.newsEmails === "boolean" && profile.newsEmails !== newsEmails) {
+    /* The tick's time is when it went ON, not when it was last saved - the June 1 email
+     * goes to whoever was on the list before June 1. */
+    const patch = { site_news: profile.newsEmails, updated_at: new Date(now).toISOString() };
+    if (profile.newsEmails) patch.site_news_at = new Date(now).toISOString();
+    const { error: newsError } = await db.from("notification_prefs")
+      .upsert({ user_id: user.id, ...patch }, { onConflict: "user_id" });
+    /* The name is already saved; a database without the column yet must not turn that
+     * into an error on the first screen. The box simply reads unticked again. */
+    if (newsError) console.warn("saveProfile: email choice not saved - " + newsError.message);
+    else newsEmails = profile.newsEmails;
+  }
+  return good({ profile: { ...data, news_emails: newsEmails } });
 }
 
 /**

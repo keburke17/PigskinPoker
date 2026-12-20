@@ -1841,6 +1841,11 @@
 .pp-seat-card .pp-field:last-child{ margin-bottom:0; }
 .pp-seat-heading{ font-size:11.5px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--gold); margin:0 0 10px; }
 .pp-name-row{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+/* "Email me when new leagues open" (Scott, 2026-12-20) - the whole row is the target. */
+.pp-news-tick{ display:flex; align-items:flex-start; gap:10px; padding:10px 0 2px; cursor:pointer; }
+.pp-news-tick input{ flex:none; width:20px; height:20px; margin:1px 0 0; accent-color: var(--gold); cursor:pointer; }
+.pp-news-tick > span{ display:flex; flex-direction:column; gap:2px; font-size:14px; }
+.pp-news-tick .pp-sub{ margin:0; font-size:12.5px; }
 .pp-account-btn{
   flex:none; display:inline-grid; place-items:center; width:44px; height:44px; padding:0; border-radius:50%;
   border:2px solid var(--gold-bright); background:var(--gold); color:#061a11; font-weight:800; font-size:15px; cursor:pointer;

@@ -506,7 +506,10 @@ export function createSupabaseStore(config) {
         .select("user_id, first_name, last_name, favorite_team, bio, color_schemes, created_at")
         .eq("user_id", u.user.id).maybeSingle();
       if (error) return null;
-      return profileFromRow(data);
+      /* The leagues-open tick box lives with the email switches; a database without
+       * the column yet reads as unticked. */
+      const { data: prefs } = await sb.from("notification_prefs").select("site_news").eq("user_id", u.user.id).maybeSingle();
+      return profileFromRow({ ...data, news_emails: prefs?.site_news === true });
     },
     saveProfile: async (profile) => {
       const r = await callWithAccount("saveProfile", { profile });
@@ -588,7 +591,23 @@ export function createSupabaseStore(config) {
         return { ok: false };
       }
     },
-    adminPreviews: () => callWithAccount("adminPreviews", {}),
+    /* The site's traffic (2026-12-20): every page shown, signed out too, like the
+     * previews. Fire and forget. */
+    pageViewed: async (view) => {
+      try {
+        /* Asked fresh rather than read from `accountToken`, which is still empty on the
+         * first page while the session loads - that would count every returning player's
+         * homepage visit as a stranger's. */
+        const { data } = await sb.auth.getSession();
+        const token = data?.session?.access_token ?? null;
+        await fetch(apiPath, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "pageViewed", params: { ...view, ...(token ? { accountToken: token } : {}) } }),
+        });
+      } catch { /* a count, not a feature */ }
+    },
+    adminTraffic: () => callWithAccount("adminTraffic", {}),
     adminFeedback: (show = "new") => callWithAccount("adminFeedback", { show }),
     adminSavedCopies: (query = "") => callWithAccount("adminSavedCopies", { query }),
     adminRestoreCopy: (snapshotId) => callWithAccount("adminRestoreCopy", { snapshotId }),

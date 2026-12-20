@@ -40,6 +40,8 @@ import * as adminConsole from "../server/adminConsole.js";
 import * as profiles from "../server/profiles.js";
 import * as feedback from "../server/feedback.js";
 import * as previews from "../server/previews.js";
+import * as traffic from "../server/traffic.js";
+import { sendLeaguesOpenNews } from "../server/news.js";
 import * as usage from "../server/usage.js";
 import * as safetyNet from "../server/safetyNet.js";
 import { finalizeCurrentPeriod } from "../src/engine/standings.js";
@@ -4883,7 +4885,7 @@ gate()("site admin: the admin console", () => {
       feedback.adminFeedback(db, { accountToken: token }),
       feedback.adminFeedbackDone(db, { accountToken: token, id: "00000000-0000-0000-0000-000000000000" }),
       usage.adminUsage(db, { accountToken: token }),
-      previews.adminPreviews(db, { accountToken: token }),
+      traffic.adminTraffic(db, { accountToken: token }),
     ];
     for (const r of await Promise.all(calls(null))) expect(r.status).toBe(403);
 
@@ -4971,12 +4973,75 @@ gate()("site admin: the admin console", () => {
     const { count } = await db.from("preview_opens").select("id", { count: "exact", head: true }).eq("visitor", "device-aaaa1111");
     expect(count).toBe(30);
 
-    const r = await previews.adminPreviews(db, { accountToken: token });
+    const r = await traffic.adminTraffic(db, { accountToken: token });
     expect(r.status).toBe(200);
-    expect(r.body.games.season).toEqual({ total: 30, thisWeek: 30, devices: 1, signedOut: 30 });
-    expect(r.body.games.lastdigit).toEqual({ total: 1, thisWeek: 1, devices: 1, signedOut: 0 });
-    expect(r.body.all).toMatchObject({ total: 32, devices: 2 });
+    expect(r.body.previews.season).toEqual({ total: 30, thisWeek: 30, devices: 1, signedOut: 30 });
+    expect(r.body.previews.lastdigit).toEqual({ total: 1, thisWeek: 1, devices: 1, signedOut: 0 });
     await db.from("preview_opens").delete().not("id", "is", null);
+  });
+
+  /* The Traffic tab (Scott, 2026-12-20): every page shown, signed out too. */
+  it("counts page views signed out and in, keeps a league only on a league page, and reports them without the admins", async () => {
+    await db.from("page_views").delete().not("id", "is", null);
+    const token = await asAdmin();
+    const who = await accountFor("traffic-visitor@example.test");
+    expect((await traffic.logPageView(db, { page: "nowhere", visitor: "device-cccc3333" })).status).toBe(400);
+    expect((await traffic.logPageView(db, { page: "home", visitor: "device-cccc3333", source: "facebook" })).status).toBe(200);
+    expect((await traffic.logPageView(db, { page: "league", leagueId, visitor: "device-dddd4444", accountToken: who.token })).status).toBe(200);
+    expect((await traffic.logPageView(db, { page: "home", leagueId, visitor: "device-dddd4444", accountToken: who.token })).status).toBe(200);
+    // The admin's own visit is stored but never counted.
+    expect((await traffic.logPageView(db, { page: "league", leagueId, visitor: "device-admin999", accountToken: token })).status).toBe(200);
+
+    const { data: rows } = await db.from("page_views").select("page, league_id, signed_in, user_id, source").order("created_at");
+    expect(rows[0]).toEqual({ page: "home", league_id: null, signed_in: false, user_id: null, source: "facebook" });
+    expect(rows[1]).toEqual({ page: "league", league_id: leagueId, signed_in: true, user_id: who.userId, source: null });
+    expect(rows[2].league_id).toBeNull();
+
+    const r = await traffic.adminTraffic(db, { accountToken: token });
+    expect(r.status).toBe(200);
+    expect(r.body.week).toMatchObject({ visits: 3, devices: 2, homeVisits: 2, homeSignedOut: 1, leagueOpens: 1 });
+    expect(r.body.sources).toEqual([{ source: "facebook", visits: 1, devices: 1 }]);
+    expect(r.body.leagues).toEqual([expect.objectContaining({ leagueId, opens: 1, devices: 1 })]);
+    await db.from("page_views").delete().not("id", "is", null);
+  });
+
+  /* "Email me when new leagues open" (Scott, 2026-12-20). */
+  it("keeps the leagues-open tick off until ticked, and sends its email once a year to who ticked it before June 1", async () => {
+    const who = await accountFor("news-reader@example.test");
+    const late = await accountFor("news-late@example.test");
+    await db.from("notification_prefs").delete().in("user_id", [who.userId, late.userId]);
+
+    let r = await profiles.saveProfile(db, { accountToken: who.token, profile: { firstName: "Lee", lastName: "Park" } });
+    expect(r.body.profile.news_emails).toBe(false);
+    const may = Date.parse("2027-05-10T12:00:00Z");
+    r = await profiles.saveProfile(db, { accountToken: who.token, profile: { newsEmails: true }, now: may });
+    expect(r.status).toBe(200);
+    expect(r.body.profile.news_emails).toBe(true);
+    expect(r.body.profile.first_name).toBe("Lee"); // the name is untouched
+    // Saving it on again later does not move when it was ticked.
+    await profiles.saveProfile(db, { accountToken: who.token, profile: { newsEmails: true }, now: Date.parse("2027-06-10T12:00:00Z") });
+    const { data: pref } = await db.from("notification_prefs").select("site_news, site_news_at").eq("user_id", who.userId).single();
+    expect(pref.site_news).toBe(true);
+    expect(Date.parse(pref.site_news_at)).toBe(may);
+    // Ticked after June 1: they can see leagues are open for themselves.
+    await profiles.saveProfile(db, { accountToken: late.token, profile: { newsEmails: true }, now: Date.parse("2027-06-05T12:00:00Z") });
+
+    const env = { NOTIFY_SIGNING_SECRET: "s".repeat(32) }; // no NOTIFY_FROM: captured, not sent
+    expect((await sendLeaguesOpenNews(db, { now: Date.parse("2027-05-31T12:00:00Z"), env })).due).toBe(false);
+    const june = Date.parse("2027-06-08T12:00:00Z");
+    const first = await sendLeaguesOpenNews(db, { now: june, env });
+    expect(first).toMatchObject({ due: true, year: 2027 });
+    const { data: after } = await db.from("notification_prefs").select("user_id, news_sent_year").in("user_id", [who.userId, late.userId]);
+    expect(after.find((x) => x.user_id === who.userId).news_sent_year).toBe(2027);
+    expect(after.find((x) => x.user_id === late.userId).news_sent_year).toBeNull();
+    // A second hour sends nobody it already sent.
+    const again = await sendLeaguesOpenNews(db, { now: june + 3600000, env });
+    expect(again.claimed ?? 0).toBe(0);
+
+    // Unticked, they are off the list.
+    r = await profiles.saveProfile(db, { accountToken: who.token, profile: { newsEmails: false } });
+    expect(r.body.profile.news_emails).toBe(false);
+    await db.from("notification_prefs").delete().in("user_id", [who.userId, late.userId]);
   });
 
   /* The Usage tab (2026-12-19). */

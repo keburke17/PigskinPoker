@@ -409,6 +409,27 @@ gate()("RLS: profiles and league_members", () => {
     await secret.from("preview_opens").delete().eq("visitor", "must-never-leak");
   });
 
+  it("nobody reads or writes page views from a browser", async () => {
+    const { error: seedError } = await secret.from("page_views").insert({ page: "home", visitor: "must-never-leak" });
+    expect(seedError).toBeNull();
+    for (const c of [anon, clientA]) {
+      const { data, error } = await c.from("page_views").select("*");
+      expect(error ? true : data.length === 0).toBe(true);
+      await c.from("page_views").insert({ page: "home", visitor: "straight-in" });
+    }
+    const { data: written } = await secret.from("page_views").select("id").eq("visitor", "straight-in");
+    expect(written).toEqual([]);
+    await secret.from("page_views").delete().eq("visitor", "must-never-leak");
+  });
+
+  it("a person reads their own leagues-open tick and cannot set it from a browser", async () => {
+    await secret.from("notification_prefs").upsert({ user_id: userA.id, site_news: false }, { onConflict: "user_id" });
+    await clientA.from("notification_prefs").update({ site_news: true }).eq("user_id", userA.id);
+    const { data } = await clientA.from("notification_prefs").select("site_news").eq("user_id", userA.id).single();
+    expect(data.site_news).toBe(false);
+    await secret.from("notification_prefs").delete().eq("user_id", userA.id);
+  });
+
   it("a signed-in person cannot write their own profile - names go through the server", async () => {
     await clientA.from("profiles").update({ first_name: "Hacked" }).eq("user_id", userA.id);
     const { data } = await secret.from("profiles").select("first_name").eq("user_id", userA.id).single();
