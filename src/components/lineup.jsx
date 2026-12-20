@@ -26,16 +26,11 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
-  LINEUP_LOCK,
   STARTER_SLOTS,
   abbrFor,
-  formatKickoff,
   getPlayer,
   isPlayerLocked,
-  kickoffsFor,
-  lineupLockMode,
   lineupMoveTargets,
-  lockTimeFor,
   playerSeasonAverage,
 } from "../engine/index.js";
 import { useNow } from "../hooks/useNow.js";
@@ -207,7 +202,6 @@ export function LineupEditor({ state, team, onSwap, onMoveStarter, showStats }) 
 
   return (
     <div>
-      <LineupLockNote state={state} now={now} />
       {STARTER_SLOTS.map((slot) => row({ area: "starter", slot }, slot))}
       <BenchHeading />
       {roster.bench.map((_, index) => row({ area: "bench", index }, "bn" + index))}
@@ -306,46 +300,12 @@ function MoveMessage({ message, nameOf }) {
   );
 }
 
-/* What this league's rule is, said once at the top rather than on every row.
- *
- * Worth the line because the two policies feel completely different to play under, and
- * a manager who thinks he has until Sunday when the league locked on Thursday finds out
- * by losing a week. */
-export function LineupLockNote({ state, now = Date.now() }) {
-  const mode = lineupLockMode(state);
-  const kickoffs = kickoffsFor(state);
-  const at = lockTimeFor(mode, kickoffs, null);
-
-  if (mode === LINEUP_LOCK.WEEKLY) {
-    if (!at) {
-      return (
-        <p className="pp-sub" style={{ marginBottom: 10 }}>
-          Lineups lock at this week's first kickoff. Kickoff times have not been read for
-          this week yet, so nothing is locked on the clock - ask your commissioner.
-        </p>
-      );
-    }
-    const locked = Number(now) >= Date.parse(at);
-    return (
-      <p className="pp-sub" style={{ marginBottom: 10 }}>
-        {locked
-          ? "Lineups locked at " + formatKickoff(at) + " - this league locks every lineup at the week's first kickoff."
-          : "Every lineup locks at " + formatKickoff(at) + " (this week's first kickoff)."}
-      </p>
-    );
-  }
-
-  return (
-    <p className="pp-sub" style={{ marginBottom: 10 }}>
-      {Object.keys(kickoffs).length === 0
-        ? "Each player locks when his game starts. No kickoff times have been read for this week yet, so only the commissioner's locks apply."
-        : "Each player locks when his own game starts - the later games stay changeable."}
-    </p>
-  );
-}
+/* LineupLockNote - "Each player locks when his own game starts" at the top of the
+ * lineup - was deleted 2026-12-19 (Scott: "it just takes up space"). The Rules tab says
+ * when lineups lock, and every row carries its own kickoff and LOCKED pill. */
 
 /* SlotLockHint - "Locks Sun 1:00 PM (Detroit Lions)" under every gametime row - was
  * deleted with issue #33. The roster row itself now carries each player's kickoff
  * (src/components/roster.jsx), which under `gametime` IS the moment that slot closes,
- * and LineupLockNote above says once what the league locks on. Three sayings of one
+ * and the Rules tab says once what the league locks on. Three sayings of one
  * fact was two too many on a phone. */
