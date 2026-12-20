@@ -526,7 +526,7 @@ export function LandingScreen({
                       </p>
                     ) : null}
                     <p className="pp-sub" style={{ marginTop: 0 }}>
-                      <strong>The standings points and playoffs are fixed once Week 1 is dealt</strong>, so
+                      <strong>The standings points and playoffs are fixed once {seasonStartWeek ? "Week " + seasonStartWeek : "the first week"} is dealt</strong>, so
                       nobody is paid differently or moved in or out of the playoffs partway through.
                       Until then you can change them on your Commish tab.
                     </p>

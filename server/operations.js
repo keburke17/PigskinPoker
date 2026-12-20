@@ -4391,7 +4391,7 @@ export async function setStandingsLadder(db, { leagueId, token, kind, custom }) 
     season_id: ctx.rows.seasons[0].id,
     period_id: ctx.period?.id ?? null,
     type: "rules",
-    text: "The commissioner set the standings points: " + out.words + ". They are fixed once Week 1 is dealt.",
+    text: "The commissioner set the standings points: " + out.words + ". They are fixed once the first week is dealt.",
   });
   return good({ view: await freshView(db, leagueId, ctx) });
 }

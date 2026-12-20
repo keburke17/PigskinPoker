@@ -124,7 +124,7 @@ export function StandingsLadderPanel({ state, onSave, anyTime = false }) {
           <strong>{LADDER_LABELS[current]}</strong>: {ladder.join(", ")} (1st {ARROW} last).
         </p>
         <p className="pp-sub" style={{ margin: 0 }}>
-          Fixed for the season now that Week 1 has been dealt, so every week is paid the
+          Fixed for the season now that the first week has been dealt, so every week is paid the
           same way.
         </p>
       </div>
@@ -148,7 +148,7 @@ export function StandingsLadderPanel({ state, onSave, anyTime = false }) {
         What each finishing place is worth every week.{" "}
         {anyTime
           ? "Changing it mid-season only changes weeks not yet scored."
-          : "You can change this until Week 1 is dealt. After that it is fixed for the season."}
+          : "You can change this until the first week is dealt. After that it is fixed for the season."}
       </p>
       <StandingsLadderPicker
         kind={kind} custom={custom} places={places}

@@ -372,7 +372,7 @@ export function CommScoringExplainer({ state }) {
         {teamCount === 0 ? " That assumes a full league - the real ladder follows the teams in it at the first deal." : ""}
       </p>
       <ul className="pp-rule-list">
-        <li><strong>Fixed once Week 1 is dealt.</strong> Every week of the season is paid the same way.</li>
+        <li><strong>Fixed once the first week is dealt.</strong> Every week of the season is paid the same way.</li>
         <li><strong>Ties share the higher value.</strong> Two teams level for 2nd are both 2nd and both paid the 2nd-place number; the next team is 4th.</li>
         <li><strong>The season table sums standings points, not raw scores.</strong> Three narrow wins beat one enormous one.</li>
         <li><strong>The playoff bracket is seeded off that total</strong>, with six tiebreakers behind it. The Rules tab lists them in order.</li>
@@ -518,7 +518,7 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
           {fixedSpan ? " That is " + fixedSpan.rounds + " round" + (fixedSpan.rounds === 1 ? "" : "s") + " of football." : ""}
         </p>
         <p className="pp-sub" style={{ margin: 0 }}>
-          Fixed for the season now that Week 1 has been dealt, so nobody is moved in or out
+          Fixed for the season now that the first week has been dealt, so nobody is moved in or out
           of the playoffs by a change partway through.
         </p>
       </div>
@@ -550,7 +550,7 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
         <p className="pp-sub">
           {started
             ? "The season has started without a playoff week, so you can still set one - once. "
-            : "Fixed once Week 1 is dealt. "}
+            : "Fixed once the first week is dealt. "}
           The week of the NFL season, not this league's own count.
           {currentWeek ? " The league is playing NFL week " + currentWeek + " right now." : ""}
         </p>
@@ -568,7 +568,7 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
           }}
         />
         <p className="pp-sub">
-          {bracketFixed ? "Fixed for the season now that Week 1 has been dealt. " : ""}
+          {bracketFixed ? "Fixed for the season now that the first week has been dealt. " : ""}
           The top N by season standings. This league has {state.teams.length} team{state.teams.length === 1 ? "" : "s"}.
         </p>
       </div>
@@ -1157,7 +1157,7 @@ export function CommSetupScreen(props) {
           the first week is dealt.{" "}
           {isTable(props.state)
             ? "Scoring changes from the next week dealt."
-            : <><strong>The standings points and the playoff settings are fixed once Week 1 is dealt</strong>, so every team plays the whole season under the same rules. Scoring changes from the next week dealt.</>}
+            : <><strong>The standings points and the playoff settings are fixed once the first week is dealt</strong>, so every team plays the whole season under the same rules. Scoring changes from the next week dealt.</>}
         </p>
       </div>
       {isTable(props.state) ? null : <StandingsLadderPanel state={props.state} onSave={props.onSaveStandingsLadder} />}
