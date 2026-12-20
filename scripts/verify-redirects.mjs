@@ -2,7 +2,7 @@
 /* Prove where a sign-in link will actually SEND somebody.
  *
  *   VITE_SUPABASE_URL=https://<ref>.supabase.co \
- *     npm run verify:redirects -- https://pigskin.ballsohard.org
+ *     npm run verify:redirects -- https://www.week2week.games
  *
  * WHY THIS EXISTS. Two dashboard settings decide whether a magic link lands on the app
  * or somewhere useless, and neither one announces that it is wrong:

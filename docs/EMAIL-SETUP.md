@@ -159,9 +159,9 @@ of them announces itself.
 
 ### Site URL
 
-The single canonical address people actually use. For this deployment, as of 2026-08-20:
+The single canonical address people actually use. For this deployment, as of 2026-12-19:
 
-- **Site URL**: `https://pigskin.ballsohard.org` - `https`, no trailing slash.
+- **Site URL**: `https://www.week2week.games` - `https`, no trailing slash.
 
 Three things consult it. Nothing else does:
 
@@ -192,7 +192,9 @@ bug sent someone looking; on a longer-lived project it would sit there indefinit
 The allow-list. An address that is not on it is rejected outright, and the failure looks
 like a broken link rather than a misconfiguration - so be generous.
 
-- `https://pigskin.ballsohard.org/**`
+- `https://www.week2week.games/**`
+- `https://week2week.games/**`
+- `https://pigskin.ballsohard.org/**` - kept on purpose, as is the next one
 - `https://pigskinpoker.netlify.app/**` - kept on purpose; see the domain move below
 
 **The wildcard is not optional.** A sign-in link returns people to the page they left, and
@@ -229,7 +231,7 @@ project.
 ### Check both, without sending anything
 
 ```bash
-npm run verify:redirects -- https://pigskin.ballsohard.org
+npm run verify:redirects -- https://www.week2week.games
 ```
 
 It asks the auth server to verify a token that was never valid and reads where the
@@ -244,12 +246,13 @@ of it true about the wrong project. The script now refuses that combination inst
 answering it. To aim it at the hosted project:
 
 ```bash
-VITE_SUPABASE_URL=https://<project-ref>.supabase.co npm run verify:redirects -- https://pigskin.ballsohard.org
+VITE_SUPABASE_URL=https://<project-ref>.supabase.co npm run verify:redirects -- https://www.week2week.games
 ```
 
 ### Moving to a new domain
 
-Done on 2026-08-20, from `pigskinpoker.netlify.app` to `pigskin.ballsohard.org`. The
+Done on 2026-08-20, from `pigskinpoker.netlify.app` to `pigskin.ballsohard.org`, and again
+on 2026-12-19, to `www.week2week.games` (`docs/DEPLOYMENT.md` has that one's DNS). The
 order matters more than the values do.
 
 1. **Set Site URL to the address that works TODAY**, before anything else. For the rest of
@@ -303,10 +306,12 @@ not signed in at the new one. No dashboard mentions this and no test can catch i
 unannounced, "the site moved and now it wants your email again" is precisely what a
 phishing message looks like.
 
-Finally, check the sending domain still agrees with the site. Here it already did: mail
+Finally, check the sending domain still agrees with the site. In August it already did: mail
 comes from `mail.ballsohard.org` (section 1), so the move made the URL and the
 from-address match rather than pulling them apart. If yours would not, that is a separate
-change with its own DNS wait - do not do both in one sitting.
+change with its own DNS wait - do not do both in one sitting. **Since December it does not
+agree, on purpose**: the site is `www.week2week.games` and both senders are still on
+`ballsohard.org`, so that domain must stay registered.
 
 ---
 

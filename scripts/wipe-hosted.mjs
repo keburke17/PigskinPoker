@@ -273,7 +273,7 @@ const NEXT_STEPS =
   "   automatically - these are the steps that make it a season:\n" +
   "  ------------------------------------------------------------------\n" +
   "\n" +
-  "   1. Sign in at https://pigskin.ballsohard.org and press Create A\n" +
+  "   1. Sign in at https://www.week2week.games and press Create A\n" +
   "      League. Whoever creates it is its commissioner. There is no\n" +
   "      bootstrap script and no code to type.\n" +
   "\n" +

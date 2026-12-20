@@ -68,7 +68,7 @@ const env = {
   RESEND_API_KEY: file.RESEND_API_KEY,
   NOTIFY_FROM: file.NOTIFY_FROM,
   NOTIFY_SIGNING_SECRET: file.NOTIFY_SIGNING_SECRET || "preview-only-secret-not-for-sending",
-  SITE_URL: file.SITE_URL || "https://pigskin.ballsohard.org",
+  SITE_URL: file.SITE_URL || "https://www.week2week.games",
 };
 
 if (!preview) {

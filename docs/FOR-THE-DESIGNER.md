@@ -103,7 +103,7 @@ the All-In Antlers.
 
 There is one screen that is yours rather than any league's, at **/admin**. Locally that is
 <http://localhost:5173/admin>; on the real site it is
-<https://pigskin.ballsohard.org/admin>. An **Admin** button appears in the row of tabs when
+<https://www.week2week.games/admin>. An **Admin** button appears in the row of tabs when
 you are signed in as somebody who is allowed to see it.
 
 It lists the 32 NFL teams with one head coach each, and you can correct any of them.
@@ -208,7 +208,7 @@ Three different things, in order:
 2. **Pushing / a pull request.** Uploads the branch to GitHub so it exists somewhere other
    than your laptop, and Kyle can look at it. Still not live.
 3. **Merging.** *This publishes.* A minute or two later
-   <https://pigskin.ballsohard.org> is running your change, for everybody.
+   <https://www.week2week.games> is running your change, for everybody.
 
 Claude has been told to tell you which of the three it is about to do, and to say out loud
 when something is going live. If you are ever unsure, ask "is this live?" - it can check.
