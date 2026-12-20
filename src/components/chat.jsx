@@ -655,8 +655,8 @@ function shortLine(player, row) {
   return parts.length ? parts.join(", ") : "0 yds";
 }
 
-/* Who had him that week: the manager's name, BN if he sat on the bench. FA for a week the
- * league played with him on nobody's roster; a dash for a week before the league began. */
+/* Who had him that week: the manager's name, BN if he sat on the bench, otherwise FA -
+ * weeks before the league began included (Scott, 2026-12-20: nobody had him either way). */
 function HadHim({ state, row, ownerNames }) {
   if (row.holders.length) {
     return row.holders.map((h, i) => (
@@ -665,7 +665,7 @@ function HadHim({ state, row, ownerNames }) {
       </span>
     ));
   }
-  return row.inLeague ? <span className="pp-ps-fa">FA</span> : <span className="pp-ps-none">-</span>;
+  return <span className="pp-ps-fa">FA</span>;
 }
 
 function SeasonRow({ state, player, row, upcoming, ownerNames }) {

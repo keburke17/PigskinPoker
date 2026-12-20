@@ -1904,7 +1904,6 @@
 .pp-ps-had{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .pp-ps-bn{ margin-left:4px; font-size:9.5px; font-weight:800; letter-spacing:.05em; padding:0 4px; border-radius:4px; background:var(--surface-3); color:var(--text-dim); vertical-align:1px; }
 .pp-ps-fa{ font-weight:700; color:var(--text-faint); }
-.pp-ps-none{ color:var(--text-faint); }
 .pp-ps-bye td{ color:var(--text-faint); font-weight:700; letter-spacing:.06em; }
 .pp-ps-divider td{ padding:12px 3px 5px; font-size:10.5px; font-weight:800; letter-spacing:.1em; color:var(--text-dim); }
 .pp-ps-next .pp-ps-stats{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
