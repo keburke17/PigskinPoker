@@ -82,7 +82,7 @@ export const PREVIEWS = {
     SCORE,
     {
       head: "Climb the standings, win the playoffs",
-      text: "Each week the top score takes the most standings points - in a 10-team league, 10 for first down to 1 for last - so every week counts, even a bad one. Points add up all season, and the top teams go to the playoffs to crown a champion.",
+      text: "Every week your finish earns standings points - the higher you finish, the more you get - so every week counts, even a bad one. They add up all season, and the top teams go to the playoffs to crown a champion. 2 to 12 teams.",
       draw: <StandingsScreen />,
     },
   ],
@@ -92,7 +92,7 @@ export const PREVIEWS = {
     SCORE,
     {
       head: "Win the week, stack the dubs",
-      text: "The top score of the week takes the win. Join any time, even mid-season, and sit in or sit out any week - your spot is kept. The Leaderboard counts every win.",
+      text: "The top score of the week takes the win. Join any time, even mid-season, and sit in or sit out any week - your spot is kept. The Leaderboard counts every win. 2 to 12 players.",
       draw: <WeekScreen />,
     },
   ],
