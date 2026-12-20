@@ -26,6 +26,7 @@ import {
   getPlayer,
   liveGameOn,
   liveStatsOn,
+  shortGameStatus,
   projectCurrentPeriod,
   showingLive,
   withLiveStats,
@@ -129,9 +130,12 @@ describe("matching a provider row to a player", () => {
 });
 
 describe("the coach's live result", () => {
-  it("counts the current lead, and nothing before kickoff", () => {
-    expect(provisionalResult({ state: "in_progress", score: 14, oppScore: 10 })).toBe("Win");
-    expect(provisionalResult({ state: "in_progress", score: 3, oppScore: 10 })).toBe("Loss");
+  /* Scott, 2026-12-20: a coach scores nothing until his game is over - a lead is not a Win. */
+  it("waits for the final whistle, whoever is ahead", () => {
+    expect(provisionalResult({ state: "in_progress", score: 14, oppScore: 10 })).toBeNull();
+    expect(provisionalResult({ state: "in_progress", score: 3, oppScore: 10 })).toBeNull();
+    expect(provisionalResult({ state: "final", score: 14, oppScore: 10 })).toBe("Win");
+    expect(provisionalResult({ state: "final", score: 3, oppScore: 10 })).toBe("Loss");
     expect(provisionalResult({ state: "final", score: 17, oppScore: 17 })).toBe("Tie");
     expect(provisionalResult({ state: "scheduled", score: 0, oppScore: 0 })).toBeNull();
     expect(provisionalResult(null)).toBeNull();
@@ -199,7 +203,7 @@ describe("the snapshot, as one league's players", () => {
   it("keys lines by the league's own player id and hands the browser no provider ids", () => {
     const out = liveForLeague(snapshot, players);
     expect(out.lines).toEqual({ p_qb: { passYards: 100, passTds: 1, rushYards: 0, rushTds: 0, recYards: 0, recTds: 0 } });
-    expect(out.teams["Buffalo Bills"]).toMatchObject({ result: "Loss", status: "3rd Quarter" });
+    expect(out.teams["Buffalo Bills"]).toMatchObject({ result: null, status: "3rd Quarter", score: 10, oppScore: 14 });
     expect(JSON.stringify(out)).not.toContain("G1");
     expect(out.readAt).toBe("2026-12-06T19:00:00Z");
   });
@@ -303,7 +307,10 @@ describe("the overlay - display only", () => {
     const { s, live } = scene();
     setStats(s, "team_0", { QB: { passYards: "50", passTds: "0" }, Coach: { result: "Loss" } });
     const shown = withLiveStats(s, live);
-    expect(shown).toBe(s); // nothing left to add
+    expect(shown.statsEntry).toBe(s.statsEntry); // nothing left to add
+    expect(showingLive(shown)).toBe(false);
+    /* The game still rides along, for the row's scoreboard (Scott, 2026-12-20). */
+    expect(shown._meta.liveGames).toEqual(live.teams);
     expect(shown.statsEntry.team_0.QB.passYards).toBe("50");
     expect(shown.statsEntry.team_0.Coach.result).toBe("Loss");
   });
@@ -413,5 +420,57 @@ describe("live numbers on the bench", () => {
     const pills = (el) => (renderToStaticMarkup(el).match(/pp-live-pill/g) || []).length;
     expect(pills(React.createElement(RosterGridTab, { state: shown, myTeam: mine }))).toBe(4); // QB, Coach, two bench
     expect(pills(React.createElement(AllRostersTab, { state: shown, myTeam: mine }))).toBe(4);
+  });
+});
+
+/* Scott, 2026-12-20 (live-tracker mockups, option B): once a player's game is on, his
+ * row shows the game - a small scoreboard with both teams, the score and the quarter - in
+ * place of the kickoff; once it is over it says "Final"; and LIVE shows only while the
+ * game is being played. */
+describe("the game on the row", () => {
+  function gameScene(state) {
+    const { s, qb, coach, live } = scene();
+    live.teams = {
+      [qb.team]: { state, status: state === "final" ? "Final" : "3rd Quarter", opp: "Minnesota Vikings", home: false, score: 17, oppScore: 14, result: provisionalResult({ state, score: 17, oppScore: 14 }) },
+    };
+    return { s, qb, coach, live };
+  }
+  const markup = (shown) => renderToStaticMarkup(React.createElement(AllRostersTab, { state: shown, myTeam: team(shown, "team_0") }));
+
+  it("shortens the feed's status for a row", () => {
+    expect(shortGameStatus("3rd Quarter")).toBe("Q3");
+    expect(shortGameStatus("1st Quarter")).toBe("Q1");
+    expect(shortGameStatus("Halftime")).toBe("Half");
+    expect(shortGameStatus("Q4 - 2:00")).toBe("Q4 - 2:00");
+    expect(shortGameStatus(null)).toBe("");
+  });
+
+  it("draws the scoreboard while the game is on, with LIVE", () => {
+    const { s, live } = gameScene("in_progress");
+    const html = markup(withLiveStats(s, live));
+    expect(html).toContain("pp-scorebug");
+    expect(html).toContain("MIN <b>14</b>");
+    expect(html).toContain("Q3");
+    expect(html).toContain("pp-live-pill");
+  });
+
+  it("says Final once it is over, and the LIVE pill goes", () => {
+    const { s, qb, live } = gameScene("final");
+    const shown = withLiveStats(s, live);
+    expect(shown.statsEntry.team_0.QB.live).toBe(true); // still the feed's numbers...
+    const html = markup(shown);
+    expect(html).not.toContain("pp-scorebug");
+    expect(html).toContain("Final, W 17-14");
+    /* ...but no pill on his row. The coach's team is not in this scene's games. */
+    const qbRow = html.split('title="' + qb.name + '"')[1].split("pp-roster-slot\"")[0];
+    expect(qbRow).not.toContain("pp-live-pill");
+  });
+
+  it("gives a coach nothing while his game is on, and says why", () => {
+    const { s, coach, live } = scene();
+    live.teams = { [coach.team]: { state: "in_progress", status: "2nd Quarter", opp: "Chicago Bears", score: 21, oppScore: 7, result: provisionalResult({ state: "in_progress", score: 21, oppScore: 7 }) } };
+    const shown = withLiveStats(s, live);
+    expect(shown.statsEntry.team_0.Coach).toBeUndefined();
+    expect(markup(shown)).toContain("Scores when the game ends");
   });
 });

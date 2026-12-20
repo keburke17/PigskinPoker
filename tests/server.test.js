@@ -5869,7 +5869,7 @@ gate()("live stats (OQ-42)", () => {
     expect(read.body.on).toBe(true);
     const skillLegacy = (await db.from("players").select("legacy_id").eq("league_id", leagueId).eq("name", sc.skill.name).eq("nfl_team", sc.skill.nfl_team).single()).data.legacy_id;
     expect(read.body.lines[skillLegacy]).toEqual({ passYards: 123, passTds: 1, rushYards: 4, rushTds: 0, recYards: 61, recTds: 0 });
-    expect(read.body.teams[sc.coach.nfl_team]).toMatchObject({ result: "Win", score: 10, oppScore: 3, status: "2nd Quarter" });
+    expect(read.body.teams[sc.coach.nfl_team]).toMatchObject({ result: null, score: 10, oppScore: 3, status: "2nd Quarter" }); // a coach waits for the final (Scott, 2026-12-20)
     expect(JSON.stringify(read.body)).not.toContain(String(sc.skill.external_ids.gsis));
 
     await setLive(false);

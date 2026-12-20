@@ -14,10 +14,12 @@ import {
   formatKickoffDay,
   getPlayer,
   isPlayerLocked,
+  liveGameFor,
   playerGame,
   playerSeasonAverage,
   playerWeekLine,
   recordText,
+  shortGameStatus,
   shortPlayerName,
   teamPeriodScore,
   weekScheduleKnown,
@@ -57,8 +59,16 @@ const DOT = " " + ICON.dot + " ";
  */
 export function slotMetaLine(state, slot, player) {
   if (!player) return null;
+  /* ONCE HIS GAME IS ON, THE ROW SHOWS THE GAME (Scott, 2026-12-20, option B of the
+   * live-tracker mockups). The opponent and kickoff give way to a small TV-style
+   * scoreboard - his team and score, theirs, and the quarter - and once it is over the
+   * line reads "at MIN - Final, W 27-24". Display only, from the live feed; a league
+   * without live stats keeps the plain line. */
+  const liveGame = liveGameFor(state, player);
+  if (liveGame && liveGame.state === "in_progress") return <LiveScoreBug player={player} game={liveGame} />;
   const game = playerGame(state, player);
-  const when = formatKickoffDay(game ? game.at : null);
+  const finished = liveGame && liveGame.state === "final" && liveGame.score != null && liveGame.oppScore != null;
+  const when = finished ? finalText(liveGame) : formatKickoffDay(game ? game.at : null);
   const parts = [];
 
   if (game && game.opp) {
@@ -86,6 +96,36 @@ export function slotMetaLine(state, slot, player) {
       {part}
     </span>
   ));
+}
+
+/* "Final, W 27-24" - his team's score first, whichever side of the field they were on. */
+function finalText(game) {
+  const r = game.score > game.oppScore ? "W" : game.score < game.oppScore ? "L" : "T";
+  return <span className="pp-final">{"Final, " + r + " " + game.score + "-" + game.oppScore}</span>;
+}
+
+/* The mini scoreboard: [DET 17][MIN 14][o Q3]. The team ahead has its score in the
+ * accent colour; the dot pulses (and holds still under reduced motion). */
+export function LiveScoreBug({ player, game }) {
+  const mine = abbrFor(player.team);
+  const theirs = abbrFor(game.opp) || "OPP";
+  const us = game.score != null ? game.score : 0;
+  const them = game.oppScore != null ? game.oppScore : 0;
+  const clock = shortGameStatus(game.status) || "Live";
+  return (
+    <span className="pp-scorebug" aria-label={mine + " " + us + ", " + theirs + " " + them + ", " + clock}>
+      <span className={"pp-scorebug-team pp-scorebug-mine" + (us > them ? " pp-scorebug-lead" : "")}>
+        {mine} <b>{us}</b>
+      </span>
+      <span className={"pp-scorebug-team" + (them > us ? " pp-scorebug-lead" : "")}>
+        {theirs} <b>{them}</b>
+      </span>
+      <span className="pp-scorebug-clock">
+        <span className="pp-scorebug-dot" />
+        {clock}
+      </span>
+    </span>
+  );
 }
 
 /* WHO HE PLAYS FOR, AND WHAT HE PLAYS - "DET | QB" (Scott, 2026-10-19, option A4b).
@@ -213,7 +253,11 @@ export function RosterSlotRow({ slot, player, state, statLine, locked, showStats
  * src/engine/live.js. The Roster Grid's boxes use it too. */
 export function liveGameText(state, player, line) {
   if (!line || !line.live) return null;
-  const game = player && state._meta && state._meta.liveTeams ? state._meta.liveTeams[player.team] : null;
+  /* LIVE means his game is being played NOW (Scott, 2026-12-20). Once it is over the
+   * pill goes, even before the official numbers replace the feed's - the row already
+   * says "Final". A line whose game the feed did not describe keeps the pill. */
+  const game = liveGameFor(state, player);
+  if (game && game.state !== "in_progress") return null;
   const where = game
     ? (game.status || game.state || "") + (game.score != null && game.oppScore != null ? ", " + game.score + "-" + game.oppScore : "")
     : "";
