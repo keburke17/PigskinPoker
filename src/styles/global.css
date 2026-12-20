@@ -480,24 +480,7 @@
   letter-spacing:0.08em; margin:10px 0 8px 0;
 }
 
-/* The account prompt, Phase 3c. An offer, so it is quiet: it sits under the save bar,
-   states one thing, and can be dismissed. */
-.pp-account-bar{
-  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
-  font-size:11.5px; color:var(--text-dim); background:var(--panel-2, rgba(255,255,255,0.03));
-  border:1px solid var(--border-soft); border-radius:var(--radius-sm);
-  padding:7px 10px; margin:6px 0 2px 0;
-}
-/* The league switcher sits in the account bar, so it is sized to it rather than to a form. */
-.pp-league-switch{ width:auto; max-width:100%; font-size:12.5px; padding:5px 8px; }
-.pp-account-bar-good{ border-color:rgba(98,199,140,0.45); color:var(--ok); }
-.pp-account-bar-bad{ border-color:#7a2e29; color:#ffb4a8; }
 
-.pp-savebar{
-  display:flex; align-items:center; justify-content:space-between; gap:10px;
-  font-size:11.5px; color:var(--text-faint); padding: 4px 2px 0 2px;
-}
-.pp-savedot{ width:7px; height:7px; border-radius:50%; display:inline-block; margin-right:6px; }
 
 .pp-empty{ text-align:center; padding: 26px 10px; color:var(--text-faint); font-size:13px; }
 
@@ -587,21 +570,6 @@
 .pp-create-head .pp-game-badge{ width:42px; height:42px; border-radius:10px; }
 
 .pp-badge-role{ font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.6px; color:var(--gold-dim); }
-/* The team name and the settings gear beside it (Scott, 2026-11-16, "kind of like how
- * Yahoo fantasy has it"). The gear is 30px to look at and 44px to hit: the ::before
- * reaches past it, so a thumb finds it without the header growing a pixel. */
-.pp-role-row{ display:flex; align-items:center; gap:4px; flex-wrap:wrap; min-height:30px; }
-/* Since 2026-12-15 a gold-edged pill that says Settings (Scott: "make more visible"). */
-.pp-team-gear{
-  position:relative; flex:none; display:inline-flex; align-items:center; gap:5px;
-  height:30px; padding:0 11px 0 9px; margin:-4px 0 -4px 6px;
-  border:1px solid var(--gold-dim); border-radius:15px; background:var(--surface-2);
-  color:var(--gold-bright); cursor:pointer; font:700 12px var(--font-body); letter-spacing:0.2px;
-  text-transform:none;
-}
-.pp-team-gear::before{ content:""; position:absolute; inset:-7px; }
-.pp-team-gear:hover{ color:var(--gold-bright); background:var(--surface-3); border-color:var(--gold); }
-.pp-team-gear:focus-visible{ outline:2px solid var(--gold-bright); outline-offset:1px; }
 .pp-settings{ max-width:480px; }
 .pp-settings-section + .pp-settings-section{ margin-top:18px; padding-top:16px; border-top:1px solid var(--border); }
 .pp-settings-row{ display:flex; gap:8px; }
@@ -1159,9 +1127,6 @@
  * does not read as a button next to Home (Scott, 2026-11-08, option A). */
 /* The game's name on the header eyebrow, every game: PIGSKIN POKER . GRAB BAG . WEEKLY.
    --gold is each game's own (red under .ld-theme), so no colour is decided here. */
-.pp-eyebrow-row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.pp-eyebrow-dot{ width:4px; height:4px; border-radius:50%; background:var(--border); flex:none; }
-.pp-eyebrow-game{ color:var(--gold); }
 
 .ld-stack{ display:flex; flex-direction:column; gap:14px; }
 .ld-stack-tight{ display:flex; flex-direction:column; gap:8px; }
@@ -1636,6 +1601,8 @@
 .pp-track{ margin:8px 0 2px; }
 .pp-track-line{ display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:11px; font-weight:700; color:var(--text-dim); margin-bottom:5px; font-variant-numeric:tabular-nums; }
 .pp-track-line b{ color:var(--gold-bright); }
+.pp-track-left{ display:inline-flex; align-items:center; gap:8px; min-width:0; }
+.pp-track-left .pp-mode-badge{ vertical-align:0; margin-left:0; font-size:9px; letter-spacing:1.3px; padding:3px 6px; }
 .pp-track-ticks{ display:grid; gap:2px; }
 .pp-track-tick{ display:block; height:6px; border-radius:2px; background:var(--surface-3); }
 .pp-track-tick.done{ background:var(--gold-dim); }
@@ -1975,3 +1942,73 @@
 .pp-link{ background:none; border:0; padding:0; color:var(--gold-bright); text-decoration:underline; cursor:pointer; font:inherit; }
 .pp-owner-tap{ background:none; border:0; padding:0; font:inherit; color:inherit; text-align:left; cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; }
 .pp-owner.pp-owner-tap{ display:block; }
+
+/* THE TOP OF A LEAGUE'S SCREEN (Scott, 2026-12-20) - src/components/leagueHeader.jsx.
+ * Three rows: the league name (tap it to change league) and your initials, the week line,
+ * and every tab across the phone at once. Variables only, so every colour scheme and Last
+ * Digit's cream look carry it. Every control is at least 44px to hit. */
+.pp-hdr{ position:relative; }
+.pp-hdr-top{ display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:48px; }
+.pp-hdr-league{
+  display:flex; align-items:center; gap:8px; min-width:0; min-height:44px; padding:0;
+  border:0; background:transparent; color:var(--text); cursor:pointer; text-align:left;
+}
+.pp-hdr-league-name{
+  font-family:var(--font-display); font-weight:700; font-size:clamp(17px, 5vw, 24px);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;
+}
+.pp-hdr-chevron{ flex:none; color:var(--text-dim); }
+.pp-hdr-league:focus-visible, .pp-hdr-avatar:focus-visible, .pp-tab:focus-visible, .pp-hdr-menu-item:focus-visible{ outline:2px solid var(--gold-bright); outline-offset:2px; }
+.pp-hdr-avatar{
+  position:relative; flex:none; width:44px; height:44px; border-radius:50%;
+  border:2px solid var(--gold-dim); background:var(--gold); color:var(--sn-ink, #061a11);
+  font:800 15px var(--font-body); cursor:pointer;
+}
+.ld-theme .pp-hdr-avatar{ color:var(--ld-ink-on-red); }
+.pp-hdr-avatar-dot{ position:absolute; top:-1px; right:-1px; width:12px; height:12px; border-radius:50%; background:#e0554a; border:2px solid var(--bg); }
+.pp-hdr .pp-track{ margin:2px 0 4px; }
+.pp-hdr-scrim{ position:fixed; inset:0; z-index:50; border:0; padding:0; background:rgba(0,0,0,0.45); cursor:default; }
+.pp-hdr-menu{
+  position:absolute; z-index:51; top:52px; width:min(300px, calc(100vw - 20px)); padding:6px 0;
+  border-radius:14px; background:var(--surface-2); border:1px solid var(--border);
+  box-shadow:0 14px 40px rgba(0,0,0,0.45); overflow:hidden;
+}
+.pp-hdr-menu-left{ left:0; }
+.pp-hdr-menu-right{ right:0; padding-top:0; }
+.pp-hdr-menu-label{ padding:8px 16px 4px; font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--text-dim); }
+.pp-hdr-menu-item{
+  display:flex; align-items:center; gap:12px; width:100%; min-height:48px; padding:6px 16px;
+  border:0; background:transparent; color:var(--text); cursor:pointer; text-align:left;
+  font:600 15px var(--font-body);
+}
+.pp-hdr-menu-item:hover{ background:var(--surface-3); }
+.pp-hdr-menu-text{ flex:1; min-width:0; }
+.pp-hdr-menu-text small{ display:block; font-size:12px; font-weight:500; color:var(--text-dim); }
+.pp-hdr-menu-icon{ flex:none; display:inline-flex; color:var(--gold-bright); }
+.pp-hdr-menu-tick{ flex:none; color:var(--gold); font-weight:800; }
+.pp-hdr-menu-accent{ color:var(--gold-bright); }
+.pp-hdr-menu-quiet, .pp-hdr-menu-quiet .pp-hdr-menu-icon{ color:var(--text-dim); font-weight:500; }
+.pp-hdr-menu-rule{ height:1px; background:var(--border); margin:4px 0; }
+.pp-hdr-me{ display:flex; align-items:center; gap:12px; padding:14px 16px; margin-bottom:4px; background:var(--surface); border-bottom:1px solid var(--border); }
+.pp-hdr-me-lines{ display:flex; flex-direction:column; min-width:0; }
+.pp-hdr-me-lines strong{ font-size:16px; overflow-wrap:anywhere; }
+.pp-hdr-me-role{ font-size:12.5px; font-weight:700; color:var(--gold-bright); }
+.pp-hdr-me-email{ font-size:12px; color:var(--text-dim); overflow-wrap:anywhere; }
+.pp-tabs{ display:grid; gap:2px; padding:6px 0 2px; }
+.pp-tab{
+  min-width:0; min-height:50px; padding:5px 0 4px; border-radius:10px;
+  border:1px solid var(--border-soft, var(--border)); background:var(--surface); color:var(--text-dim);
+  font:700 clamp(9px, calc((100vw - 40px) / 34), 12.5px) var(--font-body); letter-spacing:-0.3px; cursor:pointer;
+}
+.pp-tab.active{ background:var(--gold); border-color:var(--gold-dim); color:var(--sn-ink, #1c1a08); }
+.ld-theme .pp-tab.active{ color:var(--ld-ink-on-red); }
+.pp-tab-icon{ position:relative; display:flex; justify-content:center; margin-bottom:2px; }
+.pp-tab-label{ display:block; white-space:nowrap; overflow:hidden; text-overflow:clip; }
+.pp-tab-count{
+  position:absolute; top:-6px; left:calc(50% + 6px); min-width:16px; padding:0 4px; border-radius:8px;
+  background:#e0554a; color:#fff; font-size:10px; font-weight:800; line-height:16px; text-align:center;
+}
+@media (min-width: 600px){
+  .pp-tab{ min-height:54px; }
+}
+.ld-theme .pp-mode-badge{ --pp-on-accent: var(--ld-ink-on-red); }

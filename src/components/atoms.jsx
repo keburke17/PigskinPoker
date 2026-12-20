@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { SUIT_GLYPH, formatClock, hasSplitStats, periodLabel, statLineTotals } from "../engine/index.js";
+import { SUIT_GLYPH, hasSplitStats, periodLabel, statLineTotals } from "../engine/index.js";
 
 export function SuitBadge({ position }) {
   return <span className={"pp-suit-badge pp-suit-" + position} title={position}>{SUIT_GLYPH[position] || "?"}</span>;
@@ -123,25 +123,11 @@ export function TypedConfirm({ phrase, onConfirm, label, confirmLabel = "Confirm
   );
 }
 
-/* NO Save Now BUTTON HERE, DELIBERATELY - issue #69. The artifact had one and it was a
- * real escape hatch there: the league was a single blob saved on every change, so a failed
- * write left it stale and pressing the button rewrote the lot. In the port the button called
- * `queue.flush()`, which returns immediately when nothing is pending - so in the "Saved"
- * state, which is what this bar reads almost all of the time, it did nothing at all while
- * claiming to save. The one thing it could still do - skip the retry backoff after a failed
- * write, a wait of at most 15 seconds - was judged not to earn a permanently visible
- * control, and NO replacement button was built: the failed write retries on its own, and
- * the banner underneath this bar says so. Do not put it back. */
-export function SaveStatusBar({ status, lastSavedAt }) {
-  const color = status === "saving" ? "var(--gold)" : status === "error" ? "var(--danger)" : "var(--ok)";
-  const text = status === "saving" ? "Saving..." : status === "error" ? "Save failed" : (lastSavedAt ? "Saved at " + formatClock(lastSavedAt) : "Saved");
-  return (
-    <div className="pp-savebar">
-      <span><span className="pp-savedot" style={{ background: color }} />{text}</span>
-    </div>
-  );
-}
-
+/* NO SAVE BAR HERE ANY MORE (Scott, 2026-12-20). "Saved at 7:42 PM" sat under the league
+ * name on every screen; the header cleanup took it out. A failed save still says so - the
+ * red banner in App.jsx, which retries on its own. And there is still no Save Now button
+ * (issue #69): against the write queue it did nothing in the state the bar was nearly
+ * always in. Do not put either back. */
 export function LabeledSelect({ label, value, onChange, options, placeholder, disabled }) {
   return (
     <div className="pp-field">
@@ -211,64 +197,6 @@ export function statLineText(state, player, line) {
 }
 
 
-/* Who you are signed in as, and nothing else.
- *
- * This used to be the whole migration-by-invitation flow: an offer to connect an email
- * to a join-code session, dismissible forever, so nobody was forced off a code they
- * were happily using. There are no code sessions left to migrate - signing in IS an
- * account now - so all that remains is saying whose account it is, which matters on a
- * shared laptop.
- *
- * It renders nothing until the account check has settled, so it cannot flicker into
- * view and back out on every load.
- */
-export function AccountBar({ account, accountChecked, leagues = [], currentLeagueId = null, onSwitchLeague, onAllLeagues }) {
-  if (!accountChecked || !account) return null;
-  return (
-    <div className="pp-account-bar">
-      <span>Signed in as {account.email}</span>
-      <LeagueSwitcher
-        leagues={leagues}
-        currentLeagueId={currentLeagueId}
-        onSwitchLeague={onSwitchLeague}
-        onAllLeagues={onAllLeagues}
-      />
-    </div>
-  );
-}
-
-/* Moving between leagues WITHOUT signing out (Scott, 2026-10-28). The account was always
- * one email across every league and the landing page already listed them all - but the
- * only way back to that list from inside a league was Log Out, which meant a fresh magic
- * link every time. This is the Sleeper / Yahoo dropdown: every league you are in, by the
- * team you hold there.
- *
- * It rides in the account bar rather than a row of its own, because the sticky header is
- * already most of a phone screen (OQ-8). A native select, so the phone draws its own
- * picker and the touch target is the platform's rather than ours.
- *
- * Drawn only with two or more leagues: with one there is nowhere to switch to. The last
- * option, "All leagues", is the landing page - Create a league and Redeem an invite. */
-const ALL_LEAGUES = "__all__";
-
-export function LeagueSwitcher({ leagues, currentLeagueId, onSwitchLeague, onAllLeagues }) {
-  if (!onSwitchLeague || !leagues || leagues.length < 2) return null;
-  const label = (l) => l.name + " - " + (l.role === "commissioner" ? "Commissioner" : l.teamName || "Manager");
-  return (
-    <select
-      className="pp-select pp-league-switch"
-      aria-label="Switch league"
-      value={currentLeagueId ?? ""}
-      onChange={(e) => {
-        const id = e.target.value;
-        if (id === ALL_LEAGUES) onAllLeagues?.();
-        else if (id && id !== currentLeagueId) onSwitchLeague(id);
-      }}
-    >
-      {leagues.map((l) => (
-        <option key={l.id} value={l.id}>{label(l)}</option>
-      ))}
-      <option value={ALL_LEAGUES}>All leagues...</option>
-    </select>
-  );
-}
+/* "Signed in as" and the league dropdown were here (AccountBar, LeagueSwitcher) until
+ * 2026-12-20. Both moved into the header: your email is at the top of the initials menu
+ * and the league name changes league - src/components/leagueHeader.jsx. */

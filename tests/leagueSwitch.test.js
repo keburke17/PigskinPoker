@@ -34,7 +34,7 @@ import { isAmbiguousRead, viewLeagueId } from "../src/storage/types.js";
 import { createSupabaseStore } from "../src/storage/supabase.js";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AccountBar, LeagueSwitcher } from "../src/components/atoms.jsx";
+import { AccountMenu, LeagueMenu } from "../src/components/leagueHeader.jsx";
 import { LandingScreen } from "../src/components/LandingScreen.jsx";
 
 const LEAGUE = "8ea81188-8bb6-5aae-bef2-fba50410aa24";
@@ -122,56 +122,93 @@ describe("the store names its league from the moment it is built", () => {
 });
 
 /* The switcher in the header (2026-10-28). Before it, Log Out was the only way from one
- * league to another, and signing back in costs a magic link. No DOM here, so the select's
- * own onChange is called directly - that is the whole of what a pick does. */
+ * league to another, and signing back in costs a magic link. No DOM here, so each button's
+ * own onClick is called directly - that is the whole of what a pick does. */
 describe("the league switcher", () => {
+  /* Since 2026-12-20 it is the league NAME at the top of the screen: tap it and every
+   * league you are in drops down, then Home (src/components/leagueHeader.jsx). It used to
+   * be a <select> in the "Signed in as" bar, which the header cleanup removed. */
   const leagues = [
     { id: "a", name: "Sunday Crew", role: "manager", teamName: "Gridiron Gang" },
     { id: "b", name: "Weekly Table", role: "commissioner" },
   ];
 
-  it("lists every league by the team held there, with the current one chosen", () => {
+  /** Every button in an element tree, with its text, so a press can be made without a DOM. */
+  function buttons(el, out = []) {
+    if (el == null || typeof el !== "object") return out;
+    if (Array.isArray(el)) { el.forEach((c) => buttons(c, out)); return out; }
+    if (el.type === "button") out.push({ text: renderToStaticMarkup(el).replace(/<[^>]+>/g, ""), press: el.props.onClick });
+    buttons(el.props && el.props.children, out);
+    return out;
+  }
+
+  it("lists every league by the team held there, with the current one ticked", () => {
     const html = renderToStaticMarkup(
-      React.createElement(LeagueSwitcher, { leagues, currentLeagueId: "b", onSwitchLeague: () => {} }),
+      React.createElement(LeagueMenu, { leagues, currentLeagueId: "b", onSwitchLeague: () => {}, onHome: () => {} }),
     );
-    expect(html).toContain("Sunday Crew - Gridiron Gang");
-    expect(html).toContain("Weekly Table - Commissioner");
-    expect(html).toContain("All leagues...");
-    expect(html).toMatch(/<option value="b" selected="">/);
+    expect(html).toContain("Sunday Crew<small>Gridiron Gang</small>");
+    expect(html).toContain("Weekly Table<small>Commissioner</small>");
+    expect(html).toContain("All leagues on Home");
+    expect(html).toMatch(/aria-current="true"[^>]*>.*Weekly Table/);
+    expect(html).not.toMatch(/aria-current="true"[^>]*>.*Sunday Crew.*Weekly Table/);
   });
 
-  it("draws nothing with one league, since there is nowhere to switch to", () => {
-    const el = LeagueSwitcher({ leagues: leagues.slice(0, 1), currentLeagueId: "a", onSwitchLeague: () => {} });
-    expect(el).toBeNull();
+  it("still opens with one league, because Home is somewhere to go", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(LeagueMenu, { leagues: leagues.slice(0, 1), currentLeagueId: "a", onSwitchLeague: () => {}, onHome: () => {} }),
+    );
+    expect(html).toContain("Sunday Crew");
+    expect(html).toContain("All leagues on Home");
   });
 
-  it("moves to the league picked, and to the landing page for All leagues", () => {
+  it("moves to the league picked, stays put for the one you are in, and goes Home", () => {
     const went = [];
     let home = 0;
-    const el = LeagueSwitcher({ leagues, currentLeagueId: "a", onSwitchLeague: (id) => went.push(id), onAllLeagues: () => { home++; } });
-    el.props.onChange({ target: { value: "b" } });
-    el.props.onChange({ target: { value: "a" } }); // already here - no reload
-    el.props.onChange({ target: { value: "__all__" } });
+    let closed = 0;
+    const el = LeagueMenu({ leagues, currentLeagueId: "a", onSwitchLeague: (id) => went.push(id), onHome: () => { home++; }, onClose: () => { closed++; } });
+    const bs = buttons(el);
+    bs.find((b) => b.text.startsWith("Weekly Table")).press();
+    bs.find((b) => b.text.startsWith("Sunday Crew")).press(); // already here - no reload
+    bs.find((b) => b.text === "All leagues on Home").press();
     expect(went).toEqual(["b"]);
+    expect(closed).toBe(1);
     expect(home).toBe(1);
   });
 
-  it("rides in the account bar, which still says whose account it is", () => {
+  it("the initials menu says whose account it is, then Profile, Settings, Home, Log Out", () => {
+    const me = { initials: "SB", name: "Scott Bee", roleLine: "Gridiron Gang - Commissioner", email: "scott@example.test" };
+    const pressed = [];
+    const props = {
+      me,
+      onProfile: () => pressed.push("profile"), onSettings: () => pressed.push("settings"),
+      onHome: () => pressed.push("home"), onLogout: () => pressed.push("logout"),
+    };
+    const html = renderToStaticMarkup(React.createElement(AccountMenu, props));
+    expect(html).toContain("Scott Bee");
+    expect(html).toContain("Gridiron Gang - Commissioner");
+    expect(html).toContain("scott@example.test");
+    const labels = buttons(AccountMenu(props)).map((b) => b.text);
+    expect(labels.map((t) => t.split(/[A-Z][a-z]+, |Team name|Back to/)[0])).toEqual(["My Profile", "Settings", "Home", "Log Out"]);
+    buttons(AccountMenu(props)).forEach((b) => b.press());
+    expect(pressed).toEqual(["profile", "settings", "home", "logout"]);
+    expect(html).not.toContain("Admin Console");
+  });
+
+  it("carries the Admin Console, with its count, for a site admin only", () => {
+    const me = { initials: "K", name: "Kyle", roleLine: "", email: null };
     const html = renderToStaticMarkup(
-      React.createElement(AccountBar, {
-        account: { email: "scott@example.test" }, accountChecked: true,
-        leagues, currentLeagueId: "a", onSwitchLeague: () => {},
-      }),
+      React.createElement(AccountMenu, { me, onSettings: () => {}, onHome: () => {}, onLogout: () => {}, adminCount: 3, onAdmin: () => {} }),
     );
-    expect(html).toContain("Signed in as scott@example.test");
-    expect(html).toContain('aria-label="Switch league"');
+    expect(html).toContain("Admin Console");
+    expect(html).toContain('<span class="pp-admin-count">3</span>');
   });
 });
 
-/* Home, not Log Out (Scott, 2026-11-04). The league header's corner button goes to the
- * front page signed in; Log Out moved to the front page, below the leagues. The header is
- * App.jsx and this suite has no DOM, so what is pinned here is the front page's half:
- * signed in, Log Out is there and is the only way out; signed out, it is not drawn. */
+/* Home, not Log Out (Scott, 2026-11-04). Inside a league, Home goes to the
+ * front page signed in; Log Out moved to the front page, below the leagues - and since
+ * 2026-12-20 it is also at the bottom of the initials menu inside a league (pinned above).
+ * What is pinned here is the front page's half: signed in, Log Out is there; signed out,
+ * it is not drawn. */
 describe("the front page's Log Out", () => {
   const base = {
     leagues: [{ id: "a", name: "Sunday Crew", role: "manager", teamName: "Gridiron Gang" }],
