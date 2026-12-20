@@ -23,16 +23,27 @@ deliberate.
 
 Current deployment:
 
-- Site: <https://pigskin.ballsohard.org>
+- Site: <https://www.week2week.games>
 - Supabase project ref: `wzzrxoslcwpyopdvvxmn`
 - Repo: <https://github.com/keburke17/PigskinPoker>
 
-The domain moved from `pigskinpoker.netlify.app` on 2026-08-20. Two things about it are
-worth knowing before touching DNS:
+The site moved to `www.week2week.games` on 2026-12-19. Worth knowing before touching DNS:
+
+- **`week2week.games` is registered at Squarespace and its DNS is there too.** `www` is a
+  CNAME to `pigskinpoker.netlify.app`; the bare domain is an A record to `75.2.60.5`,
+  Netlify's load balancer, because Squarespace refuses an ALIAS while DNSSEC is on. `www` is
+  the primary and Netlify sends the bare domain to it. If Netlify ever changes that
+  address, the A record has to be changed by hand.
+- **`pigskin.ballsohard.org` 301s here**, by a rule in `netlify.toml`, except `/unsubscribe`
+  and `/api`, which it still answers - the comment there says why.
+- **Email did not move.** Sign-in links still come from `mail.ballsohard.org` and league
+  mail from `notify.ballsohard.org`, so **`ballsohard.org` must stay registered**.
+
+From the first move, off `pigskinpoker.netlify.app` on 2026-08-20:
 
 - **`ballsohard.org` is served by Cloudflare** (`sunny`/`gabriel.ns.cloudflare.com`),
   whatever any registrar panel shows you. `dig +short NS ballsohard.org @8.8.8.8` is the
-  only authority on that. The site is a CNAME on `pigskin` pointing at
+  only authority on that. The old address is a CNAME on `pigskin` pointing at
   `pigskinpoker.netlify.app`, and it must stay **DNS only (grey cloud)**: proxied,
   Cloudflare terminates TLS itself, Netlify's certificate challenge never completes, and
   a "Flexible" SSL mode adds a redirect loop that reads as an application bug.

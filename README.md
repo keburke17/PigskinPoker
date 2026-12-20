@@ -194,7 +194,7 @@ clock is frozen where it matters.
 
 ## Where things stand
 
-**Live at <https://pigskin.ballsohard.org>**, running on Supabase and Netlify.
+**Live at <https://www.week2week.games>**, running on Supabase and Netlify.
 
 Working and verified against real infrastructure: the whole game; real persistence;
 server-enforced authorization; live updates over Realtime. Sign-in is a Supabase account

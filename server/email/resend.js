@@ -31,7 +31,7 @@ const ENDPOINT = "https://api.resend.com/emails";
 
 /** Where a link in an email should point. Netlify sets `URL` to the site's own address. */
 export function siteUrl(env = process.env) {
-  const url = env.SITE_URL || env.URL || "https://pigskin.ballsohard.org";
+  const url = env.SITE_URL || env.URL || "https://www.week2week.games";
   return String(url).replace(/\/+$/, "");
 }
 

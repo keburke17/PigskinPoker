@@ -18,7 +18,7 @@ and built by the league's owner. **The original is preserved untouched in
 `LegacyProject/`.** This repo is that app ported to run as a real website, with the game
 itself unchanged.
 
-Live at <https://pigskin.ballsohard.org>.
+Live at <https://www.week2week.games>.
 
 **Players see it as "Week to Week" since 2026-12-15** (Scott: "Pigskin Poker" implied
 gambling). The two poker games are **Grab Bag - Full Season / Weekly** (`GAME_FAMILY` in
@@ -99,7 +99,7 @@ trigger the prompt as well; and do not add them to the settings file to skip it.
    with the Supabase stack up, and fails if any suite skipped itself. That is a second
    pair of eyes, not a replacement for step 2 - a red tick after the push is a slower way
    to learn the same thing.
-4. **Merging is publishing.** Netlify rebuilds <https://pigskin.ballsohard.org> from
+4. **Merging is publishing.** Netlify rebuilds <https://www.week2week.games> from
    `main` a minute or two after a merge, with no further step. Say that out loud before
    merging, every time. Nothing else is automatic - migrations never run themselves.
 

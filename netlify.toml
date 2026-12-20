@@ -117,7 +117,7 @@
 [functions."live-stats-scheduled"]
   schedule = "* * * * *"
 
-# The old address, sent to the new one.
+# The old addresses, sent to the new one.
 #
 # This is FIRST on purpose. Rules are evaluated top to bottom, and the SPA fallback
 # below carries no hostname - `from = "/*"` matches every host, including this one, and
@@ -137,7 +137,38 @@
 # in inboxes working. See docs/EMAIL-SETUP.md section 3.
 [[redirects]]
   from = "https://pigskinpoker.netlify.app/*"
-  to = "https://pigskin.ballsohard.org/:splat"
+  to = "https://www.week2week.games/:splat"
+  status = 301
+  force = true
+
+# The second old address, pigskin.ballsohard.org, retired 2026-12 for week2week.games.
+#
+# TWO PATHS ARE STILL ANSWERED THERE, and both rules must stay ABOVE the catch-all:
+#
+#   /unsubscribe  is printed in emails already sent. Mail clients POST to it by themselves
+#                 (RFC 8058 one-click), and a 301 turns a POST into a GET or is not
+#                 followed at all - so a redirect would make "stop these emails" do
+#                 nothing, and the next button along says "report spam".
+#   /api          is what a tab left open on the old address is still calling. Redirected,
+#                 every save from it would fail until somebody thought to reload; answered,
+#                 it works, and the next page load moves them.
+#
+# week2week.games without the www needs no rule: Netlify sends it to the primary itself.
+[[redirects]]
+  from = "https://pigskin.ballsohard.org/unsubscribe"
+  to = "/.netlify/functions/unsubscribe"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "https://pigskin.ballsohard.org/api"
+  to = "/.netlify/functions/api"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "https://pigskin.ballsohard.org/*"
+  to = "https://www.week2week.games/:splat"
   status = 301
   force = true
 

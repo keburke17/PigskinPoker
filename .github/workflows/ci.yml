@@ -1,7 +1,7 @@
 # Pigskin Poker - the check that runs before a merge.
 #
 # WHY THIS EXISTS
-# Merging to `main` IS publishing: Netlify rebuilds pigskin.ballsohard.org a minute or
+# Merging to `main` IS publishing: Netlify rebuilds www.week2week.games a minute or
 # two later with no further step. Until this file, the only thing between a pull request
 # and the live site was somebody remembering to run `npm test` on their own machine with
 # Docker up. That is a fine habit and a bad gate.
