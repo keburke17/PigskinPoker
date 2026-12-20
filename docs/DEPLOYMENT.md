@@ -541,9 +541,27 @@ On 2026-12-19 Kyle bought $10 of credits to get deploys moving again before the 
 - So the curve to watch is production deploys per month, which tracks how fast Scott is
   shipping. A quiet month after the season should look like the left of this chart.
 
-**Other paid services, for the same picture:** Resend's free 100 emails a day is shared
-with magic links and is the tightest limit we have - see `docs/EMAIL-SETUP.md`; its Pro
-is $20/mo.
+**Resend - Free plan, and the tightest limit we have.** Read off its dashboard by Kyle,
+2026-12-20:
+
+| | Used | Free limit | Pro ($20/mo) includes |
+|---|---|---|---|
+| Emails this month | 12 | 3,000 | 50,000, then $0.90 per 1,000 |
+| Emails today | 12 | 100 | no daily limit |
+| Domains | 2 (`mail.` and `notify.`) | 3 | 10 |
+| Data retention | | 30 days | |
+
+- **The 12 for the month is not a typical month.** It equals the day's count, so the
+  monthly counter looks to have just reset. Read it again in mid-January for a real figure.
+- **The daily 100 is the one to watch, not the 3,000.** Sign-in links and league email
+  share it, so a busy day of league email can stop people signing in - see
+  `docs/EMAIL-SETUP.md`.
+- **The "leagues are open" email on June 1 is the likeliest thing to hit it**
+  (`server/news.js`, #188). It sends up to 40 an hour, so a list near 100 people can use
+  the whole day's allowance in three hours. It also marks each person as sent BEFORE
+  sending, so anyone refused for being over the limit is not tried again that year. Before
+  June 1, check the list size on the admin console's Traffic tab: if it is anywhere near
+  100, take Pro for that month or have the job send fewer a day.
 
 **balldontlie - ALL-STAR, $9/mo, since 2026-12-19** (was GOAT, 2026-12-02 to 2026-12-19; Kyle
 moved it down). Its key drives the live in-game numbers (`live-stats-scheduled`) and
