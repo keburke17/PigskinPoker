@@ -2536,3 +2536,34 @@ now deals anybody still `waiting` front first, ignoring `table_fill`, `lobby_hol
 - Season and Last Digit leagues are untouched, and parity does not move.
 - `tests/table.test.js` and the table-mode block of `tests/server.test.js` changed from
   asserting the line to asserting the new rule.
+
+## Standings points chosen at creation; playoffs fixed at Week 1 (2026-12-20, OQ-51)
+
+**Rules change, Scott's.** It reverses most of OQ-13 above. A Full Season league's
+commissioner picks the standings ladder on the create screen - Standard (N down to 1, the
+default and what every existing league keeps), Winner's Bonus (the winner of the week takes
+2N) or Custom (his own numbers, one per place up to the team limit). He picks the playoffs
+there too: start week (required, no default - OQ-16's trap), teams in, how they advance. He
+may change either on the Commish tab until Week 1 is dealt, and then both are fixed. Before
+this only the playoff start week was fixed; teams in and how they advance could change until
+the bracket went live.
+
+- `src/engine/standingsLadder.js` holds the three ladders and `cleanLadder`, the check the
+  server and the screens share. `currentStandingsPointsArray` reads
+  `_meta.standingsLadder`, and reads `standingsPointsOverride` ONLY when that is `custom`.
+  A state with no ladder kind - the artifact's, every fixture - plays Standard and ignores
+  the override exactly as before, so `tests/parity.test.js` did not move and the OQ-13
+  assertions in `tests/finalize.test.js` and `tests/live.test.js` still hold.
+- Migration `20261222000000_standings_ladder.sql` adds `seasons.standings_ladder`
+  (`standard` / `winner_bonus` / `custom`, default `standard`). Server-owned like
+  `scoring_next`, absent from `decompose.js`. Renewal and the safety net copy the season row
+  whole, so both carry it. **Needs Kyle's `db:push`.** Without it, a league created with
+  Standard still works; one created with another ladder, and any ladder save, fails with a
+  "column does not exist" error.
+- New routes `setStandingsLadder` (commissioner, before the first deal, Full Season only) and
+  `adminSetStandingsLadder` (Tools, any time). `setPlayoffSettings` now refuses any change
+  once the season has started, except setting a start week that was never set, with the
+  bracket left as it is. `createLeague` takes `standingsLadder`, `customLadder` and
+  `playoffs`, all optional at the API.
+- The playoff check uses `seasonOpening(ctx)` (pre-deal, nothing finalized) rather than the
+  engine's `isSeasonOpening` alone, the same test `setSeasonStart` uses.

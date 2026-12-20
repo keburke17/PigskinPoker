@@ -261,15 +261,29 @@ Implemented in `src/engine/scoring.js`.
 ## 7. Standings and tiebreakers
 
 Each week teams are **ranked by that week's raw score**, and earn **standings points by
-finish** on a **reverse ladder**: in a league of N teams the winner of the week takes N,
-and every place below takes one fewer, down to 1 for last. Six teams pay
-`6, 5, 4, 3, 2, 1`.
+finish**. What each place is worth is **the commissioner's choice, made when the league is
+created** (**OQ-51**, Scott 2026-12-20):
 
-The ladder always matches the team count, so it grows the moment a team joins - and it is
-**fixed, not a setting**. A commissioner could type any ladder he liked until 2026-09-08;
-no league ever moved it off the default, so it came off the board (**OQ-13**, issue #48).
-`standingsPointsOverride` still exists in the state shape and in
-`seasons.standings_points_override`, and is read by nothing.
+| | |
+|---|---|
+| **Standard** | A reverse ladder: in a league of N teams the winner of the week takes N, and every place below takes one fewer, down to 1 for last. Six teams pay `6, 5, 4, 3, 2, 1`; twelve pay `12, 11 ... 1`. The default, and what every league made before 2026-12-20 plays. |
+| **Winner's Bonus** | Standard, except the winner of the week takes double: six teams pay `12, 5, 4, 3, 2, 1`. |
+| **Custom** | The commissioner's own numbers, one per place up to the league's team limit, 1st first. Whole numbers, 0 or more; no place worth more than the place above it; 1st worth something. A league that fills fewer places plays its top places' numbers. |
+
+Standard and Winner's Bonus follow however many teams are in the league at the first deal.
+
+**The ladder is fixed once Week 1 is dealt.** The commissioner may change it until then, on
+the Commish tab; after it, a week already paid one way and the next week paid another would
+be unfair ("teams may have received only a 10 point total for finishing in first in week 1
+when a team could potentially win with 20 points"). A renewed league opens it again until
+its new season's first deal. A site admin can still change it from the admin console's
+Tools tab, to fix a league; weeks already scored keep what they were paid.
+
+History: a commissioner could type any ladder until 2026-09-08, when it was fixed at
+Standard for everyone (**OQ-13**). OQ-51 brought the choice back, at creation only. A
+custom ladder lives in `seasons.standings_points_override` (the artifact's own field); which
+ladder a league plays is `seasons.standings_ladder`. Weekly leagues keep a tally of weeks won
+and Last Digit scores digits, so neither has standings points to choose.
 
 **The season standings are the sum of weekly standings points, not raw scores.** A team that
 wins three weeks narrowly beats a team that wins one week enormously.
@@ -328,7 +342,10 @@ Implemented in `src/engine/corrections.js` and `server/statCorrections.js`.
 
 ## 8. Playoffs
 
-The commissioner sets three things, once, before the season reaches them:
+The commissioner sets three things when the league is created, and may change them until
+Week 1 is dealt - then **all three are fixed for the season** (OQ-51, Scott 2026-12-20: a
+change mid-season could put a team in or out of the playoffs, "right before playoffs
+too"):
 
 | | |
 |---|---|
@@ -346,9 +363,12 @@ Round 1. There is no Start Playoffs button, and nothing to press on the day.
   stay champion. The Playoffs panel shows which weeks a bracket would occupy and warns if it
   runs past week 18.
 - **If no week is set, the playoffs never start.** The league keeps playing regular weeks
-  until the schedule runs out. The setup checklist carries this as a step for that reason.
-- **The settings lock once the bracket is live**, so it cannot be re-cut around teams already
-  playing in it.
+  until the schedule runs out. The create screen asks for it for that reason. A league that
+  somehow started its season without one may still have its week set by the commissioner,
+  once - but not who gets in or how they advance.
+- **The settings are fixed from Week 1's deal.** Before OQ-51 only the start week was; the
+  number of teams and how they advance could change until the bracket went live. A site admin
+  can still change any of them from Tools.
 - **Once the playoffs start, regular-season standings freeze.**
 - Playoff rounds run the identical cycle: deal, schemes, stats, finalize. You are dealt a
   fresh 12 in the playoffs exactly as in the regular season.
@@ -493,7 +513,7 @@ numbers onto another (OQ-E). Nothing in normal play can trigger it.
 **The commissioner** advances every phase, deals the week, refreshes and edits the player
 pool, enters or pulls the stats, locks rosters, sets the scoring rates, chooses when
 lineups lock, decides whether the week runs on a clock, and configures the playoff bracket.
-He does **not** set the standings ladder - see section 7. **Every phase change is his to make**, and in a league with the clock
+He chooses the standings ladder when the league is created, and it is fixed from Week 1's deal - see section 7. **Every phase change is his to make**, and in a league with the clock
 switched off nothing moves the week along on its own.
 
 **The clock**, where a league has opted in, presses two of those buttons on his behalf -

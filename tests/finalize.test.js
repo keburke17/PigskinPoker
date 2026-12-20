@@ -60,12 +60,13 @@ describe("finalizeCurrentPeriod", () => {
     expect(byRank.map((r) => r.standingsPoints)).toEqual([4, 3, 2, 1]);
   });
 
-  /* The ladder stopped being configurable on 2026-09-08 (OQ-13, issue #48). This test
-   * used to assert the opposite - that a saved override was honoured - and it is kept
-   * inverted rather than deleted because `standingsPointsOverride` is still in the state
-   * shape and still round-trips through storage. A league that saved one before today
-   * must come back to the reverse ladder, silently and without a migration. */
-  it("ignores a saved standings points override - the ladder is the team count", () => {
+  /* The ladder stopped being configurable on 2026-09-08 (OQ-13, issue #48), and became a
+   * choice again on 2026-12-20 (OQ-51) - but the override is read ONLY when the league's
+   * ladder is "custom" (`_meta.standingsLadder`). A state with no ladder kind - the
+   * artifact's, and any league that saved an override before OQ-13 - still plays the
+   * reverse ladder, silently and without a migration. tests/standingsLadder.test.js
+   * covers the custom case. */
+  it("ignores a saved standings points override unless the ladder is custom", () => {
     const s = dealtState(3, 4);
     s.standingsPointsOverride = [10, 5, 1];
     fillStats(s, s.teams.map((t) => t.id), 4);

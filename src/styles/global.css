@@ -487,6 +487,11 @@
 .pp-divider{ height:1px; background:var(--border-soft); margin:14px 0; border:none; }
 
 .pp-grid-2{ display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+/* OQ-51: the standings-points picker (src/components/standingsLadder.jsx). */
+.pp-ladder-choices{ display:flex; flex-wrap:wrap; gap:6px; }
+.pp-ladder-grid{ display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+.pp-ladder-cell{ display:flex; flex-direction:column; gap:2px; }
+.pp-ladder-cell .pp-input{ padding:6px 8px; }
 @media (max-width: 480px){ .pp-grid-2{ grid-template-columns: 1fr; } }
 
 .pp-scheme-summary{

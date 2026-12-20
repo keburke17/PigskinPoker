@@ -23,6 +23,7 @@ import { STARTER_SLOTS, computeStarterPoints, createDefaultState, isSeasonOpenin
 import { emptyCumulative, uid } from "../src/engine/helpers.js";
 import { DEFAULT_SCORING } from "../src/engine/constants.js";
 import { savePlayoffSettings } from "../src/engine/playoffs.js";
+import { LADDER, LADDER_LABELS, LADDER_MAX_PLACES, cleanLadder, ladderFor } from "../src/engine/standingsLadder.js";
 import { recapsApply, schemeMoves, writeWeekRecaps } from "../src/recap/index.js";
 import { decomposeLeague } from "../src/storage/decompose.js";
 import { FEED_COLUMN, SPLIT_COLUMN, SPLIT_STAT_FIELDS, splitColumnsFor } from "../src/storage/statLine.js";
@@ -520,7 +521,7 @@ export async function whoami(db, { leagueId, token }) {
  * a league whose owner is "whoever holds this string" is the thing this phase exists to
  * get away from.
  */
-export async function createLeague(db, { accountToken, name, year, visibility = "members", mode = "season", seats = null, fill = null, teamName = null, startWeek = null, teamDraw = null, maxTeams = null, tz = null, feed, now = Date.now() }) {
+export async function createLeague(db, { accountToken, name, year, visibility = "members", mode = "season", seats = null, fill = null, teamName = null, startWeek = null, teamDraw = null, maxTeams = null, tz = null, standingsLadder = null, customLadder = null, playoffs = null, feed, now = Date.now() }) {
   const user = await verifyAccount(db, accountToken);
   if (!user) return fail(401, "Sign in to create a league.");
   /* The league's own time zone, chosen on the create screen (Scott, 2026-12-01). It is
@@ -617,6 +618,49 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
   const cap = mode === "season" && maxTeams != null ? Number(maxTeams) : null;
   if (cap != null && !(Number.isInteger(cap) && cap >= SEASON_TEAMS_MIN && cap <= SEASON_TEAMS_MAX)) {
     return fail(400, "A league takes " + SEASON_TEAMS_MIN + " to " + SEASON_TEAMS_MAX + " teams.");
+  }
+
+  /* OQ-51 (Scott, 2026-12-20): a Full Season league's standings ladder and its whole
+   * playoff setup are chosen HERE, and fixed from the first deal - "it's not fair" for a
+   * week's winner to have been paid 10 and the next week's 20. Both optional at the API,
+   * so a caller naming neither gets the league it always got: the standard ladder, and
+   * no playoff week (OQ-16's trap, which the create screen closes by always asking). */
+  let ladder = null;
+  let playoffPlan = null;
+  if (mode === "season") {
+    if (standingsLadder != null) {
+      ladder = cleanLadder(standingsLadder, customLadder, cap ?? LADDER_MAX_PLACES);
+      if (ladder.error) return fail(400, ladder.error);
+    }
+    if (playoffs != null) {
+      playoffPlan = savePlayoffSettings(blank, {
+        startNflWeek: playoffs.startNflWeek,
+        bracketSize: playoffs.bracketSize,
+        advancement: playoffs.advancement,
+      });
+      if (playoffPlan.error) return fail(400, playoffPlan.error);
+      const pc = playoffPlan.playoffConfig;
+      if (pc.bracketSize > (cap ?? SEASON_TEAMS_MAX)) {
+        return fail(400, "More teams make the playoffs than the league can hold - " + (cap ?? SEASON_TEAMS_MAX) + ".");
+      }
+      if (pc.startNflWeek != null && seasonStart && pc.startNflWeek <= Number(startWeek)) {
+        return fail(400, "The playoffs have to start after the season does, in Week " + Number(startWeek) + ".");
+      }
+    }
+  }
+  if (ladder || playoffPlan) {
+    const s0 = rows.seasons[0];
+    if (playoffPlan) {
+      s0.playoff_start_nfl_week = playoffPlan.playoffConfig.startNflWeek;
+      s0.playoff_bracket_size = playoffPlan.playoffConfig.bracketSize;
+      s0.playoff_advancement = playoffPlan.playoffConfig.advancement;
+    }
+    /* Only a non-standard ladder names the column, so a database that has not had the
+     * standings_ladder migration still makes standard leagues exactly as before. */
+    if (ladder && ladder.kind !== LADDER.STANDARD) {
+      s0.standings_ladder = ladder.kind;
+      s0.standings_points_override = ladder.custom;
+    }
   }
 
   /* A league that starts in NFL week 13 numbers its first week 13 - "consistent with the
@@ -4259,8 +4303,22 @@ async function playoffSettingsWith(db, ctx, leagueId, { startNflWeek, bracketSiz
   if (next.error) return fail(409, next.error);
   const was = ctx.view.playoffConfig?.startNflWeek ?? null;
   const now = next.playoffConfig.startNflWeek;
-  if (!admin && was != null && now !== was && !isSeasonOpening(ctx.view)) {
-    return fail(409, "The season has started, so the playoff start week is fixed at NFL week " + was + ".");
+  /* OQ-51 (Scott, 2026-12-20): THE WHOLE PLAYOFF SETUP is fixed from the first deal, not
+   * just the start week - "a team that was in playoffs or on the outside looking in could
+   * potentially be in or out with an edit. Right before playoffs too." The one gap left
+   * is OQ-16's: a league that never set a start week would never have playoffs, so its
+   * commissioner may still SET that week once - but not touch who gets in or how they
+   * advance. A site admin can change any of it, from Tools. */
+  if (!admin && !seasonOpening(ctx)) {
+    if (was != null) {
+      return fail(409, PLAYOFFS_LOCKED, { reason: "started" });
+    }
+    const pc = ctx.view.playoffConfig || {};
+    const sameBracket = next.playoffConfig.bracketSize === pc.bracketSize &&
+      JSON.stringify(next.playoffConfig.advancement) === JSON.stringify(pc.advancement);
+    if (!sameBracket) {
+      return fail(409, "The season has started, so who makes the playoffs and how they advance are fixed. Only the start week can still be set.", { reason: "started" });
+    }
   }
   const { error } = await db.from("seasons").update({
     playoff_start_nfl_week: now,
@@ -4279,6 +4337,8 @@ export async function setPlayoffSettings(db, { leagueId, token, startNflWeek, br
   return good({ view: out.body.view });
 }
 
+const PLAYOFFS_LOCKED = "The season has started, so the playoff settings are fixed for the season.";
+
 /** The same settings from the admin console's Tools tab, start week included at any time. */
 export async function adminSetPlayoffSettings(db, { accountToken, leagueId, startNflWeek, bracketSize, advancement }) {
   const got = await adminLeagueContext(db, accountToken, leagueId, "Last Digit has no playoffs.");
@@ -4292,6 +4352,61 @@ export async function adminSetPlayoffSettings(db, { accountToken, leagueId, star
     text: out.body.was === out.body.now
       ? "A Week to Week admin changed the playoff settings."
       : "A Week to Week admin set the playoffs to start in NFL week " + (out.body.now ?? "(none)") + ".",
+  });
+  return good({ view: await freshView(db, leagueId, ctx) });
+}
+
+/**
+ * The standings ladder (OQ-51, Scott 2026-12-20): what each finishing place is worth.
+ * Chosen when the league is made, and the commissioner may change it until the first
+ * deal - then it is fixed for the season, because a week already paid under one ladder
+ * and the next under another is exactly the unfairness Scott closed. A renewed season
+ * opens it again until its own first deal. A Full Season league only: Weekly keeps a
+ * tally of weeks won, and Last Digit has no standings points.
+ */
+async function standingsLadderWith(db, ctx, { kind, custom }) {
+  const league = ctx.rows.leagues[0];
+  if ((league.mode ?? "season") !== "season") return { error: fail(400, "Only a Full Season league has standings points.") };
+  const places = league.max_teams ?? LADDER_MAX_PLACES;
+  const clean = cleanLadder(kind, custom, places);
+  if (clean.error) return { error: fail(400, clean.error) };
+  const season = ctx.rows.seasons[0];
+  const { error } = await db.from("seasons")
+    .update({ standings_ladder: clean.kind, standings_points_override: clean.custom })
+    .eq("id", season.id);
+  if (error) return { error: fail(500, error.message) };
+  const teams = Math.max(ctx.view.teams.length, 1);
+  return { words: LADDER_LABELS[clean.kind] + " (" + ladderFor(clean.kind, clean.custom, clean.kind === LADDER.CUSTOM ? places : teams).join(", ") + ")" };
+}
+
+export async function setStandingsLadder(db, { leagueId, token, kind, custom }) {
+  const ctx = await commissionerContext(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  if ((ctx.rows.leagues[0].mode ?? "season") === "season" && !seasonOpening(ctx)) {
+    return fail(409, "The season has started, so the standings points are fixed for the season.", { reason: "started" });
+  }
+  const out = await standingsLadderWith(db, ctx, { kind, custom });
+  if (out.error) return out.error;
+  await db.from("events").insert({
+    season_id: ctx.rows.seasons[0].id,
+    period_id: ctx.period?.id ?? null,
+    type: "rules",
+    text: "The commissioner set the standings points: " + out.words + ". They are fixed once Week 1 is dealt.",
+  });
+  return good({ view: await freshView(db, leagueId, ctx) });
+}
+
+/** The same from the admin console's Tools tab, at any time - for fixing a league. */
+export async function adminSetStandingsLadder(db, { accountToken, leagueId, kind, custom }) {
+  const got = await adminLeagueContext(db, accountToken, leagueId, "Last Digit has no standings points.");
+  if (got.error) return got.error;
+  const { admin, ctx } = got;
+  const out = await standingsLadderWith(db, ctx, { kind, custom });
+  if (out.error) return out.error;
+  await adminNote(db, {
+    admin, ctx, leagueId,
+    action: "standingsLadder",
+    text: "A Week to Week admin set the standings points: " + out.words + ". Weeks already scored keep what they were paid.",
   });
   return good({ view: await freshView(db, leagueId, ctx) });
 }

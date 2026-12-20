@@ -17,7 +17,8 @@
 import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TIME_ZONES, guessTimeZone } from "./timeZones.js";
-import { TABLE_SEATS_MAX } from "../engine/index.js";
+import { LADDER, TABLE_SEATS_MAX, defaultAdvancement, playoffWeekSpan } from "../engine/index.js";
+import { StandingsLadderPicker, ladderPayload, ladderProblem } from "./standingsLadder.jsx";
 import { GamePreview } from "./gamePreview.jsx";
 import { CP } from "../engine/constants.js";
 import { ChevronIcon, GAMES, GameIcon, TitleBall, accentForGame, badgeTone, iconForGame } from "./games.jsx";
@@ -84,6 +85,14 @@ export function LandingScreen({
   /* The league's time zone (Scott, 2026-12-01) - what "Tuesday 6am" means for it.
    * Starts on the browser's own zone when it is one of the six. */
   const [tz, setTz] = useState(() => guessTimeZone());
+  /* OQ-51 (Scott, 2026-12-20): a Full Season league's standings points and playoffs are
+   * chosen here and fixed once Week 1 is dealt. The playoff week has NO default on
+   * purpose - an unset week means no playoffs (OQ-16), so it is asked for, not assumed. */
+  const [ladder, setLadder] = useState(LADDER.STANDARD);
+  const [ladderCustom, setLadderCustom] = useState(null);
+  const [playoffWeek, setPlayoffWeek] = useState("");
+  const [bracketSize, setBracketSize] = useState(4);
+  const [advText, setAdvText] = useState(defaultAdvancement(4).join(", "));
 
   useEffect(() => {
     if (initialCode) { setCode(initialCode); setMode("code"); }
@@ -129,6 +138,19 @@ export function LandingScreen({
     setBusy(false);
   };
 
+  /* The season's own choices, checked here so the button says what is missing. */
+  const parsedAdv = advText.split(",").map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n > 0);
+  const playoffSpan = playoffWeek ? playoffWeekSpan(Number(playoffWeek), parsedAdv) : null;
+  const playoffWeeks = seasonStartWeek
+    ? Array.from({ length: Math.max(0, 18 - seasonStartWeek) }, (_, i) => seasonStartWeek + 1 + i)
+    : [];
+  const seasonProblem = leagueMode !== "season" ? null
+    : ladderProblem(ladder, ladderCustom, maxTeams)
+      || (!playoffWeek || !playoffWeeks.includes(Number(playoffWeek)) ? "Pick the week your playoffs start - after Week " + (seasonStartWeek ?? "1") + "." : null)
+      || (Number(bracketSize) > maxTeams ? "More teams make the playoffs than the league holds." : null)
+      || (parsedAdv[0] !== Number(bracketSize) || parsedAdv[parsedAdv.length - 1] !== 1
+        ? "How teams advance has to open with " + bracketSize + " and end at 1." : null);
+
   const create = async () => {
     setBusy(true);
     await onCreateLeague(
@@ -137,7 +159,12 @@ export function LandingScreen({
         ? { mode: "table", seats, fill, tz, startWeek: seasonStartWeek, teamName: myTeamName.trim() || null }
         : leagueMode === "lastdigit"
           ? { mode: "lastdigit", startWeek: ldStart, teamDraw, teamName: myTeamName.trim() || shortName(profile?.firstName, profile?.lastName) || null }
-          : { teamName: myTeamName.trim() || null, startWeek: seasonStartWeek, maxTeams, tz }
+          : {
+              teamName: myTeamName.trim() || null, startWeek: seasonStartWeek, maxTeams, tz,
+              standingsLadder: ladder,
+              customLadder: ladderPayload(ladder, ladderCustom),
+              playoffs: { startNflWeek: Number(playoffWeek), bracketSize: Number(bracketSize), advancement: parsedAdv },
+            }
     );
     setBusy(false);
   };
@@ -431,7 +458,13 @@ export function LandingScreen({
                     </div>
                     <div className="pp-field">
                       <label className="pp-label" htmlFor="season-max-teams">Number Of Teams</label>
-                      <select id="season-max-teams" className="pp-select" value={maxTeams} onChange={(e) => setMaxTeams(Number(e.target.value))}>
+                      <select id="season-max-teams" className="pp-select" value={maxTeams} onChange={(e) => {
+                        const n = Number(e.target.value);
+                        setMaxTeams(n);
+                        /* The playoffs and a custom ladder follow the team limit. */
+                        if (bracketSize > n) { setBracketSize(n); setAdvText(defaultAdvancement(n).join(", ")); }
+                        if (ladderCustom) setLadderCustom(Array.from({ length: n }, (_, i) => ladderCustom[i] ?? "0"));
+                      }}>
                         {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
                           <option key={n} value={n}>{n} teams{n === 12 ? " (the most)" : ""}</option>
                         ))}
@@ -456,6 +489,47 @@ export function LandingScreen({
                         <strong>Once {seasonStartWeek ? "Week " + seasonStartWeek : "the first week"} is dealt, nobody else can join.</strong>
                       </p>
                     </div>
+                    <div className="pp-field">
+                      <label className="pp-label">Standings Points</label>
+                      <StandingsLadderPicker
+                        kind={ladder} custom={ladderCustom} places={maxTeams}
+                        onChange={(k, c) => { setLadder(k); setLadderCustom(c); }}
+                      />
+                    </div>
+                    <div className="pp-field">
+                      <label className="pp-label" htmlFor="season-playoff-week">Playoffs Start In</label>
+                      <select id="season-playoff-week" className="pp-select" value={playoffWeek} onChange={(e) => setPlayoffWeek(e.target.value)}>
+                        <option value="">Choose a week</option>
+                        {playoffWeeks.map((w) => <option key={w} value={w}>Week {w}</option>)}
+                      </select>
+                    </div>
+                    <div className="pp-grid-2">
+                      <div className="pp-field">
+                        <label className="pp-label" htmlFor="season-bracket">Teams In The Playoffs</label>
+                        <select id="season-bracket" className="pp-select" value={bracketSize} onChange={(e) => {
+                          const n = Number(e.target.value);
+                          setBracketSize(n);
+                          setAdvText(defaultAdvancement(n).join(", "));
+                        }}>
+                          {Array.from({ length: maxTeams - 1 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>{n} teams</option>)}
+                        </select>
+                      </div>
+                      <div className="pp-field">
+                        <label className="pp-label" htmlFor="season-advance">Teams Left Each Round</label>
+                        <input id="season-advance" className="pp-input" value={advText} onChange={(e) => setAdvText(e.target.value)} />
+                      </div>
+                    </div>
+                    {playoffSpan ? (
+                      <p className={playoffSpan.lastWeek > 18 ? "pp-warn" : "pp-sub"} style={{ marginTop: 0 }}>
+                        {playoffSpan.rounds} round{playoffSpan.rounds === 1 ? "" : "s"} of playoff football: NFL week{playoffSpan.firstWeek === playoffSpan.lastWeek ? " " + playoffSpan.firstWeek : "s " + playoffSpan.firstWeek + " to " + playoffSpan.lastWeek}.
+                        {playoffSpan.lastWeek > 18 ? " That runs past week 18, when most of these players stop playing." : ""}
+                      </p>
+                    ) : null}
+                    <p className="pp-sub" style={{ marginTop: 0 }}>
+                      <strong>The standings points and playoffs are fixed once Week 1 is dealt</strong>, so
+                      nobody is paid differently or moved in or out of the playoffs partway through.
+                      Until then you can change them on your Commish tab.
+                    </p>
                     <div className="pp-field">
                       <label className="pp-label">Your Team Name</label>
                       <input className="pp-input" type="text" value={myTeamName} onChange={(e) => setMyTeamName(e.target.value)} placeholder="The Commish" />
@@ -483,7 +557,8 @@ export function LandingScreen({
                       ? "You will be its commissioner, and you hold a team too. Then send one join link to everyone else - up to 32 players. Joining closes at kickoff. Games are private - only players can see them."
                       : "You will be its commissioner, and you play in it with a team of your own. Then send your invite link to everyone else - up to " + maxTeams + " teams. New leagues are private - only members can see them."}
                 </div>
-                <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy || ((leagueMode === "season" || leagueMode === "table") && !seasonStartWeek)} onClick={create}>
+                {seasonProblem ? <p className="pp-sub" style={{ marginTop: 8 }}>{seasonProblem}</p> : null}
+                <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy || ((leagueMode === "season" || leagueMode === "table") && !seasonStartWeek) || !!seasonProblem} onClick={create}>
                   {busy ? "Creating..." : leagueMode === "lastdigit" ? "Create Game" : "Create League"}
                 </button>
                 </>)}

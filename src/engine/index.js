@@ -22,6 +22,7 @@ export * from "./weeklyClock.js";
 export * from "./deal.js";
 export * from "./schemes.js";
 export * from "./scoring.js";
+export * from "./standingsLadder.js";
 export * from "./playerPoints.js";
 export * from "./injuries.js";
 export * from "./standings.js";

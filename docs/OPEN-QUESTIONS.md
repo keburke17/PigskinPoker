@@ -68,6 +68,10 @@ Each has a recommendation so you have something to say yes or no to.
 > in the state shape and in the database, unread. Nothing about any existing league moves,
 > because no league ever changed the default. In its place the Scoring tab opens with a
 > plain-English explanation of how a week becomes standings points.
+>
+> **Reversed in part 2026-12-20 by Scott - OQ-51.** The ladder is a choice again, made when
+> a Full Season league is created (Standard, Winner's Bonus or Custom) and fixed from the
+> first deal. Standard is still the default.
 
 ---
 
@@ -3605,7 +3609,7 @@ colour scheme carries it. `AccountBar`, `LeagueSwitcher`, `SaveStatusBar` and
 
 ---
 
-### OQ-51. Should a commissioner be able to change the standings points? **[OPEN - raised 2026-12-20 by Scott, to look at in a separate chat]**
+### OQ-51. Should a commissioner be able to change the standings points? **[ANSWERED 2026-12-20 by Scott: yes, at creation, fixed from Week 1 - and the playoffs the same; built the same day]**
 
 **How it came up.** While wording the homepage's "How it plays" previews, Scott said the
 standings points "can be adjusted", so the Full Season preview should not advertise the
@@ -3623,3 +3627,40 @@ CLAUDE.md). Wiring it back is a rules change: `src/engine/scoring.js`, the asser
 `tests/finalize.test.js` and `tests/live.test.js` that say it is ignored, a commissioner
 screen, and a decision on when a change takes effect (a scoring change waits for the next
 deal - the same would likely apply).
+
+**Answered 2026-12-20 by Scott, in a second chat the same day.** "Commissioners should have
+the power to set the standings points at league creation. It should be locked once
+selected because teams may have received only a 10 point total for finishing in first in
+week 1 when a team could potentially win with 20 points ... And it's not fair. ... ALSO, a
+commissioner selects the playoff format and weeks played at the start of the season ...
+can't be changed once the season is underway. Because once again a team that was in
+playoffs or on the outside looking in could potentially be in or out with an edit. Right
+before playoffs too. That shouldn't be allowed."
+
+Three follow-ups, his answers:
+
+- **How he picks: presets or his own numbers.** Standard (N down to 1, what every league
+  plays today and the default), Winner's Bonus (the week's winner takes double, 2N), or
+  Custom (one number per place up to the team limit). **Winner's Bonus is a placeholder
+  name and shape** - the second preset was not specified, so Scott may rename it or swap it
+  for another.
+- **When it locks: at the first deal**, for both the ladder and the whole playoff setup -
+  the same moment the teams lock (OQ-47). Changeable on the Commish tab until then. A
+  renewed league opens them again until its new season's first deal.
+- **The site admins can still change them from Tools**, to fix a broken league, with a line
+  in the league's Activity saying an admin did it. Weeks already scored keep what they were
+  paid.
+
+**What it did to the league.** Nothing for any league that exists: they all play Standard,
+and the column defaults to it. The playoff change does reach them: until today a
+commissioner mid-season could still change how many teams make the playoffs and how they
+advance; now he cannot. The one gap left open on purpose is OQ-16's - a league that started
+its season with no playoff week (so it would never have playoffs) may still have that week
+set, once, by its commissioner, without touching the bracket.
+
+**As built.** `src/engine/standingsLadder.js`, `src/components/standingsLadder.jsx` (the
+picker on the create screen, the Commish tab's Scoring and setup screens, and Tools), the
+create screen's playoff fields, `setStandingsLadder` / `adminSetStandingsLadder` and the
+tightened `setPlayoffSettings` in `server/operations.js`. Migration
+`20261222000000_standings_ladder.sql` needs Kyle's `db:push`. `docs/RULES.md` section 7.
+

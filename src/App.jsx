@@ -553,9 +553,10 @@ export default function App() {
   /* ---- commissioner: scoring / standings / playoffs / delete ---- */
   /* From the next week dealt (OQ-41 step #10): the server decides whether it waits. */
   const onSaveScoring = (cfg) => ops.setScoring(cfg);
-  /* onSaveStandingsCfg is gone (OQ-13, issue #48, 2026-09-08). The ladder is the team
-   * count down to 1 and nothing reads `standingsPointsOverride` any more, so there is
-   * nothing left to write. The field itself stays in the state shape - parity pins it. */
+  /* The standings ladder (OQ-51, Scott 2026-12-20) - a setting again, chosen when the
+   * league is made and the commissioner's to change until the first deal. The server
+   * refuses it after that; see setStandingsLadder. */
+  const onSaveStandingsLadder = (kind, custom) => ops.setStandingsLadder(kind, custom);
   /* Playoff settings are a league rule now, not an action. OQ-16 replaced the Start
    * Playoffs button with a nominated NFL week, and finalize seeds the bracket when it
    * arrives - so this writes the rule and nothing starts. The values were already
@@ -1229,6 +1230,7 @@ export default function App() {
               
               onSaveScoring={onSaveScoring}
               onSavePlayoffSettings={onSavePlayoffSettings}
+              onSaveStandingsLadder={onSaveStandingsLadder}
               onDeleteLeague={onDeleteLeague}
             />
           )}

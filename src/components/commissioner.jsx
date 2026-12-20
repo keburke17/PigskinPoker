@@ -31,11 +31,14 @@ import {
   periodTeamIds,
   periodTeams,
   seasonTeamsLocked,
-  standingsPointsArray,
+  currentStandingsPointsArray,
+  ladderKind,
+  LADDER_LABELS,
   ARROW,
 } from "../engine/index.js";
 import { MyTeamTab } from "./MyTeamTab.jsx";
 import { ConfirmButton, EmptyState, Tag, TypedConfirm } from "./atoms.jsx";
+import { StandingsLadderPanel } from "./standingsLadder.jsx";
 
 export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam }) {
   const [newName, setNewName] = useState("");
@@ -328,17 +331,16 @@ export function CommManageRostersPanel({ state, onSwap, onMoveStarter, onSubmitS
 
 
 /**
- * How a week turns into standings points, stated rather than configured.
+ * How a week turns into standings points.
  *
- * This card is what replaced the Standings Cfg tab (OQ-13, issue #48, 2026-09-08). That
- * tab held one field - a comma-separated ladder of point values by rank - and no league
- * ever changed it from the default. The ladder is now fixed in the engine, so the honest
- * thing to put in its place is an explanation of the rules it used to let you bend.
+ * This card replaced the Standings Cfg tab (OQ-13, 2026-09-08), when the ladder stopped
+ * being a setting. It is one again since OQ-51 (Scott, 2026-12-20) - chosen when the
+ * league is made and fixed at the first deal, on the Standings Points card above this
+ * one - so the ladder here is READ from the league (currentStandingsPointsArray), the
+ * same numbers finalize pays.
  *
  * It reads the LIVE config rather than restating DEFAULT_SCORING, so it cannot drift from
  * the boxes directly beneath it: change a rate, save, and this paragraph changes with it.
- * The one number it does not read from anywhere is the ladder, because there is nowhere
- * left to read it from - it is `teamCount .. 1`, always.
  *
  * docs/RULES.md section 7 is the same rules at length, and the Rules tab is the version
  * every manager sees. Change them together.
@@ -346,8 +348,9 @@ export function CommManageRostersPanel({ state, onSwap, onMoveStarter, onSubmitS
 export function CommScoringExplainer({ state }) {
   const cfg = Object.assign({}, DEFAULT_SCORING, state.scoringConfig);
   const teamCount = state.teams.length;
-  const n = teamCount || 6;
-  const ladder = standingsPointsArray(n).join(", ");
+  const n = teamCount || state._meta?.maxTeams || 6;
+  const kind = ladderKind(state);
+  const ladder = currentStandingsPointsArray(state, n).join(", ");
   return (
     <div className="pp-card">
       <h3 className="pp-h3">How Scoring Works</h3>
@@ -362,24 +365,18 @@ export function CommScoringExplainer({ state }) {
         <li><strong>Touchdowns</strong> - {cfg.pointsPerPassTD} passing, {cfg.pointsPerRushTD} rushing, {cfg.pointsPerRecTD} receiving. Nothing else scores: no return yards, no two-point conversions, no fumble-recovery TDs.</li>
         <li><strong>The Coach</strong> scores his NFL team's result - {cfg.coachWin} for a Win, {cfg.coachTie} for a Tie, {cfg.coachLoss} for a Loss.</li>
       </ul>
-      <h3 className="pp-h3" style={{ marginTop: 14 }}>Standings Points: a Reverse Ladder</h3>
+      <h3 className="pp-h3" style={{ marginTop: 14 }}>Standings Points: {LADDER_LABELS[kind]}</h3>
       <p className="pp-sub">
         Teams are ranked by that week's raw score, and paid by where they finished. In a
-        league of {n} teams the winner takes {n}, and every place below takes one fewer,
-        down to 1 for last: <strong>{ladder}</strong> (1st {ARROW} last).
-        {teamCount === 0 ? " That example assumes six teams - the real ladder follows your team count." : ""}
+        league of {n} teams this league pays <strong>{ladder}</strong> (1st {ARROW} last).
+        {teamCount === 0 ? " That assumes a full league - the real ladder follows the teams in it at the first deal." : ""}
       </p>
       <ul className="pp-rule-list">
-        <li><strong>The ladder is the team count, always.</strong> Add a team and it grows to match - the winner of the week is always worth exactly one point more than the runner-up.</li>
+        <li><strong>Fixed once Week 1 is dealt.</strong> Every week of the season is paid the same way.</li>
         <li><strong>Ties share the higher value.</strong> Two teams level for 2nd are both 2nd and both paid the 2nd-place number; the next team is 4th.</li>
         <li><strong>The season table sums standings points, not raw scores.</strong> Three narrow wins beat one enormous one.</li>
         <li><strong>The playoff bracket is seeded off that total</strong>, with six tiebreakers behind it. The Rules tab lists them in order.</li>
       </ul>
-      <p className="pp-sub">
-        This part is not a setting. It used to be - a Standings Cfg tab let you type any
-        ladder you liked - and no league ever moved it off the reverse ladder, so it came
-        off the board rather than sitting there as a lever nobody pulled.
-      </p>
     </div>
   );
 }
@@ -501,9 +498,32 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
       advancement: result.playoffConfig.advancement,
     });
   };
-  /* Fixed once the season begins (Scott's settings table, plan section 5) - unless it was
-   * never set, because an unset week means the playoffs never start. */
-  const weekFixed = !anyTime && cfg.startNflWeek != null && !isSeasonOpening(state);
+  /* EVERYTHING here is fixed once Week 1 is dealt (OQ-51, Scott 2026-12-20: "a team that
+   * was in playoffs or on the outside looking in could potentially be in or out with an
+   * edit"). The one exception is a start week that was never set - unset means the
+   * playoffs never start (OQ-16) - which may still be set, once, with the bracket as it
+   * stands. The server refuses the same. A site admin (anyTime) can change all of it. */
+  const started = !anyTime && !isSeasonOpening(state);
+  const weekFixed = started && cfg.startNflWeek != null;
+  const bracketFixed = started;
+
+  if (weekFixed) {
+    const fixedSpan = playoffWeekSpan(cfg.startNflWeek, cfg.advancement || []);
+    return (
+      <div className="pp-card">
+        <h3 className="pp-h3">Playoff Settings</h3>
+        <p className="pp-sub">
+          Top <strong>{cfg.bracketSize}</strong> make the playoffs, starting in <strong>NFL week {cfg.startNflWeek}</strong>,
+          advancing {(cfg.advancement || []).join(" " + ARROW + " ")}.
+          {fixedSpan ? " That is " + fixedSpan.rounds + " round" + (fixedSpan.rounds === 1 ? "" : "s") + " of football." : ""}
+        </p>
+        <p className="pp-sub" style={{ margin: 0 }}>
+          Fixed for the season now that Week 1 has been dealt, so nobody is moved in or out
+          of the playoffs by a change partway through.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="pp-card">
@@ -528,9 +548,10 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
           onChange={(e) => { setStartWeek(e.target.value); setSaved(false); }}
         />
         <p className="pp-sub">
-          {weekFixed
-            ? "Fixed for the season now that it has started."
-            : "The week of the NFL season, not this league's own count."}
+          {started
+            ? "The season has started without a playoff week, so you can still set one - once. "
+            : "Fixed once Week 1 is dealt. "}
+          The week of the NFL season, not this league's own count.
           {currentWeek ? " The league is playing NFL week " + currentWeek + " right now." : ""}
         </p>
       </div>
@@ -538,7 +559,7 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
       <div className="pp-field">
         <label className="pp-label">Teams making the playoffs</label>
         <input
-          className="pp-input" type="number" min="1" value={bracketSize}
+          className="pp-input" type="number" min="1" value={bracketSize} disabled={bracketFixed}
           onChange={(e) => {
             const n = Number(e.target.value) || 1;
             setBracketSize(e.target.value);
@@ -547,6 +568,7 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
           }}
         />
         <p className="pp-sub">
+          {bracketFixed ? "Fixed for the season now that Week 1 has been dealt. " : ""}
           The top N by season standings. This league has {state.teams.length} team{state.teams.length === 1 ? "" : "s"}.
         </p>
       </div>
@@ -554,7 +576,7 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
       <div className="pp-field">
         <label className="pp-label">How teams advance</label>
         <input
-          className="pp-input" value={advText}
+          className="pp-input" value={advText} disabled={bracketFixed}
           onChange={(e) => { setAdvText(e.target.value); setSaved(false); }}
         />
         <p className="pp-sub">
@@ -1131,12 +1153,14 @@ export function CommSetupScreen(props) {
       <div className="pp-card">
         <h3 className="pp-h3">League settings</h3>
         <p className="pp-sub">
-          Set the league up in full now and you will not have to come back to these. Every
-          one of them is also under its own tab once the first week is dealt, and can be
-          changed later - the playoff settings until the bracket starts, the rest at any
-          time.
+          Set the league up in full now. Every one of them is also under its own tab once
+          the first week is dealt.{" "}
+          {isTable(props.state)
+            ? "Scoring changes from the next week dealt."
+            : <><strong>The standings points and the playoff settings are fixed once Week 1 is dealt</strong>, so every team plays the whole season under the same rules. Scoring changes from the next week dealt.</>}
         </p>
       </div>
+      {isTable(props.state) ? null : <StandingsLadderPanel state={props.state} onSave={props.onSaveStandingsLadder} />}
       {isTable(props.state) ? null : <CommPlayoffsPanel state={props.state} onSave={props.onSavePlayoffSettings} />}
       <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />
       <CommTimeZonePanel state={props.state} onSetTimeZone={props.onSetTimeZone} />
@@ -1188,6 +1212,7 @@ export function CommissionerTab(props) {
           onRevokeInvite={props.onRevokeInvite}
           onSavePlayoffSettings={props.onSavePlayoffSettings}
           onSaveScoring={props.onSaveScoring}
+          onSaveStandingsLadder={props.onSaveStandingsLadder}
           onSetNotifyMembers={props.onSetNotifyMembers}
           onSetTimeZone={props.onSetTimeZone}
           onSetSeat={props.onSetSeat}
@@ -1204,6 +1229,7 @@ export function CommissionerTab(props) {
       {openSub === "teams" && <CommTeamsPanel state={props.state} onAddTeam={props.onAddTeam} onRenameTeam={props.onRenameTeam} onRemoveTeam={props.onRemoveTeam} />}
       {openSub === "weeks" && <CommWeeksPanel state={props.state} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
       {openSub === "roster-mgmt" && <CommManageRostersPanel state={props.state} onSwap={props.onSwap} onMoveStarter={props.onMoveStarter} onSubmitScheme={props.onSubmitScheme} />}
+      {openSub === "scoring" && !table && <StandingsLadderPanel state={props.state} onSave={props.onSaveStandingsLadder} />}
       {openSub === "scoring" && <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />}
       {openSub === "playoffs" && <CommPlayoffsPanel state={props.state} onSave={props.onSavePlayoffSettings} />}
       {openSub === "invite" && <CommInvitePanel state={props.state} invites={props.invites} onCreateInvite={props.onCreateInvite} onRevokeInvite={props.onRevokeInvite} onNameCoCommissioner={props.onNameCoCommissioner} myTeamId={props.myTeamId} />}
