@@ -4,7 +4,8 @@
  * Week 18, and "depending on what you select there should be presets for teams left each
  * round" - so the rounds on offer come from src/engine/playoffFormats.js, worked out from
  * the week and the bracket size, with the week each round is played spelled out beneath.
- * "Type my own" is still there for a commissioner who wants a shape the list lacks.
+ * PRESETS ONLY for a commissioner (Scott, 2026-12-20: "no playoffs can be typed in at the
+ * moment. just preset"). "Type my own" is the site admins', on Tools, for fixing a league.
  *
  * One picker, three homes: the create screen, the Commish tab (until the first deal), and
  * the admins' Tools tab (`anyTime`: any week 1-23, held only to the engine's checks).
@@ -40,7 +41,7 @@ export function PlayoffPicker({ value, onChange, maxTeams, anyTime = false, lock
   const week = startWeek === "" || startWeek == null ? null : Number(startWeek);
   const options = week ? advancementOptions(bracketSize, week) : [];
   const listed = options.some((o) => key(o.advancement) === key(advancement));
-  const [typing, setTyping] = useState(!listed && !!week && !!advancement);
+  const [typing, setTyping] = useState(anyTime && !listed && !!week && !!advancement);
   const [typed, setTyped] = useState(key(advancement).replace(/-/g, ", "));
   const weeks = anyTime ? Array.from({ length: 23 }, (_, i) => i + 1) : playoffStartWeeks();
   const sizes = Array.from({ length: Math.max(1, (maxTeams || 12) - 1) }, (_, i) => i + 2);
@@ -106,11 +107,12 @@ export function PlayoffPicker({ value, onChange, maxTeams, anyTime = false, lock
                 {g.list.map((a) => <option key={key(a)} value={key(a)}>{a.join(" " + ARROW + " ")}</option>)}
               </optgroup>
             ))}
-            {week ? <option value={CUSTOM}>Type my own...</option> : null}
+            {week && anyTime ? <option value={CUSTOM}>Type my own...</option> : null}
+            {week && !anyTime && !listed ? <option value={CUSTOM} disabled>{(advancement || []).join(" " + ARROW + " ")} (not offered - pick one)</option> : null}
           </select>
         </div>
       </div>
-      {week && (typing || !listed) && !lockBracket ? (
+      {week && anyTime && (typing || !listed) && !lockBracket ? (
         <div className="pp-field">
           <input className="pp-input" value={typed} onChange={(e) => typeFormat(e.target.value)} aria-label="Teams left after each round" placeholder={bracketSize + ", ..., 1"} />
           <p className="pp-sub" style={{ margin: "4px 0 0" }}>Teams left after each round, starting with {bracketSize} and ending at 1 - the champion.</p>

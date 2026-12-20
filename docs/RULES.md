@@ -360,8 +360,9 @@ too"):
 are over by the end of Week 18.** The create screen offers the formats that fit the start
 week and the bracket size, each spelled out week by week - 8 teams from Week 18 can only go
 8 -> 1; from Week 17, 8 -> 4 -> 1 (Week 17: 8 play, Week 18: 4 play, then a champion). Every
-format offered sends home at least a quarter of the field each round. A commissioner may
-type his own within the same window. A site admin, from Tools, is not held to it.
+format offered sends home at least a quarter of the field each round. A commissioner picks
+from the list only (Scott, 2026-12-20: "just preset"). A site admin, from Tools, may type any
+format and is not held to the window.
 `src/engine/playoffFormats.js`.
 
 **The playoffs start themselves.** When the last regular week is finalized and the next NFL

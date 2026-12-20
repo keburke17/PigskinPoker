@@ -2572,3 +2572,7 @@ the bracket went live.
   `setPlayoffSettings`; a site admin is not. The formats offered are worked out from the
   start week and bracket size (`advancementOptions`), shared by the create screen, the
   Commish tab and Tools through `src/components/playoffPicker.jsx`.
+- Same day, third round: a commissioner's format must be one `advancementOptions` offers
+  (no typing; admins still can). `createLeague` takes `scoring` for both poker games,
+  checked by the same `cleanScoring` as `setScoring`. The scoring boxes are one component,
+  `src/components/scoringFields.jsx`, shared by the create screen and the Commish tab.

@@ -20,6 +20,11 @@ describe("the playoff window", () => {
     expect(playoffPlanProblem(18, [4, 2, 1])).toMatch(/leaves 1 week/);
     expect(playoffPlanProblem(17, [4, 2, 1])).toBeNull();
   });
+
+  it("takes only a format on offer - no typing your own (Scott, 2026-12-20)", () => {
+    expect(playoffPlanProblem(14, [8, 7, 6, 1])).toMatch(/on offer/);
+    expect(playoffPlanProblem(16, [8, 4, 2, 1])).toBeNull();
+  });
 });
 
 describe("Scott's example: 8 teams in a 12-team league", () => {

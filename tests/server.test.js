@@ -5521,6 +5521,19 @@ gate()("a season that starts itself", () => {
     expect(v.playoffConfig).toMatchObject({ startNflWeek: 16, bracketSize: 2, advancement: [2, 1] });
   });
 
+  it("is born with the scoring its commissioner chose, in either poker game", async () => {
+    const scoring = { passYardsPerPoint: 20, rushYardsPerPoint: 10, recYardsPerPoint: 10, pointsPerPassTD: 6, pointsPerRushTD: 6, pointsPerRecTD: 6, coachWin: 3, coachTie: 1, coachLoss: 0 };
+    const { r, leagueId } = await make({ scoring });
+    expect(r.status).toBe(200);
+    expect(hydrate(await fetchLeagueRows(db, leagueId)).scoringConfig).toMatchObject(scoring);
+    await db.from("leagues").delete().eq("name", NAME);
+    const t = await make({ mode: "table", seats: 4, maxTeams: undefined, scoring: { ...scoring, coachWin: 5 } });
+    expect(t.r.status).toBe(200);
+    expect(hydrate(await fetchLeagueRows(db, t.leagueId)).scoringConfig.coachWin).toBe(5);
+    await db.from("leagues").delete().eq("name", NAME);
+    expect((await make({ scoring: { ...scoring, coachWin: "lots" } })).r.status).toBe(400);
+  });
+
   it("refuses a bad ladder or playoffs at creation, and makes nothing", async () => {
     expect((await make({ standingsLadder: "custom", customLadder: [10, 6] })).r.status).toBe(400);
     expect((await make({ standingsLadder: "custom", customLadder: [3, 6, 10] })).r.status).toBe(400);
@@ -5531,6 +5544,8 @@ gate()("a season that starts itself", () => {
     expect((await make({ playoffs: { startNflWeek: 17, bracketSize: 3, advancement: [3, 2, 1] } })).r.status).toBe(200); // over by 18
     await db.from("leagues").delete().eq("name", NAME);
     expect((await make({ playoffs: { startNflWeek: 18, bracketSize: 3, advancement: [3, 2, 1] } })).r.status).toBe(400); // runs past 18
+    expect((await make({ playoffs: { startNflWeek: 14, bracketSize: 3, advancement: [3, 1] } })).r.status).toBe(200); // a preset
+    await db.from("leagues").delete().eq("name", NAME);
     expect((await db.from("leagues").select("id").eq("name", NAME)).data).toEqual([]);
   });
 

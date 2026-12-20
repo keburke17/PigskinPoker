@@ -42,6 +42,7 @@ import { MyTeamTab } from "./MyTeamTab.jsx";
 import { ConfirmButton, EmptyState, Tag, TypedConfirm } from "./atoms.jsx";
 import { StandingsLadderPanel } from "./standingsLadder.jsx";
 import { PlayoffPicker } from "./playoffPicker.jsx";
+import { ScoringFields, scoringToSave } from "./scoringFields.jsx";
 
 export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam }) {
   const [newName, setNewName] = useState("");
@@ -375,7 +376,7 @@ export function CommScoringExplainer({ state }) {
         {teamCount === 0 ? " That assumes a full league - the real ladder follows the teams in it at the first deal." : ""}
       </p>
       <ul className="pp-rule-list">
-        <li><strong>Fixed once the first week is dealt.</strong> Every week of the season is paid the same way.</li>
+        <li><strong>Fixed once the first week is dealt.</strong></li>
         <li><strong>Ties share the higher value.</strong> Two teams level for 2nd are both 2nd and both paid the 2nd-place number; the next team is 4th.</li>
         <li><strong>The season table sums standings points, not raw scores.</strong> Three narrow wins beat one enormous one.</li>
         <li><strong>The playoff bracket is seeded off that total</strong>, with six tiebreakers behind it. The Rules tab lists them in order.</li>
@@ -412,34 +413,8 @@ export function CommScoringPanel({ state, onSave }) {
         </p>
       ) : null}
       {waiting ? <p className="pp-hint pp-hint-good">Saved. These values start with the next week dealt.</p> : null}
-      <div className="pp-grid-2">
-        <div className="pp-field"><label className="pp-label">1 pt per N passing yards</label><input className="pp-input" type="number" value={cfg.passYardsPerPoint} onChange={(e) => setCfg(Object.assign({}, cfg, { passYardsPerPoint: e.target.value }))} /></div>
-        <div className="pp-field"><label className="pp-label">1 pt per N rushing yards</label><input className="pp-input" type="number" value={cfg.rushYardsPerPoint} onChange={(e) => setCfg(Object.assign({}, cfg, { rushYardsPerPoint: e.target.value }))} /></div>
-        <div className="pp-field"><label className="pp-label">1 pt per N receiving yards</label><input className="pp-input" type="number" value={cfg.recYardsPerPoint} onChange={(e) => setCfg(Object.assign({}, cfg, { recYardsPerPoint: e.target.value }))} /></div>
-      </div>
-      <div className="pp-grid-2">
-        <div className="pp-field"><label className="pp-label">Points per passing TD</label><input className="pp-input" type="number" value={cfg.pointsPerPassTD} onChange={(e) => setCfg(Object.assign({}, cfg, { pointsPerPassTD: e.target.value }))} /></div>
-        <div className="pp-field"><label className="pp-label">Points per rushing TD</label><input className="pp-input" type="number" value={cfg.pointsPerRushTD} onChange={(e) => setCfg(Object.assign({}, cfg, { pointsPerRushTD: e.target.value }))} /></div>
-        <div className="pp-field"><label className="pp-label">Points per receiving TD</label><input className="pp-input" type="number" value={cfg.pointsPerRecTD} onChange={(e) => setCfg(Object.assign({}, cfg, { pointsPerRecTD: e.target.value }))} /></div>
-      </div>
-      <div className="pp-grid-2">
-        <div className="pp-field"><label className="pp-label">Coach Win</label><input className="pp-input" type="number" value={cfg.coachWin} onChange={(e) => setCfg(Object.assign({}, cfg, { coachWin: e.target.value }))} /></div>
-        <div className="pp-field"><label className="pp-label">Coach Tie</label><input className="pp-input" type="number" value={cfg.coachTie} onChange={(e) => setCfg(Object.assign({}, cfg, { coachTie: e.target.value }))} /></div>
-        <div className="pp-field"><label className="pp-label">Coach Loss</label><input className="pp-input" type="number" value={cfg.coachLoss} onChange={(e) => setCfg(Object.assign({}, cfg, { coachLoss: e.target.value }))} /></div>
-      </div>
-      <button className="pp-btn pp-btn-gold" onClick={() => onSave({
-        passYardsPerPoint: Number(cfg.passYardsPerPoint) || DEFAULT_SCORING.passYardsPerPoint,
-        rushYardsPerPoint: Number(cfg.rushYardsPerPoint) || DEFAULT_SCORING.rushYardsPerPoint,
-        recYardsPerPoint: Number(cfg.recYardsPerPoint) || DEFAULT_SCORING.recYardsPerPoint,
-        pointsPerPassTD: Number(cfg.pointsPerPassTD) || 0,
-        pointsPerRushTD: Number(cfg.pointsPerRushTD) || 0,
-        pointsPerRecTD: Number(cfg.pointsPerRecTD) || 0,
-        /* Carried, not edited: these score stat lines recorded before the 2026-08-28
-         * split and must keep the values those lines were entered under. */
-        yardsPerPoint: Number(cfg.yardsPerPoint) || DEFAULT_SCORING.yardsPerPoint,
-        pointsPerTD: Number(cfg.pointsPerTD) || 0,
-        coachWin: Number(cfg.coachWin) || 0, coachTie: Number(cfg.coachTie) || 0, coachLoss: Number(cfg.coachLoss) || 0,
-      })}>Save Scoring</button>
+      <ScoringFields cfg={cfg} onChange={setCfg} idPrefix="comm-sc" />
+      <button className="pp-btn pp-btn-gold" onClick={() => onSave(scoringToSave(cfg))}>Save Scoring</button>
     </div>
     </>
   );
@@ -522,8 +497,7 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
           {fixedSpan ? " " + formatWords(cfg.startNflWeek, cfg.advancement) + "." : ""}
         </p>
         <p className="pp-sub" style={{ margin: 0 }}>
-          Fixed for the season now that the first week has been dealt, so nobody is moved in or out
-          of the playoffs by a change partway through.
+          Fixed for the season now that the first week has been dealt.
         </p>
       </div>
     );
@@ -554,7 +528,7 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
         {started
           ? "The season has started without a playoff week, so you can still set one - once. Who gets in and how they advance are fixed."
           : anyTime
-            ? "Changing these mid-season can move a team in or out of the playoffs."
+            ? null
             : "Fixed once the first week is dealt."}
       </p>
 
@@ -1116,7 +1090,7 @@ export function CommSetupScreen(props) {
           the first week is dealt.{" "}
           {isTable(props.state)
             ? "Scoring changes from the next week dealt."
-            : <><strong>The standings points and the playoff settings are fixed once the first week is dealt</strong>, so every team plays the whole season under the same rules. Scoring changes from the next week dealt.</>}
+            : <><strong>The standings points and the playoff settings are fixed once the first week is dealt.</strong> Scoring changes from the next week dealt.</>}
         </p>
       </div>
       {isTable(props.state) ? null : <StandingsLadderPanel state={props.state} onSave={props.onSaveStandingsLadder} />}

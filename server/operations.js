@@ -522,7 +522,7 @@ export async function whoami(db, { leagueId, token }) {
  * a league whose owner is "whoever holds this string" is the thing this phase exists to
  * get away from.
  */
-export async function createLeague(db, { accountToken, name, year, visibility = "members", mode = "season", seats = null, fill = null, teamName = null, startWeek = null, teamDraw = null, maxTeams = null, tz = null, standingsLadder = null, customLadder = null, playoffs = null, feed, now = Date.now() }) {
+export async function createLeague(db, { accountToken, name, year, visibility = "members", mode = "season", seats = null, fill = null, teamName = null, startWeek = null, teamDraw = null, maxTeams = null, tz = null, standingsLadder = null, customLadder = null, playoffs = null, scoring = null, feed, now = Date.now() }) {
   const user = await verifyAccount(db, accountToken);
   if (!user) return fail(401, "Sign in to create a league.");
   /* The league's own time zone, chosen on the create screen (Scott, 2026-12-01). It is
@@ -651,6 +651,13 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
         return fail(400, "The playoffs have to start after the season does, in Week " + Number(startWeek) + ".");
       }
     }
+  }
+  /* Scoring, chosen on the create screen of both poker games (Scott, 2026-12-20). The same
+   * check as the Commish tab's Scoring save; optional, and the defaults when left out. */
+  if (scoring != null && mode !== LAST_DIGIT) {
+    const clean = cleanScoring(scoring);
+    if (clean.error) return fail(400, clean.error);
+    rows.seasons[0].scoring_config = clean.config;
   }
   if (ladder || playoffPlan) {
     const s0 = rows.seasons[0];

@@ -6,7 +6,8 @@
  * Week 17 they can go 8 -> 4 -> 1, "with week 17 being 8 teams playing, week 18 being 4,
  * after week 18 it is 1 champ". So the offer is worked out from the start week (how many
  * weeks of football are left) and the bracket size, with several shapes for each number
- * of rounds. A commissioner can still type his own, under the same two limits.
+ * of rounds. A commissioner picks from the list and nothing else (Scott, 2026-12-20: "no
+ * playoffs can be typed in at the moment. just preset").
  *
  * These limits are the COMMISSIONER'S. A site admin fixing a league from Tools is held only
  * to the engine's own checks (savePlayoffSettings), as before.
@@ -135,7 +136,8 @@ export function formatWords(startWeek, advancement) {
 
 /**
  * The commissioner's limits, on top of the engine's own checks: a start week from 14 to
- * 18, and a format that is over by Week 18. Returns words or null.
+ * 18, a format that is over by Week 18, and one of the formats offered for that week and
+ * bracket size. Returns words or null.
  */
 export function playoffPlanProblem(startWeek, advancement) {
   const w = Number(startWeek);
@@ -146,6 +148,10 @@ export function playoffPlanProblem(startWeek, advancement) {
   if (rounds > roundsAvailable(w)) {
     return "Starting in Week " + w + " leaves " + roundsAvailable(w) + " week" + (roundsAvailable(w) === 1 ? "" : "s") +
       " of playoffs before Week " + PLAYOFF_LAST_WEEK + " ends - that format needs " + rounds + ".";
+  }
+  const adv = advancement.join("-");
+  if (!advancementOptions(advancement[0], w).some((o) => o.advancement.join("-") === adv)) {
+    return "Pick one of the playoff formats on offer.";
   }
   return null;
 }

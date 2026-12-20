@@ -504,6 +504,12 @@
 .pp-playoff-weeks li{ padding:2px 0; }
 .pp-playoff-weeks strong{ color:var(--gold-bright); }
 .pp-playoff-late strong{ color:#ff8a80; }
+/* The scoring boxes (src/components/scoringFields.jsx): three rows of three. */
+.pp-score-row{ border:0; margin:0 0 10px; padding:0; min-width:0; }
+.pp-score-row legend{ padding:0; margin-bottom:4px; }
+.pp-score-grid{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+.pp-score-box{ display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--text-dim); }
+.pp-score-box .pp-input{ padding:8px 10px; }
 @media (max-width: 480px){ .pp-grid-2{ grid-template-columns: 1fr; } }
 
 .pp-scheme-summary{

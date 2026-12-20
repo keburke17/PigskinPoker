@@ -3654,6 +3654,15 @@ Three follow-ups, his answers:
   "Type my own". `src/engine/playoffFormats.js`. Site admins are not held to the window.
 - **The create screen's sections are titled in turf green** - League, Standings Points,
   Playoffs - "so the commish" sees which settings are which.
+- **Third round, same day.** Week 14 confirmed ("thats already a ton of combinations").
+  **Presets only** - "no playoffs can be typed in at the moment. just preset" - enforced on
+  the server too (`playoffPlanProblem` refuses a format not on offer); Type my own stays on
+  the admins' Tools tab. The create screen drops the explaining clauses ("unnessesary to say
+  this. make your point and thats it"), moves Your Team Name and Time Zone up under League,
+  and gains a **Scoring** section, in both poker games: "they should about mirror each
+  other regarding the settings they share". Weekly has League and Scoring, in the same order
+  and with the same labels as Full Season; it has no standings points or playoffs. Scoring
+  is not fixed at the first deal - a change still starts with the next week dealt.
 - **When it locks: at the first deal**, for both the ladder and the whole playoff setup -
   the same moment the teams lock (OQ-47). Changeable on the Commish tab until then. A
   renewed league opens them again until its new season's first deal.
