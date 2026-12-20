@@ -1022,7 +1022,8 @@ export default function App() {
      * beside their team name. Pylon Orange was dropped on 2026-11-17. See colorSchemes.jsx
      * for how a pick becomes these classes. Last Digit keeps its own look. */
     <OwnerNamesProvider value={ownerNamesValue(ownerNames, state.teams)}>
-    <PlayerChatterProvider state={state} store={identity.role ? store : null} myTeamId={myTeam ? myTeam.id : null}>
+    <PlayerChatterProvider state={state} store={identity.role ? store : null} myTeamId={myTeam ? myTeam.id : null}
+      themeClass={lastDigit ? " ld-theme" : colorSchemeClasses(colorSchemes[colorGame], colorGame)}>
     <PlayerCardProvider value={store.playerCard ? setPlayerCardFor : null}>
     <div className={"pp-root" + (lastDigit ? " ld-theme" : colorSchemeClasses(colorSchemes[colorGame], colorGame))}>
       {myAccountSheet}

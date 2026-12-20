@@ -654,6 +654,7 @@ export function createSupabaseStore(config) {
     /* OQ-37, Last Digit. The scores are read through the server rather than straight from
      * nflverse, so the browser sees exactly the games the server's lock rule sees. */
     lastDigitGames: () => call("lastDigitGames", {}),
+    nflSchedule: () => call("nflSchedule", {}),
     dealLastDigitTeams: () => call("dealLastDigitTeams", {}),
     setLastDigitTeam: (teamId, nflTeam) => call("setLastDigitTeam", { teamId, nflTeam }),
 

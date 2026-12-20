@@ -1913,12 +1913,21 @@
 .pp-chat-menu-btn.ghost{ background:none; color:var(--text-dim); }
 
 .pp-player-tap{ cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; text-decoration-color:var(--text-faint); }
-.pp-chat-history{ width:100%; border-collapse:collapse; font-size:13px; }
-.pp-chat-history td{ padding:5px 4px; border-bottom:1px solid var(--border); color:var(--text); }
-.pp-chat-history td:first-child{ color:var(--text-dim); white-space:nowrap; }
-.pp-chat-pts{ text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }
-.pp-chat-tag{ margin-left:6px; font-size:10px; font-weight:800; letter-spacing:.06em; padding:1px 5px; border-radius:4px; background:var(--surface-3); color:var(--text-dim); }
 .pp-chat-player-feed{ max-height:34vh; overflow-y:auto; }
+/* The player sheet is drawn outside the league's screens, in a host carrying the same
+ * scheme classes so it wears the reader's colours; the host itself takes no space. */
+.pp-root.pp-sheet-host, .pp-root.pp-sheet-host.ld-theme{ min-height:0; padding:0; background:none; }
+/* His season, a week to a row: Wk, opponent, result or kickoff, points; then his line and
+ * who had him underneath, dim. */
+.pp-ps-list{ display:flex; flex-direction:column; }
+.pp-ps-row{ padding:6px 2px; border-bottom:1px solid var(--border); }
+.pp-ps-top{ display:grid; grid-template-columns:44px 64px 1fr auto; align-items:baseline; gap:6px; font-size:13px; color:var(--text); }
+.pp-ps-wk{ color:var(--text-dim); font-weight:700; white-space:nowrap; }
+.pp-ps-opp{ font-weight:700; white-space:nowrap; }
+.pp-ps-mid{ color:var(--text-dim); font-variant-numeric:tabular-nums; }
+.pp-ps-pts{ text-align:right; font-weight:800; font-variant-numeric:tabular-nums; color:var(--gold); }
+.pp-ps-sub{ margin:2px 0 0 50px; font-size:12px; color:var(--text-dim); line-height:1.35; }
+.pp-ps-bye .pp-ps-opp{ color:var(--text-faint); }
 .pp-chat-player .pp-chat-composer-wrap{ position:static; padding-bottom:0; background:none; }
 
 .pp-chat-admin-head{ display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }

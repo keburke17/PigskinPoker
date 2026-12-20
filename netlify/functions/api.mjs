@@ -188,6 +188,7 @@ const ROUTES = {
   /* OQ-37, Last Digit: read the season's NFL scores for the board, and hand out teams -
    * at random, or one player at a time. The last two are commissioner-only on the server. */
   lastDigitGames: (db, p) => ops.lastDigitGames(db, p),
+  nflSchedule: (db, p) => ops.nflSchedule(db, p),
   dealLastDigitTeams: (db, p) => ops.dealLastDigitTeams(db, p),
   setLastDigitTeam: (db, p) => ops.setLastDigitTeam(db, p),
 };

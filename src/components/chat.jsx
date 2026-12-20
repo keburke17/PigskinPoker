@@ -11,7 +11,8 @@
  *     red count on the Chat tab (Scott: guys spamming each other would never stop it).
  *   - Hold a message for Report / Mute / (commissioner) Delete. Mutes, declines and what
  *     you have reported are remembered on this device only.
- *   - Tap a player's name on a roster to open his sheet: who has had him this season and
+ *   - Tap a player's name on a roster to open his sheet: his season week by week (who he
+ *     played, his line, who had him, his points), the games he has left, and
  *     what the league is saying about him - player chatter, inside this league only.
  *
  * NOTHING IN THE GAME READS ANY OF THIS.
@@ -22,7 +23,9 @@ import { CP } from "../engine/constants.js";
 import { getPlayer } from "../engine/state.js";
 import { CHAT_MAX, cleanChatText } from "../chat/filter.js";
 import { PLAYBOOK, REVENGE, TRASH_PER_DAY, moveText, pointsText } from "../chat/moves.js";
-import { chatMoments, playerHistory, revengeOptions } from "../chat/moments.js";
+import { chatMoments, playerSeason, revengeOptions } from "../chat/moments.js";
+import { formatKickoffDay } from "../engine/lineupLock.js";
+import { statLineText } from "./atoms.jsx";
 
 const ARROW = CP(0x2192);
 const TIMES = CP(0xd7);
@@ -493,18 +496,68 @@ export const usePlayerChatter = () => useContext(PlayerChatterContext);
  * Wrap a league's screens so a tap on a player's name opens his sheet. Outside a league
  * (or with no store) there is no provider and names stay plain text.
  */
-export function PlayerChatterProvider({ state, store, myTeamId, children }) {
+export function PlayerChatterProvider({ state, store, myTeamId, themeClass = "", children }) {
   const [playerId, setPlayerId] = useState(null);
   const value = useMemo(() => ({ open: setPlayerId }), []);
+  /* The season's NFL schedule, read once the first time a sheet opens and kept while the
+   * league is open. Null until then; an empty list if it could not be read. */
+  const [games, setGames] = useState(null);
+  useEffect(() => {
+    if (!playerId || games || !store?.nflSchedule) return;
+    let live = true;
+    store.nflSchedule().then((r) => { if (live) setGames(r?.ok ? r.games || [] : []); }, () => { if (live) setGames([]); });
+    return () => { live = false; };
+  }, [playerId, games, store]);
   return (
     <PlayerChatterContext.Provider value={store?.chatFeed ? value : null}>
       {children}
-      {playerId ? <PlayerSheet state={state} store={store} playerId={playerId} myTeamId={myTeamId} onClose={() => setPlayerId(null)} /> : null}
+      {/* Drawn outside the league's screens, so it wears their colours itself: without the
+        * pp-root and scheme classes it fell back to the old felt (Scott, 2026-12-20). */}
+      {playerId ? (
+        <div className={"pp-root pp-sheet-host" + themeClass}>
+          <PlayerSheet state={state} store={store} playerId={playerId} games={games} myTeamId={myTeamId} onClose={() => setPlayerId(null)} />
+        </div>
+      ) : null}
     </PlayerChatterContext.Provider>
   );
 }
 
-function PlayerSheet({ state, store, playerId, onClose }) {
+/* Who had him that week, as one line: "Dan's Team (BN)" - or "Free agent" for a week the
+ * league played with him on nobody's roster, and nothing for a week it did not play. */
+function holderText(state, row) {
+  if (row.holders.length) {
+    return row.holders.map((h) => teamName(state, h.teamId) + (h.bench ? " (BN)" : "") + (h.stolenFrom ? " (STOLEN)" : "")).join(", ");
+  }
+  return row.inLeague ? "Free agent" : "";
+}
+
+function SeasonRow({ state, player, row, upcoming }) {
+  const opp = row.bye ? "BYE" : row.opp ? (row.home ? "vs " : "@ ") + row.opp : "";
+  const holder = holderText(state, row);
+  let middle;
+  let sub;
+  if (upcoming) {
+    middle = row.bye ? "" : row.underway ? "Playing now" : formatKickoffDay(row.kickoff);
+    sub = holder && holder !== "Free agent" ? holder : "";
+  } else {
+    middle = row.result || "";
+    const stats = row.line ? statLineText(state, player, row.line) : row.bye ? "" : row.result ? "Did not play" : "";
+    sub = [stats, holder].filter(Boolean).join(" " + DOT + " ");
+  }
+  return (
+    <div className={"pp-ps-row" + (row.bye ? " pp-ps-bye" : "")}>
+      <div className="pp-ps-top">
+        <span className="pp-ps-wk">Wk {row.week}</span>
+        <span className="pp-ps-opp">{opp}</span>
+        <span className="pp-ps-mid">{middle}</span>
+        <span className="pp-ps-pts">{upcoming || row.points == null ? "" : pointsText(row.points)}</span>
+      </div>
+      {sub ? <div className="pp-ps-sub">{sub}</div> : null}
+    </div>
+  );
+}
+
+function PlayerSheet({ state, store, playerId, games, onClose }) {
   const player = getPlayer(state, playerId);
   const [feed, setFeed] = useState(null);
   const load = useCallback(async () => {
@@ -512,7 +565,7 @@ function PlayerSheet({ state, store, playerId, onClose }) {
     if (r?.ok) setFeed(r);
   }, [store, playerId]);
   useEffect(() => { load(); }, [load]);
-  const history = playerHistory(state, playerId);
+  const season = useMemo(() => playerSeason(state, playerId, games || []), [state, playerId, games]);
   if (!player) return null;
   return (
     <div className="pp-chat-sheet-back" onClick={onClose}>
@@ -521,20 +574,31 @@ function PlayerSheet({ state, store, playerId, onClose }) {
           <span>{player.name} <span className="pp-chat-person">{player.position} {DOT} {player.team}</span></span>
           <button type="button" className="pp-chat-close" onClick={onClose} aria-label="Close">{TIMES}</button>
         </div>
-        <div className="pp-chat-drawer-label">WHO'S HAD HIM THIS SEASON</div>
-        {history.length ? (
-          <table className="pp-chat-history">
-            <tbody>
-              {history.map((h, i) => (
-                <tr key={i}>
-                  <td>{h.week}</td>
-                  <td>{teamName(state, h.teamId)}{h.bench ? <span className="pp-chat-tag">BN</span> : null}{h.stolenFrom ? <span className="pp-chat-tag">STOLEN</span> : null}</td>
-                  <td className="pp-chat-pts">{h.points == null ? "-" : pointsText(h.points)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : <div className="pp-chat-drawer-note">Nobody in this league has had him yet.</div>}
+        <div className="pp-chat-drawer-label"><span>HIS SEASON</span><span>PTS</span></div>
+        {games === null && !season.played.length ? <div className="pp-chat-empty">Loading...</div> : null}
+        {season.played.length || season.unplaced.length ? (
+          <div className="pp-ps-list">
+            {season.played.map((row) => <SeasonRow key={row.week} state={state} player={player} row={row} />)}
+            {season.unplaced.map((h, i) => (
+              <div key={"u" + i} className="pp-ps-row">
+                <div className="pp-ps-top">
+                  <span className="pp-ps-wk">{h.week}</span>
+                  <span className="pp-ps-opp" />
+                  <span className="pp-ps-mid">{teamName(state, h.teamId)}{h.bench ? " (BN)" : ""}{h.stolenFrom ? " (STOLEN)" : ""}</span>
+                  <span className="pp-ps-pts">{h.points == null ? "" : pointsText(h.points)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : games !== null ? <div className="pp-chat-drawer-note">No games played yet.</div> : null}
+        {season.upcoming.length ? (
+          <>
+            <div className="pp-chat-drawer-label">STILL TO PLAY</div>
+            <div className="pp-ps-list">
+              {season.upcoming.map((row) => <SeasonRow key={row.week} state={state} player={player} row={row} upcoming />)}
+            </div>
+          </>
+        ) : null}
         <div className="pp-chat-drawer-label">LEAGUE CHATTER</div>
         <div className="pp-chat-feed pp-chat-player-feed">
           {!feed ? <div className="pp-chat-empty">Loading...</div> : null}
