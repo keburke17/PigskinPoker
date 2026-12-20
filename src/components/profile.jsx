@@ -135,7 +135,6 @@ export function meCard(profile) {
 /* ---------------------------- the name fields --------------------------- */
 
 function NameFields({ first, last, setFirst, setLast, idPrefix }) {
-  const preview = shortName(first, last);
   return (
     <>
       <div className="pp-name-row">
@@ -150,13 +149,9 @@ function NameFields({ first, last, setFirst, setLast, idPrefix }) {
             value={last} onChange={(e) => setLast(e.target.value)} />
         </div>
       </div>
-      <div className="pp-me-card">
-        <span className="pp-avatar" aria-hidden="true">{initialsOf(first, last)}</span>
-        <span className="pp-me-lines">
-          <span className="pp-sub">The league will see you as</span>
-          <strong>{preview || "your first name and last initial"}</strong>
-        </span>
-      </div>
+      {/* No "The league will see you as" card here (Scott, 2026-12-20): the line below
+        * already says it, and at a glance the card read as "type your first name and last
+        * initial". */}
       <p className="pp-sub" style={{ margin: "8px 0 0" }}>Other players see only the first letter of your last name, and never your email.</p>
     </>
   );
