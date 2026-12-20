@@ -306,7 +306,7 @@ export function renderLeaguesOpen({ year, site, unsubscribeUrl }) {
     "<strong>Last Digit</strong> - hold one NFL team, score the last digit of its score",
   ];
   const lead = "New leagues are open for the " + year + " season. Start one, invite your crew, and you are set for Week 1.";
-  const why = "You are getting this because you asked to hear when new leagues open on Week to Week.";
+  const why = "You are getting this because you asked to hear when leagues open on Week to Week.";
   const html = layout({
     subtitle: "Leagues are open for " + year,
     blocks: [p(esc(lead)), list(games)],

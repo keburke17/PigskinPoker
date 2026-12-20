@@ -96,7 +96,7 @@ describe("the leagues-open email", () => {
       expect(part).toContain("unsubscribe?t=abc");
       expect(part).not.toMatch(/pigskin|poker/i);
     }
-    expect(m.text).toContain("you asked to hear when new leagues open");
+    expect(m.text).toContain("you asked to hear when leagues open");
   });
 
   it("has an unsubscribe link that turns off this email and nothing else", () => {

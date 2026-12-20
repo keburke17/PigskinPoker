@@ -660,7 +660,7 @@ function NotifyMe({ on, onNotifyMe }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   if (on) {
-    return <p className="pp-sub" style={{ margin: "8px 0 0" }}><strong>You're on the list.</strong> We'll email you when new leagues open. Change it any time in My Account.</p>;
+    return <p className="pp-sub" style={{ margin: "8px 0 0" }}><strong>You're on the list.</strong> We'll email you when leagues open. Change it any time in My Account.</p>;
   }
   return (
     <>

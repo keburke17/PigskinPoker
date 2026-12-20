@@ -267,8 +267,8 @@ export function NewsTick({ checked, onChange, id, disabled = false }) {
     <label className="pp-news-tick" htmlFor={id}>
       <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span>
-        <strong>Email me when new leagues open</strong>
-        <span className="pp-sub">And when there's a new game. You can stop them from any email.</span>
+        <strong>Email me when leagues open</strong>
+        <span className="pp-sub">We'll also tell you when we launch a new game. Every email has an unsubscribe link.</span>
       </span>
     </label>
   );
