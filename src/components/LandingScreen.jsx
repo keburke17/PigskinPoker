@@ -18,6 +18,8 @@ import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TIME_ZONES, guessTimeZone } from "./timeZones.js";
 import { TABLE_SEATS_MAX } from "../engine/index.js";
+import { GamePreview } from "./gamePreview.jsx";
+import { CP } from "../engine/constants.js";
 import { ChevronIcon, GAMES, GameIcon, TitleBall, accentForGame, badgeTone, iconForGame } from "./games.jsx";
 import { gameName, leagueStatus, leagueSubtitle } from "./homeStatus.js";
 import { initialsOf } from "./profile.jsx";
@@ -45,6 +47,7 @@ export function LandingScreen({
   adminFeedback = 0,
   feedback = null,
   onOpenAdmin,
+  onPreviewOpened = null,
   loadStartWeeks,
   loadRenewal = null,
   onRenew = null,
@@ -233,7 +236,7 @@ export function LandingScreen({
           * before being asked for an email. PLAY on a game opens its create screen, which
           * asks them to sign in if they have not. */}
         {!mode && (
-          <GameList onPlay={(g) => { setLeagueMode(g.mode); setMode("create"); setError(null); }} />
+          <GameList onPlay={(g) => { setLeagueMode(g.mode); setMode("create"); setError(null); }} onPreviewOpened={onPreviewOpened} />
         )}
 
         {/* LOG OUT LIVES HERE, and only here (Scott, 2026-11-04). Inside a league the
@@ -644,7 +647,15 @@ export function scoreStats(score) {
 
 /* Every game on the site. A coming-soon game is drawn but is NOT a button: there is
  * nothing behind it to open yet (games.jsx says how one goes live). */
-function GameList({ onPlay }) {
+function GameList({ onPlay, onPreviewOpened }) {
+  /* "How it plays" on each card (Scott, 2026-12-20) - a few drawn screens and the rules,
+   * for visitors from an ad while Full Season and Last Digit are closed to new leagues.
+   * Each open is counted for the admin console, never awaited. */
+  const [previewing, setPreviewing] = useState(null);
+  const openPreview = (g) => {
+    setPreviewing(g);
+    onPreviewOpened?.(g.mode);
+  };
   return (
     <section className="pp-home-section">
       <div>
@@ -669,11 +680,15 @@ function GameList({ onPlay }) {
               <span className="pp-game-name">{g.name}</span>
               <span className="pp-home-row-sub">{g.blurb}</span>
               {g.great ? <span className="pp-game-great"><b>Great for</b>{g.great}</span> : null}
+              <button type="button" className="pp-pv-link" onClick={() => openPreview(g)}>
+                How it plays <span aria-hidden="true">{CP(0x203a)}</span>
+              </button>
             </span>
             <button type="button" className="pp-play-btn" aria-label={"Play " + g.name} onClick={() => onPlay(g)}>PLAY</button>
           </div>
         )
       )}
+      {previewing ? <GamePreview game={previewing} onClose={() => setPreviewing(null)} onPlay={onPlay} /> : null}
     </section>
   );
 }

@@ -39,6 +39,7 @@ import { scheduledLivePull } from "../server/livePull.js";
 import * as adminConsole from "../server/adminConsole.js";
 import * as profiles from "../server/profiles.js";
 import * as feedback from "../server/feedback.js";
+import * as previews from "../server/previews.js";
 import * as usage from "../server/usage.js";
 import * as safetyNet from "../server/safetyNet.js";
 import { finalizeCurrentPeriod } from "../src/engine/standings.js";
@@ -4882,6 +4883,7 @@ gate()("site admin: the admin console", () => {
       feedback.adminFeedback(db, { accountToken: token }),
       feedback.adminFeedbackDone(db, { accountToken: token, id: "00000000-0000-0000-0000-000000000000" }),
       usage.adminUsage(db, { accountToken: token }),
+      previews.adminPreviews(db, { accountToken: token }),
     ];
     for (const r of await Promise.all(calls(null))) expect(r.status).toBe(403);
 
@@ -4944,6 +4946,37 @@ gate()("site admin: the admin console", () => {
     for (let i = 2; i < 10; i++) await feedback.sendFeedback(db, { accountToken: who.token, feedback: { topic: "general", body: "n" + i } });
     expect((await feedback.sendFeedback(db, { accountToken: who.token, feedback: { topic: "general", body: "eleventh" } })).status).toBe(429);
     await db.from("feedback").delete().not("id", "is", null);
+  });
+
+  /* The homepage game previews (Scott, 2026-12-20). The one write with no sign-in. */
+  it("counts a preview open signed out or in, refuses an unknown game, and stops counting a busy device", async () => {
+    await db.from("preview_opens").delete().not("id", "is", null);
+    const token = await asAdmin();
+    const who = await accountFor("preview-viewer@example.test");
+    expect((await previews.logPreviewOpen(db, { game: "poker", visitor: "device-aaaa1111" })).status).toBe(400);
+    expect((await previews.logPreviewOpen(db, { game: "season", visitor: "device-aaaa1111" })).status).toBe(200);
+    expect((await previews.logPreviewOpen(db, { game: "lastdigit", visitor: "device-bbbb2222", accountToken: who.token })).status).toBe(200);
+    // A junk device id is not stored, but the open still counts.
+    expect((await previews.logPreviewOpen(db, { game: "table", visitor: "<script>" })).status).toBe(200);
+
+    const { data: rows } = await db.from("preview_opens").select("game, visitor, signed_in, user_id").order("created_at");
+    expect(rows).toEqual([
+      { game: "season", visitor: "device-aaaa1111", signed_in: false, user_id: null },
+      { game: "lastdigit", visitor: "device-bbbb2222", signed_in: true, user_id: who.userId },
+      { game: "table", visitor: null, signed_in: false, user_id: null },
+    ]);
+
+    for (let i = 1; i < 30; i++) await previews.logPreviewOpen(db, { game: "season", visitor: "device-aaaa1111" });
+    expect((await previews.logPreviewOpen(db, { game: "season", visitor: "device-aaaa1111" })).status).toBe(200);
+    const { count } = await db.from("preview_opens").select("id", { count: "exact", head: true }).eq("visitor", "device-aaaa1111");
+    expect(count).toBe(30);
+
+    const r = await previews.adminPreviews(db, { accountToken: token });
+    expect(r.status).toBe(200);
+    expect(r.body.games.season).toEqual({ total: 30, thisWeek: 30, devices: 1, signedOut: 30 });
+    expect(r.body.games.lastdigit).toEqual({ total: 1, thisWeek: 1, devices: 1, signedOut: 0 });
+    expect(r.body.all).toMatchObject({ total: 32, devices: 2 });
+    await db.from("preview_opens").delete().not("id", "is", null);
   });
 
   /* The Usage tab (2026-12-19). */

@@ -16,6 +16,7 @@ import * as ops from "../../server/operations.js";
 import * as adminConsole from "../../server/adminConsole.js";
 import * as profiles from "../../server/profiles.js";
 import * as feedback from "../../server/feedback.js";
+import * as previews from "../../server/previews.js";
 import * as usage from "../../server/usage.js";
 import * as chat from "../../server/chat.js";
 import * as safetyNet from "../../server/safetyNet.js";
@@ -78,6 +79,11 @@ const ROUTES = {
    * does. */
   adminWhoami: (db, p) => ops.adminWhoami(db, p),
   sendFeedback: (db, p) => feedback.sendFeedback(db, { accountToken: p.accountToken, feedback: p.feedback }),
+  /* The homepage game previews (Scott, 2026-12-20). previewOpened is the one route that
+   * writes with NO sign-in - the visitors it counts have no account yet. It writes one
+   * row to a server-only counter and nothing else; see server/previews.js. */
+  previewOpened: (db, p) => previews.logPreviewOpen(db, { game: p.game, visitor: p.visitor, accountToken: p.accountToken }),
+  adminPreviews: (db, p) => previews.adminPreviews(db, { accountToken: p.accountToken }),
   adminFeedback: (db, p) => feedback.adminFeedback(db, { accountToken: p.accountToken, show: p.show }),
   adminSavedCopies: (db, p) => safetyNet.adminSavedCopies(db, { accountToken: p.accountToken, query: p.query }),
   adminRestoreCopy: (db, p) => safetyNet.adminRestoreCopy(db, { accountToken: p.accountToken, snapshotId: p.snapshotId }),

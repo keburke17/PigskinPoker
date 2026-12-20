@@ -394,6 +394,21 @@ gate()("RLS: profiles and league_members", () => {
     await secret.from("feedback").delete().eq("user_id", userA.id);
   });
 
+  /* The game previews' counter (2026-12-20). Written by the server for signed-out visitors,
+   * so a browser must not be able to read it or add to it directly. */
+  it("nobody reads or writes preview opens from a browser", async () => {
+    const { error: seedError } = await secret.from("preview_opens").insert({ game: "season", visitor: "must-never-leak" });
+    expect(seedError).toBeNull();
+    for (const c of [anon, clientA]) {
+      const { data, error } = await c.from("preview_opens").select("*");
+      expect(error ? true : data.length === 0).toBe(true);
+      await c.from("preview_opens").insert({ game: "table", visitor: "straight-in" });
+    }
+    const { data: written } = await secret.from("preview_opens").select("id").eq("visitor", "straight-in");
+    expect(written).toEqual([]);
+    await secret.from("preview_opens").delete().eq("visitor", "must-never-leak");
+  });
+
   it("a signed-in person cannot write their own profile - names go through the server", async () => {
     await clientA.from("profiles").update({ first_name: "Hacked" }).eq("user_id", userA.id);
     const { data } = await secret.from("profiles").select("first_name").eq("user_id", userA.id).single();

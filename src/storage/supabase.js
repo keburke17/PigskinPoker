@@ -573,6 +573,22 @@ export function createSupabaseStore(config) {
     /* Screen time (2026-12-19) for the admins' Usage tab: src/hooks/useScreenTime.js. */
     logScreenTime: (entries, opts = {}) => callWithAccount("logScreenTime", { entries }, opts),
     adminUsage: (days = 7) => callWithAccount("adminUsage", { days }),
+    /* The homepage game previews (2026-12-20). Counted signed OUT as well - the people
+     * the previews are for have no account yet - so the account token goes only if
+     * there is one. Never awaited by the screen: a count that fails changes nothing. */
+    previewOpened: async (game, visitor) => {
+      try {
+        const res = await fetch(apiPath, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "previewOpened", params: { game, visitor, ...(accountToken ? { accountToken } : {}) } }),
+        });
+        return { ok: res.ok };
+      } catch {
+        return { ok: false };
+      }
+    },
+    adminPreviews: () => callWithAccount("adminPreviews", {}),
     adminFeedback: (show = "new") => callWithAccount("adminFeedback", { show }),
     adminSavedCopies: (query = "") => callWithAccount("adminSavedCopies", { query }),
     adminRestoreCopy: (snapshotId) => callWithAccount("adminRestoreCopy", { snapshotId }),

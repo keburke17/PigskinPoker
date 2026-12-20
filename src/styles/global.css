@@ -1301,6 +1301,78 @@
 .pp-accent .pp-game-eyebrow{ color:var(--acc-eyebrow); }
 .pp-accent .pp-game-great b{ color:var(--acc-text); }
 
+/* THE GAME PREVIEWS (Scott, 2026-12-20). A "How it plays" link on each game card opens a
+   few DRAWN screens and the rules (src/components/gamePreview.jsx). It wears the game's
+   homepage colour, as the card does. The link sits inside the card's text column, so it
+   is under 44px tall by design of the line - its padding brings it to 32, with the whole
+   width of the words to hit. */
+.pp-pv-link{
+  align-self:flex-start; margin-top:4px; padding:6px 0; min-height:32px;
+  background:none; border:none; cursor:pointer;
+  font-family:var(--font-body); font-size:12.5px; font-weight:700; letter-spacing:0.3px;
+  color:var(--acc-text, var(--gold-bright)); text-decoration:underline; text-underline-offset:3px;
+}
+.pp-pv-link:hover{ color:var(--acc-hi, var(--gold-bright)); }
+.pp-pv-link:focus-visible{ outline:2px solid var(--acc-hi, var(--gold-bright)); outline-offset:2px; }
+.pp-pv{ max-width:420px; border-color:var(--acc, var(--gold-dim)); }
+.pp-pv-head{ display:flex; align-items:center; gap:10px; margin:0 36px 12px 0; }
+.pp-pv-head .pp-game-badge{ width:40px; height:40px; border-radius:10px; }
+.pp-pv-phone{
+  border:1px solid var(--border); border-radius:18px; overflow:hidden;
+  background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%);
+  box-shadow: 0 10px 26px rgba(0,0,0,0.45), inset 0 0 0 4px rgba(0,0,0,0.25);
+  min-height:258px; display:flex; flex-direction:column;
+}
+.pp-pv-phone-top{
+  display:flex; align-items:baseline; justify-content:space-between; gap:8px;
+  padding:12px 14px 8px; border-bottom:2px solid var(--acc, var(--gold));
+}
+.pp-pv-phone-title{ font-family:var(--font-display); font-weight:800; font-size:15px; text-transform:uppercase; letter-spacing:0.4px; }
+.pp-pv-phone-sub{ font-size:11px; color:var(--text-dim); }
+.pp-pv-phone-body{ padding:8px 10px 10px; display:flex; flex-direction:column; gap:5px; flex:1; }
+.pp-pv-row, .pp-pv-line{ display:grid; grid-template-columns:52px 1fr auto; align-items:center; gap:8px; padding:5px 6px; border-radius:8px; background:var(--surface-2); }
+.pp-pv-slot{ font-size:10px; font-weight:800; letter-spacing:0.6px; text-align:center; padding:3px 0; border-radius:5px; background:var(--surface-3, rgba(255,255,255,0.08)); color:var(--acc-text, var(--gold-bright)); }
+.pp-pv-name{ font-size:12.5px; font-weight:700; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pp-pv-name em{ font-style:normal; font-weight:500; color:var(--text-dim); margin-left:6px; font-size:11px; }
+.pp-pv-line .pp-pv-name em{ display:block; margin:1px 0 0; }
+.pp-pv-pts{ font-family:var(--font-display); font-weight:800; font-size:14px; }
+.pp-pv-bench{ margin-top:auto; text-align:center; font-size:11px; color:var(--text-dim); padding-top:4px; }
+.pp-pv-total{ margin-top:auto; display:flex; justify-content:space-between; align-items:baseline; padding:6px 6px 0; border-top:1px solid var(--border); font-size:12px; color:var(--text-dim); }
+.pp-pv-total strong{ font-family:var(--font-display); font-size:20px; color:var(--text); }
+.pp-pv-scheme{ display:flex; flex-direction:column; gap:2px; padding:9px 10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); }
+.pp-pv-scheme strong{ font-family:var(--font-display); font-size:14px; letter-spacing:0.8px; }
+.pp-pv-scheme span{ font-size:11.5px; color:var(--text-dim); line-height:1.35; }
+.pp-pv-picked{ border-color:var(--acc, var(--gold)); box-shadow:0 0 0 1px var(--acc, var(--gold)), 0 0 14px rgba(0,0,0,0.3); }
+.pp-pv-scheme.pp-pv-picked strong{ color:var(--acc-text, var(--gold-bright)); }
+.pp-pv-board-head, .pp-pv-board-row{ display:grid; grid-template-columns:22px 1fr repeat(2, auto); align-items:center; gap:10px; padding:6px 6px; }
+.pp-pv-board-head{ font-size:10px; font-weight:800; letter-spacing:0.8px; text-transform:uppercase; color:var(--text-dim); }
+.pp-pv-board-row{ border-radius:8px; background:var(--surface-2); font-size:12.5px; }
+.pp-pv-me{ box-shadow: inset 3px 0 0 var(--acc, var(--gold)); }
+.pp-pv-rank{ font-weight:800; color:var(--text-dim); text-align:center; }
+.pp-pv-team{ font-weight:700; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pp-pv-num{ font-family:var(--font-display); font-weight:800; text-align:right; min-width:34px; }
+.pp-pv-board-head .pp-pv-num{ font-family:var(--font-body); }
+.pp-pv-digits{ display:grid; grid-template-columns:1fr 1fr; gap:8px; flex:1; }
+.pp-pv-digit{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; border-radius:12px; border:1px solid var(--border); background:var(--surface-2); padding:10px 4px; }
+.pp-pv-digit-team{ font-size:11px; font-weight:800; letter-spacing:1px; color:var(--text-dim); }
+.pp-pv-digit-score{ font-family:var(--font-display); font-weight:800; font-size:30px; line-height:1; color:var(--text-dim); }
+.pp-pv-digit-score b{ color:var(--acc-text, var(--gold-bright)); }
+.pp-pv-digit-pts{ font-size:11.5px; font-weight:700; }
+.pp-pv-held{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; }
+.pp-pv-held-abbr{ font-family:var(--font-display); font-weight:800; font-size:56px; line-height:1; color:var(--acc-text, var(--gold-bright)); letter-spacing:2px; }
+.pp-pv-held-name{ font-weight:700; font-size:16px; }
+.pp-pv-held-note{ font-size:11px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--text-dim); }
+.pp-pv-step{ margin-top:14px; font-size:10.5px; font-weight:800; letter-spacing:1px; text-transform:uppercase; color:var(--acc-text, var(--gold-bright)); }
+.pp-pv-title{ font-family:var(--font-display); font-weight:800; font-size:20px; margin:2px 0 6px; line-height:1.15; }
+.pp-pv-text{ margin:0; font-size:14px; line-height:1.5; color:var(--text-dim); min-height:84px; }
+.pp-pv-dots{ display:flex; justify-content:center; gap:4px; margin:12px 0 8px; }
+.pp-pv-dot{ width:28px; height:28px; padding:0; border:none; background:none; cursor:pointer; display:grid; place-items:center; }
+.pp-pv-dot::after{ content:""; width:8px; height:8px; border-radius:50%; background:var(--border); transition: width .15s; }
+.pp-pv-dot.active::after{ width:22px; border-radius:4px; background:var(--acc, var(--gold)); }
+.pp-pv-nav{ display:flex; justify-content:space-between; gap:10px; }
+.pp-pv-nav .pp-btn, .pp-pv-nav .pp-play-btn{ min-height:44px; min-width:110px; }
+.pp-pv-nav .pp-btn:disabled{ visibility:hidden; }
+
 /* ---------------------------------------------------------------------------------------
    THE TABLE'S LOBBY (OQ-39, Scott 2026-11-12). The Dealer > Lobby list - who sits in, the
    next hand, the line, sitting out, gone - and a player's own lobby card on My Team. It

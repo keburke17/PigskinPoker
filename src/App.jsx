@@ -23,6 +23,7 @@ import { useRoute } from "./routing/useRoute.js";
 import { DEFAULT_TAB } from "./routing/index.js";
 import { LandingScreen } from "./components/LandingScreen.jsx";
 import { FeedbackButton } from "./components/feedback.jsx";
+import { previewVisitorId } from "./storage/previews.js";
 import { useLeague } from "./hooks/useLeague.js";
 import {
   ICON,
@@ -671,6 +672,8 @@ export default function App() {
           adminProblems={adminProblems}
           adminFeedback={adminFeedback}
           onOpenAdmin={() => go({ name: "admin" })}
+          /* The game previews (Scott, 2026-12-20): every open counted, signed out too. */
+          onPreviewOpened={store.previewOpened ? (game) => { store.previewOpened(game, previewVisitorId()); } : null}
           loadStartWeeks={store.seasonStartOptions ? (tz) => store.seasonStartOptions(undefined, tz) : null}
           /* OQ-48: Renew, on a closed league's row, for its commissioner. */
           loadRenewal={store.renewalStatus ? (id) => store.renewalStatus(id) : null}
