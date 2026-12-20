@@ -4843,6 +4843,17 @@ gate()("last digit", () => {
     expect((await ops.lastDigitGames(db, { leagueId, token, feed: FUTURE })).status).toBe(400);
     expect(hydrate(await fetchLeagueRows(db, leagueId))._meta.mode).toBe("season");
   });
+
+  /* A player's sheet (Scott, 2026-12-20) reads the same games in a poker league, to show
+   * who he played and what is left. Members only, like the board. */
+  it("serves a season's members the NFL schedule for a player's sheet, and nobody else", async () => {
+    const token = await asCommissioner();
+    const r = await ops.nflSchedule(db, { leagueId, token, feed: FUTURE });
+    expect(r.status).toBe(200);
+    expect(r.body.games[0]).toMatchObject({ week: 3, home: "DET", away: "GB" });
+    const stranger = await makeAccount("sched-stranger-" + rand() + "@example.test");
+    expect((await ops.nflSchedule(db, { leagueId, token: stranger.token, feed: FUTURE })).status).toBe(401);
+  });
 });
 
 /* THE ADMIN CONSOLE, part 1 (server/adminConsole.js, docs/PLAN-AUTOMATIC-LEAGUES.md step

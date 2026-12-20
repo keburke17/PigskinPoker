@@ -34,6 +34,8 @@ const noSession = () => fail(AUTH_ERRORS.noSession.status, AUTH_ERRORS.noSession
 
 export const TEXT_PER_MINUTE = 20;
 export const FEED_LIMIT = 200;
+export const TAGS_LIMIT = 30;
+export const MENTIONS_MAX = 12;
 const COLS = "id, league_id, user_id, team_id, kind, body, move_id, target_team_id, target_all, reply_to, player_id, extra, created_at, removed_at, removed_by";
 const PLAYBOOK_IDS = PLAYBOOK.map((m) => m.id);
 
@@ -83,7 +85,9 @@ function shape(row, bits, names) {
     moveId: removed ? null : row.move_id,
     target: row.target_all ? "all" : row.target_team_id ? bits.legacyOf.get(row.target_team_id) ?? null : null,
     replyTo: row.reply_to,
-    extra: removed ? null : row.extra,
+    extra: removed || row.kind === "text" ? null : row.extra,
+    /* Who a typed message tags ("@Aaron"), as team ids (Scott, 2026-12-20). */
+    mentions: removed ? [] : ((row.extra && row.extra.mentions) || []).map((id) => bits.legacyOf.get(id)).filter(Boolean),
     removed,
     removedBy: row.removed_by,
   };
@@ -129,8 +133,28 @@ export async function chatFeed(db, { leagueId, token, playerId = null, now = Dat
     .eq("league_id", leagueId).eq("user_id", session.userId).eq("kind", "move");
   const used = await movesUsedToday(db, leagueId, session.userId, now, bits.tz);
 
+  /* Tagged: player-chatter messages that tag my team, for the Chat tab's TAGGED box and
+   * its red count (Scott, 2026-12-20). League-chat tags are already in the feed above. */
+  let tags = [];
+  if (!playerId && session.teamId) {
+    const { data: tagged } = await db.from("chat_messages").select(COLS).eq("league_id", leagueId)
+      .not("player_id", "is", null).is("removed_at", null).neq("user_id", session.userId)
+      .contains("extra", { mentions: [session.teamId] })
+      .order("created_at", { ascending: false }).limit(TAGS_LIMIT);
+    if (tagged?.length) {
+      const [{ data: players }, tagNames] = await Promise.all([
+        db.from("players").select("id, legacy_id").in("id", [...new Set(tagged.map((t) => t.player_id))]),
+        namesFor(db, [...new Set(tagged.map((t) => t.user_id).filter(Boolean))]),
+      ]);
+      const legacyPlayer = new Map((players ?? []).map((pl) => [pl.id, pl.legacy_id]));
+      tags = tagged.map((t) => ({ ...shape(t, bits, tagNames), playerId: legacyPlayer.get(t.player_id) ?? null }))
+        .filter((t) => t.playerId);
+    }
+  }
+
   return good({
     items: rows.map((r) => shape(r, bits, names)),
+    tags,
     me: {
       userId: session.userId,
       teamId: session.teamId ? bits.legacyOf.get(session.teamId) ?? null : null,
@@ -145,7 +169,7 @@ export async function chatFeed(db, { leagueId, token, playerId = null, now = Dat
 /**
  * Send a message, a move, or a player-chatter comment.
  *
- * `message`: { kind: "text", body, playerId? } or
+ * `message`: { kind: "text", body, playerId?, mentions?: teamLegacyId[] } or
  *            { kind: "move", moveId, target: teamLegacyId | "all", replyTo?, stealKey? }
  */
 export async function sendChat(db, { leagueId, token, message = {}, now = Date.now() }) {
@@ -165,6 +189,13 @@ export async function sendChat(db, { leagueId, token, message = {}, now = Date.n
     if (message.playerId) {
       row.player_id = await playerUuid(db, leagueId, message.playerId);
       if (!row.player_id) return fail(404, "That player is not in this league.");
+    }
+    /* Tags: teams in this league, never yourself, each once. A tag for a team that is
+     * not here is dropped rather than refusing the message. */
+    if (Array.isArray(message.mentions) && message.mentions.length) {
+      const ids = [...new Set(message.mentions.map((m) => bits.uuidOf.get(m)).filter(Boolean))]
+        .filter((id) => id !== session.teamId).slice(0, MENTIONS_MAX);
+      if (ids.length) row.extra = { mentions: ids };
     }
   } else if (message.kind === "move") {
     const playbook = playbookMove(message.moveId);

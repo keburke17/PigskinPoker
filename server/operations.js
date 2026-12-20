@@ -1020,6 +1020,23 @@ export async function lastDigitGames(db, { leagueId, token, feed }) {
   }
 }
 
+/**
+ * This season's NFL schedule and scores, for a player's sheet in any game (Scott,
+ * 2026-12-20: who he played, and his games still to come). The same cached read of
+ * games.csv Last Digit's board makes, handed to anyone who can open the league. Read only.
+ */
+export async function nflSchedule(db, { leagueId, token, feed }) {
+  const ctx = await context(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  const season = ctx.view._meta.seasonYear;
+  try {
+    const games = await seasonGames(season, feed);
+    return good({ season, games });
+  } catch (e) {
+    return fail(502, "The NFL schedule could not be read just now - try again in a minute. (" + (e?.message || "no reason given") + ")");
+  }
+}
+
 async function lastDigitGuard(db, leagueId, token, feed) {
   const ctx = await context(db, leagueId, token);
   if (ctx.error) return { error: ctx.error };

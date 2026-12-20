@@ -272,4 +272,29 @@ gate()("league chat: Delete and Report", () => {
     expect((await chat.chatFeed(db, { leagueId, token: a.token })).body.items.map((m) => m.body)).toEqual(["league talk"]);
     expect((await chat.chatFeed(db, { leagueId, token: a.token, playerId: p.legacy_id })).body.items.map((m) => m.body)).toEqual(["he is washed"]);
   });
+
+  /* Scott, 2026-12-20: "@aaron hahaha! what a waste!!" in a player's chatter, and Aaron
+   * finds out from his Chat tab. */
+  it("a tag in player chatter reaches the tagged team's league feed, and nobody else's", async () => {
+    const a = await manager(1);
+    const b = await manager(2);
+    const c = await manager(3);
+    const { data: p } = await db.from("players").select("legacy_id").eq("league_id", leagueId).limit(1).single();
+    const r = await text(a, "@Two what a waste", { playerId: p.legacy_id, mentions: ["demo_team_2", "demo_team_1", "no_such_team"] });
+    expect(r.status).toBe(200);
+    // Yourself and a team that is not here are dropped, not refused.
+    expect(r.body.item.mentions).toEqual(["demo_team_2"]);
+    expect(r.body.item.extra).toBeNull();
+
+    const fb = await chat.chatFeed(db, { leagueId, token: b.token });
+    expect(fb.body.items).toEqual([]);
+    expect(fb.body.tags).toEqual([expect.objectContaining({ body: "@Two what a waste", playerId: p.legacy_id, teamId: "demo_team_1", mentions: ["demo_team_2"] })]);
+    expect((await chat.chatFeed(db, { leagueId, token: c.token })).body.tags).toEqual([]);
+    expect((await chat.chatFeed(db, { leagueId, token: a.token })).body.tags).toEqual([]);
+
+    // A tag in the league chat shows in the feed itself.
+    await text(a, "@Three you too", { mentions: ["demo_team_3"] });
+    const fc = await chat.chatFeed(db, { leagueId, token: c.token });
+    expect(fc.body.items.map((m) => m.mentions)).toEqual([["demo_team_3"]]);
+  });
 });

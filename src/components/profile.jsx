@@ -37,6 +37,12 @@ export function useOwnerName(teamId) {
   return teamId && names && names.byId ? (names.byId[teamId] ?? null) : null;
 }
 
+/** Every owner's short name by team id ({} outside a league) - for the chat's @tags. */
+export function useOwnerNames() {
+  const names = useContext(OwnerNamesContext);
+  return (names && names.byId) || {};
+}
+
 /** Build the provider's value from the id map and the league's teams. */
 export function ownerNamesValue(byId, teams) {
   const byName = {};
