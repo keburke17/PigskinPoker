@@ -41,7 +41,7 @@ export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, 
       ? " Lineup changes close at this week's first kickoff, so check the lineup above while you are here."
       : " You can still swap any player whose real game has not started.";
   const disabledReason = !team.roster
-    ? "No roster dealt yet. Your commissioner deals every team a fresh 12-player roster - once they do, you set your lineup and pick a scheme here."
+    ? "No roster dealt yet. Every team gets a fresh 12-player roster when the week is dealt - then you set your lineup and pick a scheme here."
     : state.rosterLocked
     ? "Rosters are locked for this " + (state.currentPeriod.type === "playoff" ? "round" : "week") + " - scheme submission is closed." + swapNote
     : null;
@@ -70,8 +70,8 @@ export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, 
       {schemesOpen ? schemeCard : null}
       <div className="pp-card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-          {/* RENAMING MOVED to the gear beside the team name in the header (Scott,
-            * 2026-11-16) - Team Settings, colorSchemes.jsx - so it is one place, not two. */}
+          {/* RENAMING MOVED to Settings in the header's initials menu (the gear beside
+            * the team name until 2026-12-20) - colorSchemes.jsx - so it is one place. */}
           <h2 className="pp-h2" style={{ marginBottom: 0 }}>{team.name}</h2>
           {dealt && team.roster ? (
             <span className="pp-score-mid" title="Your score this period">{teamPeriodScore(state, team)}</span>

@@ -367,7 +367,7 @@ function managerStep(state, team) {
         "Your roster is in. Pick your 6 starters, then choose Block, Steal, Redraw or No Action. " +
         (autoProcessSchemes(state)
           ? "Schemes close at " + schemeDeadlineWords(state) + ", on the clock. Miss it and you get No Action for the week."
-          : "Submit before your commissioner processes the week - there is no clock, so do it now."),
+          : "Submit it now - schemes can process at any time this week."),
       tab: "myteam",
     };
   }
@@ -377,7 +377,7 @@ function managerStep(state, team) {
     detail:
       (autoProcessSchemes(state)
         ? "You can change it right up until " + schemeDeadlineWords(state) + "."
-        : "You can change it right up until the commissioner processes " + period + ".") +
+        : "You can change it right up until schemes process " + period + ".") +
       (isWeekly(state)
         ? " Keep an eye on your lineup too - every lineup closes at " + weeklyDeadline(state) + "."
         : " Keep an eye on your lineup too - bench swaps stay open until each player's own game kicks off."),

@@ -203,14 +203,15 @@ describe("nextStep, when the week runs on a clock", () => {
     const step = nextStep(state, "manager", withRoster(state.teams[0]));
     expect(step.detail).toMatch(/Thursday 3am/);
     expect(step.detail).toMatch(/No Action/);
-    expect(step.detail).not.toMatch(/there is no clock/i);
+    expect(step.detail).not.toMatch(/at any time this week/i);
   });
 
   /* And the other way round, which is the sentence that was there before. */
-  it("keeps 'there is no clock' for a league that has not switched it on", () => {
+  it("says schemes can process any time, without naming the commissioner, for a league with the clock off", () => {
     const state = stateWith({ currentPeriod: { type: "week", number: 3, phase: "dealt" } });
     const step = nextStep(state, "manager", withRoster(state.teams[0]));
-    expect(step.detail).toMatch(/there is no clock/i);
+    expect(step.detail).toMatch(/at any time this week/i);
+    expect(step.detail).not.toMatch(/commissioner/i);
     expect(step.detail).not.toMatch(/Thursday 3am/);
   });
 
