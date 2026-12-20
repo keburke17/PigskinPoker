@@ -138,7 +138,7 @@ export function RulesTab({ state, role, initialOpen }) {
       : <>Set your 6 starters. Each locks at <strong>his own kickoff</strong>.</>,
     table
       ? <>Top score <strong>wins the week</strong>. The Leaderboard keeps a tally of weeks won.</>
-      : <>Win the week for <strong>{ladder[0]} standings point{ladder[0] === 1 ? "" : "s"}</strong>; last place gets 1.</>,
+      : <>Win the week for <strong>{ladder[0]} standings point{ladder[0] === 1 ? "" : "s"}</strong>; last place gets {ladder[ladder.length - 1]}.</>,
     playoffLine,
   ].filter(Boolean);
 
@@ -201,7 +201,7 @@ export function RulesTab({ state, role, initialOpen }) {
       : {
           id: "standings",
           title: "Standings & tiebreakers",
-          summary: ladder[0] + " for a win, down to 1",
+          summary: ladder[0] + " for a win, down to " + ladder[ladder.length - 1],
           body: [
             "Weekly finish pays " + ladder.join(", ") + ". Ties share the higher number.",
             "Your season is the sum of those points.",

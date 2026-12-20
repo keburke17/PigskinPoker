@@ -1042,22 +1042,28 @@ gate()("the commissioner's settings save one thing each", () => {
     expect((await view()).teams).toHaveLength(v.teams.length);
   });
 
-  it("fixes the playoff start week once the season begins - unless it was never set - and a site admin can still move it", async () => {
+  it("fixes the playoff settings once the season begins - unless the week was never set - and a site admin can still move them", async () => {
     const token = await asCommissioner();
     const { data: season } = await db.from("seasons").select("id").eq("league_id", leagueId).single();
     await db.from("seasons").update({ playoff_start_nfl_week: null }).eq("id", season.id);
 
     /* Never set: the commissioner may set it, because unset means no playoffs at all. */
+    /* ...but only the week: the bracket it already has is fixed with the season. */
+    const recut = await ops.setPlayoffSettings(db, { leagueId, token, startNflWeek: 15, bracketSize: 2, advancement: [2, 1] });
+    expect(recut.status).toBe(409);
     const set = await ops.setPlayoffSettings(db, { leagueId, token, startNflWeek: 15, bracketSize: 4, advancement: [4, 2, 1] });
     expect(set.status).toBe(200);
     expect(set.body.view.playoffConfig.startNflWeek).toBe(15);
 
-    /* Set and the season under way: it stays where it is, though the rest may change. */
+    /* Set and the season under way: NOTHING moves any more - the start week, who gets
+     * in and how they advance are all fixed from the first deal (OQ-51, Scott
+     * 2026-12-20: "a team that was in playoffs or on the outside looking in could
+     * potentially be in or out with an edit"). This used to let the bracket change. */
     const moved = await ops.setPlayoffSettings(db, { leagueId, token, startNflWeek: 16, bracketSize: 4, advancement: [4, 2, 1] });
     expect(moved.status).toBe(409);
     const sized = await ops.setPlayoffSettings(db, { leagueId, token, startNflWeek: 15, bracketSize: 2, advancement: [2, 1] });
-    expect(sized.status).toBe(200);
-    expect(sized.body.view.playoffConfig.bracketSize).toBe(2);
+    expect(sized.status).toBe(409);
+    expect((await view()).playoffConfig.bracketSize).toBe(4);
 
     const accountToken = await stepAdmin();
     expect((await ops.adminSetPlayoffSettings(db, { accountToken: token, leagueId, startNflWeek: 16, bracketSize: 2, advancement: [2, 1] })).status).toBe(403);
@@ -5427,6 +5433,7 @@ gate()("a season that starts itself", () => {
     return rows.periods.find((p) => p.type === "week");
   };
   const addTeam = (id, n) => db.from("teams").insert({ league_id: id, name: "Joiner " + n, legacy_id: "team_join" + n + Date.now() });
+  const lines = (v) => v.activityLog.map((e) => e.text);
 
   it("refuses a start week that is already too late to deal", async () => {
     const { r } = await make({ startWeek: 3 });
@@ -5493,6 +5500,91 @@ gate()("a season that starts itself", () => {
     await deal(leagueId, { refresh: false, feed });
     const after = await ops.setSeasonStart(db, { leagueId, token, startWeek: 7, feed, now: FRIDAY_WEEK3 });
     expect(after.status).toBe(409);
+  });
+
+  /* OQ-51 (Scott, 2026-12-20): the standings points and the playoffs are chosen when the
+   * league is made, may change until Week 1 is dealt, and are then fixed - except by a
+   * site admin, from Tools. */
+  it("is born with the standings points and playoffs its commissioner chose", async () => {
+    const { r, leagueId } = await make({
+      standingsLadder: "custom", customLadder: [10, 6, 3],
+      playoffs: { startNflWeek: 16, bracketSize: 2, advancement: [2, 1] },
+    });
+    expect(r.status).toBe(200);
+    const season = (await db.from("seasons").select("*").eq("league_id", leagueId).single()).data;
+    expect(season).toMatchObject({
+      standings_ladder: "custom", standings_points_override: [10, 6, 3],
+      playoff_start_nfl_week: 16, playoff_bracket_size: 2, playoff_advancement: [2, 1],
+    });
+    const v = hydrate(await fetchLeagueRows(db, leagueId));
+    expect(v._meta.standingsLadder).toBe("custom");
+    expect(v.playoffConfig).toMatchObject({ startNflWeek: 16, bracketSize: 2, advancement: [2, 1] });
+  });
+
+  it("is born with the scoring its commissioner chose, in either poker game", async () => {
+    const scoring = { passYardsPerPoint: 20, rushYardsPerPoint: 10, recYardsPerPoint: 10, pointsPerPassTD: 6, pointsPerRushTD: 6, pointsPerRecTD: 6, coachWin: 3, coachTie: 1, coachLoss: 0 };
+    const { r, leagueId } = await make({ scoring });
+    expect(r.status).toBe(200);
+    expect(hydrate(await fetchLeagueRows(db, leagueId)).scoringConfig).toMatchObject(scoring);
+    await db.from("leagues").delete().eq("name", NAME);
+    const t = await make({ mode: "table", seats: 4, maxTeams: undefined, scoring: { ...scoring, coachWin: 5 } });
+    expect(t.r.status).toBe(200);
+    expect(hydrate(await fetchLeagueRows(db, t.leagueId)).scoringConfig.coachWin).toBe(5);
+    await db.from("leagues").delete().eq("name", NAME);
+    expect((await make({ scoring: { ...scoring, coachWin: "lots" } })).r.status).toBe(400);
+  });
+
+  it("refuses a bad ladder or playoffs at creation, and makes nothing", async () => {
+    expect((await make({ standingsLadder: "custom", customLadder: [10, 6] })).r.status).toBe(400);
+    expect((await make({ standingsLadder: "custom", customLadder: [3, 6, 10] })).r.status).toBe(400);
+    expect((await make({ standingsLadder: "top_heavy" })).r.status).toBe(400);
+    expect((await make({ playoffs: { startNflWeek: 16, bracketSize: 4, advancement: [4, 2, 1] } })).r.status).toBe(400); // 4 of 3 teams
+    expect((await make({ playoffs: { startNflWeek: 4, bracketSize: 2, advancement: [2, 1] } })).r.status).toBe(400); // not after the start
+    expect((await make({ playoffs: { startNflWeek: 13, bracketSize: 2, advancement: [2, 1] } })).r.status).toBe(400); // before Week 14
+    expect((await make({ playoffs: { startNflWeek: 17, bracketSize: 3, advancement: [3, 2, 1] } })).r.status).toBe(200); // over by 18
+    await db.from("leagues").delete().eq("name", NAME);
+    expect((await make({ playoffs: { startNflWeek: 18, bracketSize: 3, advancement: [3, 2, 1] } })).r.status).toBe(400); // runs past 18
+    expect((await make({ playoffs: { startNflWeek: 14, bracketSize: 3, advancement: [3, 1] } })).r.status).toBe(200); // a preset
+    await db.from("leagues").delete().eq("name", NAME);
+    expect((await db.from("leagues").select("id").eq("name", NAME)).data).toEqual([]);
+  });
+
+  it("lets the commissioner change the standings points and playoffs until Week 1 is dealt, then fixes them", async () => {
+    const { token, leagueId } = await make();
+    const set = await ops.setStandingsLadder(db, { leagueId, token, kind: "top3_bonus" });
+    expect(set.status).toBe(200);
+    expect(set.body.view._meta.standingsLadder).toBe("top3_bonus");
+    expect(lines(set.body.view).some((l) => l.startsWith("The commissioner set the standings points: Top 3 Bonus"))).toBe(true);
+    expect((await ops.setPlayoffSettings(db, { leagueId, token, startNflWeek: 15, bracketSize: 2, advancement: [2, 1] })).status).toBe(200);
+
+    // A second team, so there is a league to deal.
+    const a = await makeAccount("ladder-mgr@example.test");
+    const inv = await ops.createInvite(db, { leagueId, token });
+    expect((await ops.redeemInvite(db, { code: inv.body.code, accountToken: a.token, feed })).status).toBe(200);
+
+    await deal(leagueId, { refresh: false, feed });
+    const late = await ops.setStandingsLadder(db, { leagueId, token, kind: "standard" });
+    expect(late.status).toBe(409);
+    expect(late.body.error).toMatch(/fixed for the season/);
+    expect((await ops.setPlayoffSettings(db, { leagueId, token, startNflWeek: 15, bracketSize: 3, advancement: [3, 1] })).status).toBe(409);
+    expect((await ops.setPlayoffSettings(db, { leagueId, token, startNflWeek: 16, bracketSize: 2, advancement: [2, 1] })).status).toBe(409);
+    const v = hydrate(await fetchLeagueRows(db, leagueId));
+    expect(v._meta.standingsLadder).toBe("top3_bonus");
+    expect(v.playoffConfig).toMatchObject({ startNflWeek: 15, bracketSize: 2 });
+
+    // A site admin still can, and the league is told an admin did it.
+    const adminToken = await stepAdmin();
+    expect((await ops.adminSetStandingsLadder(db, { accountToken: token, leagueId, kind: "standard" })).status).toBe(403);
+    const fixed = await ops.adminSetStandingsLadder(db, { accountToken: adminToken, leagueId, kind: "custom", custom: [5, 3, 1] });
+    expect(fixed.status).toBe(200);
+    expect(fixed.body.view._meta.standingsLadder).toBe("custom");
+    expect(fixed.body.view.standingsPointsOverride).toEqual([5, 3, 1]);
+    expect(lines(fixed.body.view).some((l) => l.startsWith("A Week to Week admin set the standings points: Custom"))).toBe(true);
+  });
+
+  it("has no standings points to set in a Weekly league", async () => {
+    const { token, leagueId } = await make({ mode: "table", seats: 4, maxTeams: undefined });
+    expect((await ops.setStandingsLadder(db, { leagueId, token, kind: "top3_bonus" })).status).toBe(400);
   });
 
   it("closes the door at its team limit", async () => {
@@ -5625,6 +5717,13 @@ gate()("the public cut-off (OQ-44)", () => {
     expect(open.body).toMatchObject({ publicLatest: 10, closedMessage: null });
     const boss = await ops.seasonStartOptions(db, { accountToken: await admin(), year: 2031, feed, now: WEDNESDAY_WEEK10 });
     expect(boss.body).toMatchObject({ publicLatest: null, closedMessage: null });
+    /* Scott, 2026-12-20: each start week comes with its deal date, a Tuesday before that
+     * week's first kickoff, so the screen can name the day. */
+    for (const w of open.body.weeks) {
+      const at = Date.parse(open.body.dealsAt[w]);
+      expect(new Date(at).getUTCDay()).toBe(2);
+      expect(at).toBeLessThan(Date.parse(weekStarts[w]));
+    }
   });
 
   it("is closed in the off-season, when this year's schedule is not out but last year's is", async () => {

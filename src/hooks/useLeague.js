@@ -387,6 +387,10 @@ export function useLeague(store) {
   const nameCoCommissioner = useCallback((id) => immediate("coCommish:" + id, () => store.nameCoCommissioner(id)), [store, immediate]);
   const setScoring = useCallback((cfg) => immediate("scoring", () => store.setScoring(cfg)), [store, immediate]);
   const setPlayoffSettings = useCallback((s) => immediate("playoffSettings", () => store.setPlayoffSettings(s)), [store, immediate]);
+  const setStandingsLadder = useCallback(
+    (kind, custom) => immediate("standingsLadder", () => store.setStandingsLadder(kind, custom)),
+    [store, immediate]
+  );
 
   return {
     view,
@@ -427,6 +431,7 @@ export function useLeague(store) {
         nameCoCommissioner,
         setScoring,
         setPlayoffSettings,
+        setStandingsLadder,
     },
     store,
   };

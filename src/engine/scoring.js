@@ -33,7 +33,7 @@
  * still replays the artifact through it untouched.
  */
 
-import { standingsPointsArray } from "./helpers.js";
+import { ladderFor, ladderKind } from "./standingsLadder.js";
 import { DEFAULT_SCORING, STAT_CATEGORIES } from "./constants.js";
 
 const num = (x) => Number(x) || 0;
@@ -127,20 +127,18 @@ export function computeStarterPoints(state, statLine, position) {
 }
 
 /**
- * The standings ladder every league plays: N teams, the winner of the week takes N and
- * each place below takes one fewer, down to 1 for last.
+ * The standings ladder this league plays: what each finishing place is worth.
  *
- * IT IS NO LONGER A SETTING (OQ-13, issue #48, Kyle 2026-09-08). The artifact let a
- * commissioner type any ladder he liked, and `standingsPointsOverride` still carries one
- * through state and storage because the artifact's shape is pinned by parity - but
- * NOTHING READS IT any more, and the panel that wrote it is gone. A league that saved
- * one before today is back on the reverse ladder, which for every league that exists is
- * the ladder it was already playing: the default was never changed.
+ * A SETTING AGAIN SINCE 2026-12-20 (OQ-51, Scott), chosen when a Full Season league is
+ * made and fixed from its first deal - see src/engine/standingsLadder.js. Between OQ-13
+ * (Kyle, 2026-09-08) and then it was always the reverse ladder, N down to 1, and that is
+ * still what a state with no `_meta.standingsLadder` plays: the artifact's, every test
+ * fixture's, and every league made before today.
  *
- * `state` stays in the signature on purpose. Both callers pass it, and the day a
- * top-heavy season sounds fun the override is a one-line reinstatement here rather than
- * a change threaded back through finalize and the projection.
+ * `standingsPointsOverride` is read ONLY when the league's ladder is "custom". A state
+ * that carries an override with no ladder kind still ignores it, exactly as it did under
+ * OQ-13 - tests/finalize.test.js and tests/live.test.js pin that.
  */
 export function currentStandingsPointsArray(state, teamCount) {
-  return standingsPointsArray(teamCount);
+  return ladderFor(ladderKind(state), state && state.standingsPointsOverride, teamCount);
 }

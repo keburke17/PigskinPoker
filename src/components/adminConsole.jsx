@@ -23,6 +23,7 @@ import { ActivityPanel } from "./standings.jsx";
 import { PlayerPoolEditor } from "./playerPool.jsx";
 import { MyTeamTab } from "./MyTeamTab.jsx";
 import { CommPlayoffsPanel } from "./commissioner.jsx";
+import { StandingsLadderPanel } from "./standingsLadder.jsx";
 import { LINEUP_LOCK, STARTER_SLOTS, advanceDeadlineWords, standardSchemeDeadlineWords, STAT_CATEGORIES, computeStarterPoints, firstKickoff, formatKickoff, isPlayerLocked, kickoffsFor, lineupLockMode, periodTeams, periodTitle, roundPoints } from "../engine/index.js";
 
 /* Times in the viewer's own clock, short: "Tue Nov 24, 6:02 AM". */
@@ -707,6 +708,8 @@ function FixIt({ data, store, leagueId, onDone }) {
 
       <NflWeekTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
+      <StandingsLadderTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
+
       <PlayoffSettingsTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
 
       <PlayerPoolTool data={data} store={store} leagueId={leagueId} onDone={onDone} />
@@ -926,6 +929,31 @@ function PlayoffSettingsTool({ data, store, leagueId, onDone }) {
   return (
     <div>
       <CommPlayoffsPanel key={JSON.stringify(state.playoffConfig || {})} state={state} onSave={save} anyTime />
+      {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: -6 }}>{msg.text}</p> : null}
+    </div>
+  );
+}
+
+/* The commissioner's Standings Points, for a site admin (OQ-51, Scott 2026-12-20). A
+ * commissioner's is fixed from the first deal; this changes it at any time, for fixing a
+ * league. Weeks already scored keep what they were paid - only finalize writes them. */
+function StandingsLadderTool({ data, store, leagueId, onDone }) {
+  const state = data.view;
+  const [msg, setMsg] = useState(null);
+  if (!state || data.league?.mode === "lastdigit" || data.league?.mode === "table") return null;
+  const save = async (kind, custom) => {
+    setMsg(null);
+    const r = await store.adminSetStandingsLadder(leagueId, kind, custom);
+    setMsg(r?.ok ? { good: true, text: "Standings points saved." } : { good: false, text: "Not saved: " + (r?.message || "unknown error") });
+    onDone();
+    return r;
+  };
+  return (
+    <div>
+      <StandingsLadderPanel
+        key={(state._meta?.standingsLadder || "") + JSON.stringify(state.standingsPointsOverride || null)}
+        state={state} onSave={save} anyTime
+      />
       {msg ? <p className={"pp-hint " + (msg.good ? "pp-hint-good" : "pp-hint-bad")} style={{ marginTop: -6 }}>{msg.text}</p> : null}
     </div>
   );

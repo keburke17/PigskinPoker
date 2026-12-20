@@ -17,7 +17,11 @@
 import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TIME_ZONES, guessTimeZone } from "./timeZones.js";
-import { TABLE_SEATS_MAX } from "../engine/index.js";
+import { DEFAULT_SCORING, LADDER, TABLE_SEATS_MAX, playoffPlanProblem } from "../engine/index.js";
+import { dealDay } from "./dealDate.js";
+import { ScoringFields, scoringToSave } from "./scoringFields.jsx";
+import { StandingsLadderPicker, ladderPayload, ladderProblem } from "./standingsLadder.jsx";
+import { PlayoffPicker, startingFormat } from "./playoffPicker.jsx";
 import { GamePreview } from "./gamePreview.jsx";
 import { CP } from "../engine/constants.js";
 import { ChevronIcon, GAMES, GameIcon, TitleBall, accentForGame, badgeTone, iconForGame } from "./games.jsx";
@@ -84,6 +88,14 @@ export function LandingScreen({
   /* The league's time zone (Scott, 2026-12-01) - what "Tuesday 6am" means for it.
    * Starts on the browser's own zone when it is one of the six. */
   const [tz, setTz] = useState(() => guessTimeZone());
+  /* OQ-51 (Scott, 2026-12-20): a Full Season league's standings points and playoffs are
+   * chosen here and fixed once Week 1 is dealt. The playoff week has NO default on
+   * purpose - an unset week means no playoffs (OQ-16), so it is asked for, not assumed. */
+  const [ladder, setLadder] = useState(LADDER.STANDARD);
+  const [ladderCustom, setLadderCustom] = useState(null);
+  const [playoffs, setPlayoffs] = useState({ startWeek: "", bracketSize: 4, advancement: [4, 2, 1] });
+  /* Scoring, chosen here too (Scott, 2026-12-20), for both poker games. */
+  const [scoring, setScoring] = useState(() => ({ ...DEFAULT_SCORING }));
 
   useEffect(() => {
     if (initialCode) { setCode(initialCode); setMode("code"); }
@@ -101,7 +113,7 @@ export function LandingScreen({
       const publicLatest = r?.ok ? (r.publicLatest ?? null) : null;
       const capped = leagueMode === "season" && publicLatest != null;
       const weeks = capped ? allWeeks.filter((w) => w <= publicLatest) : allWeeks;
-      setStartOptions({ weeks, failed: !r?.ok, tz, publicLatest, closedMessage: r?.ok ? (r.closedMessage ?? null) : null, offSeasonMessage: r?.ok ? (r.offSeasonMessage ?? null) : null, forMode: leagueMode });
+      setStartOptions({ weeks, dealsAt: r?.ok ? (r.dealsAt ?? {}) : {}, failed: !r?.ok, tz, publicLatest, closedMessage: r?.ok ? (r.closedMessage ?? null) : null, offSeasonMessage: r?.ok ? (r.offSeasonMessage ?? null) : null, forMode: leagueMode });
       /* A different zone can move the soonest week by one near Tuesday morning, so a
        * chosen week that is no longer on offer falls back to the soonest. */
       if (weeks.length) setSeasonStartWeek((w) => (w != null && weeks.includes(w) ? w : weeks[0]));
@@ -129,18 +141,68 @@ export function LandingScreen({
     setBusy(false);
   };
 
+  /* The season's own choices, checked here so the button says what is missing. */
+  const adv = playoffs.advancement || [];
+  /* "Week 4 rosters are dealt Tuesday, Sep 22 at 6am." (Scott, 2026-12-20). */
+  const firstDay = dealDay(startOptions?.dealsAt, seasonStartWeek, tz);
+  const firstDealWords = seasonStartWeek
+    ? "Week " + seasonStartWeek + " rosters are dealt " + (firstDay ? firstDay + " at 6am." : "the Tuesday of that week at 6am.")
+    : "Your first week is dealt on a Tuesday at 6am.";
+  const seasonProblem = leagueMode !== "season" ? null
+    : ladderProblem(ladder, ladderCustom, maxTeams)
+      || (playoffs.startWeek === "" ? "Pick the week your playoffs start." : null)
+      || playoffPlanProblem(playoffs.startWeek, adv)
+      || (Number(playoffs.bracketSize) > maxTeams ? "More teams make the playoffs than the league holds." : null)
+      || (adv[0] !== Number(playoffs.bracketSize) || adv[adv.length - 1] !== 1
+        ? "Teams left each round has to open with " + playoffs.bracketSize + " and end at 1." : null);
+
   const create = async () => {
     setBusy(true);
     await onCreateLeague(
       leagueName,
       leagueMode === "table"
-        ? { mode: "table", seats, fill, tz, startWeek: seasonStartWeek, teamName: myTeamName.trim() || null }
+        ? { mode: "table", seats, fill, tz, startWeek: seasonStartWeek, teamName: myTeamName.trim() || null, scoring: scoringToSave(scoring) }
         : leagueMode === "lastdigit"
           ? { mode: "lastdigit", startWeek: ldStart, teamDraw, teamName: myTeamName.trim() || shortName(profile?.firstName, profile?.lastName) || null }
-          : { teamName: myTeamName.trim() || null, startWeek: seasonStartWeek, maxTeams, tz }
+          : {
+              teamName: myTeamName.trim() || null, startWeek: seasonStartWeek, maxTeams, tz,
+              scoring: scoringToSave(scoring),
+              standingsLadder: ladder,
+              customLadder: ladderPayload(ladder, ladderCustom),
+              playoffs: { startNflWeek: Number(playoffs.startWeek), bracketSize: Number(playoffs.bracketSize), advancement: playoffs.advancement },
+            }
     );
     setBusy(false);
   };
+
+  /* The League section's last two fields and the Scoring section, the same in both poker
+   * games (Scott, 2026-12-20: "they should about mirror each other"). */
+  const teamNameField = (placeholder) => (
+    <div className="pp-field">
+      <label className="pp-label" htmlFor="create-team-name">Your Team Name</label>
+      <input id="create-team-name" className="pp-input" type="text" value={myTeamName} onChange={(e) => setMyTeamName(e.target.value)} placeholder={placeholder} />
+    </div>
+  );
+  const timeZoneField = (
+    <div className="pp-field">
+      <label className="pp-label" htmlFor="league-time-zone">Time Zone</label>
+      <select id="league-time-zone" className="pp-select" value={tz} onChange={(e) => setTz(e.target.value)}>
+        {TIME_ZONES.map(([zone, label]) => (
+          <option key={zone} value={zone}>{label}</option>
+        ))}
+      </select>
+      <span className="pp-sub" style={{ display: "block", marginTop: 4 }}>
+        When &quot;Tuesday 6am&quot; and &quot;Thursday 3am&quot; happen for your league. You can change it later.
+      </span>
+    </div>
+  );
+  const scoringSection = (
+    <>
+      <h4 className="pp-create-section">Scoring</h4>
+      <ScoringFields cfg={scoring} onChange={setScoring} idPrefix="create-sc" />
+      <p className="pp-sub" style={{ marginTop: 0 }}>You can change scoring later. A change starts with the next week dealt.</p>
+    </>
+  );
 
   return (
     <div className="pp-login-wrap">
@@ -342,6 +404,7 @@ export function LandingScreen({
                       ? "Everyone holds one NFL team for the season and scores the last digit of its real score every week. Most points after Week 18 wins. Up to 32 players."
                       : "One week at a time. Players sit out a week whenever they like and keep their spot, and the league keeps a tally of weeks won. No playoffs."}
                 </p>
+                {closedMessage || leagueMode === "lastdigit" ? null : <h4 className="pp-create-section">League</h4>}
                 {closedMessage ? null : <div className="pp-field">
                   <label className="pp-label">{leagueMode === "lastdigit" ? "Game Name" : "League Name"}</label>
                   <input className="pp-input" type="text" value={leagueName} onChange={(e) => setLeagueName(e.target.value)} placeholder={leagueMode === "table" ? "Tuesday Night League" : leagueMode === "lastdigit" ? "The Office Pool" : "The Sunday Boys"} />
@@ -385,35 +448,34 @@ export function LandingScreen({
                   </>
                 ) : leagueMode === "table" ? (
                   <>
-                    <div className="pp-field">
-                      <label className="pp-label">League Size</label>
-                      <select className="pp-input" value={seats} onChange={(e) => setSeats(Number(e.target.value))}>
-                        {Array.from({ length: TABLE_SEATS_MAX - 1 }, (_, i) => i + 2).map((n) => (
-                          <option key={n} value={n}>{n} teams{n === TABLE_SEATS_MAX ? " (the most)" : ""}</option>
-                        ))}
-                      </select>
-                      <span className="pp-sub">The most teams in your league, yours included. Players can sit out any week and keep their spot; a spot opens when a team leaves. You can change this later.</span>
-                    </div>
                     {/* Scott, 2026-12-01: a Weekly table picks its start week like a season. */}
                     <div className="pp-field">
                       <label className="pp-label" htmlFor="table-start-week">Starts In</label>
                       {startOptions?.weeks?.length ? (
                         <select id="table-start-week" className="pp-select" value={seasonStartWeek ?? ""} onChange={(e) => setSeasonStartWeek(Number(e.target.value))}>
                           {startOptions.weeks.map((w, i) => (
-                            <option key={w} value={w}>Week {w}{i === 0 ? " (the soonest)" : ""}</option>
+                            <option key={w} value={w}>Week {w}{dealDay(startOptions.dealsAt, w, tz, { short: true }) ? " - " + dealDay(startOptions.dealsAt, w, tz, { short: true }) : ""}{i === 0 ? " (the soonest)" : ""}</option>
                           ))}
                         </select>
                       ) : (
                         <p className="pp-sub">{startOptions?.failed ? "The NFL schedule could not be read - try again in a minute." : startOptions ? "There is no week left this season to start a table in." : "Reading the NFL schedule..."}</p>
                       )}
                       <span className="pp-sub" style={{ display: "block", marginTop: 4 }}>
-                        The first week is dealt by itself at 6am that Tuesday to whoever is in - at least 2, or it moves a week later on its own. People can keep joining after that, up to your league size, and are in from the next week dealt. You can move the start later until it is dealt.
+                        {firstDealWords} New rosters every Tuesday at 6am. It starts with whoever is in - at least 2, or it starts a week later. People can join any time after, up to your league size.
                       </span>
                     </div>
                     <div className="pp-field">
-                      <label className="pp-label">Your Team Name</label>
-                      <input className="pp-input" type="text" value={myTeamName} onChange={(e) => setMyTeamName(e.target.value)} placeholder="The House" />
+                      <label className="pp-label" htmlFor="table-max-teams">Number Of Teams</label>
+                      <select id="table-max-teams" className="pp-select" value={seats} onChange={(e) => setSeats(Number(e.target.value))}>
+                        {Array.from({ length: TABLE_SEATS_MAX - 1 }, (_, i) => i + 2).map((n) => (
+                          <option key={n} value={n}>{n} teams{n === TABLE_SEATS_MAX ? " (the most)" : ""}</option>
+                        ))}
+                      </select>
+                      <span className="pp-sub">The most teams in your league, yours included. Players can sit out any week and keep their spot; a spot opens when a team leaves. You can change this later.</span>
                     </div>
+                    {teamNameField("The House")}
+                    {timeZoneField}
+                    {scoringSection}
                   </>
                 ) : (
                   <>
@@ -422,7 +484,7 @@ export function LandingScreen({
                       {startOptions?.weeks?.length ? (
                         <select id="season-start-week" className="pp-select" value={seasonStartWeek ?? ""} onChange={(e) => setSeasonStartWeek(Number(e.target.value))}>
                           {startOptions.weeks.map((w, i) => (
-                            <option key={w} value={w}>Week {w}{i === 0 ? " (the soonest)" : ""}</option>
+                            <option key={w} value={w}>Week {w}{dealDay(startOptions.dealsAt, w, tz, { short: true }) ? " - " + dealDay(startOptions.dealsAt, w, tz, { short: true }) : ""}{i === 0 ? " (the soonest)" : ""}</option>
                           ))}
                         </select>
                       ) : (
@@ -431,49 +493,54 @@ export function LandingScreen({
                     </div>
                     <div className="pp-field">
                       <label className="pp-label" htmlFor="season-max-teams">Number Of Teams</label>
-                      <select id="season-max-teams" className="pp-select" value={maxTeams} onChange={(e) => setMaxTeams(Number(e.target.value))}>
+                      <select id="season-max-teams" className="pp-select" value={maxTeams} onChange={(e) => {
+                        const n = Number(e.target.value);
+                        setMaxTeams(n);
+                        /* The playoffs and a custom ladder follow the team limit. */
+                        if (playoffs.bracketSize > n) {
+                          setPlayoffs({ startWeek: playoffs.startWeek, bracketSize: n, advancement: playoffs.startWeek === "" ? [n, 1] : startingFormat(n, playoffs.startWeek) });
+                        }
+                        if (ladderCustom) setLadderCustom(Array.from({ length: n }, (_, i) => ladderCustom[i] ?? "0"));
+                      }}>
                         {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => (
                           <option key={n} value={n}>{n} teams{n === 12 ? " (the most)" : ""}</option>
                         ))}
                       </select>
                     </div>
+                    {teamNameField("The Commish")}
+                    {timeZoneField}
                     <div className="pp-card pp-card-tight" style={{ margin: "6px 0 10px" }}>
                       <p className="pp-sub" style={{ margin: 0 }}>
-                        <strong>Your league runs itself, in step with the NFL.</strong> It starts in
-                        {seasonStartWeek ? " Week " + seasonStartWeek : " the week you pick"} - the same
-                        week the NFL is playing - with rosters dealt at 6am that Tuesday;
-                        schemes process Thursday at 3am (Wednesday at 3am in a week with a Wednesday
-                        game), stats come in on their own, and each week finishes Tuesday morning.
+                        <strong>{firstDealWords}</strong> Every week after: new rosters Tuesday at
+                        6am, schemes due Thursday at 3am (Wednesday at 3am in a week with a Wednesday
+                        game).
                       </p>
                       <p className="pp-sub" style={{ margin: "6px 0 0" }}>
                         <strong>It starts with whoever has joined.</strong> If {maxTeams} is your
                         number and only some are in by then, the league starts anyway with those
-                        teams - as long as there are at least 2. With fewer than 2 it moves to the
-                        next week by itself. If you would rather wait for everyone, move the start
+                        teams - as long as there are at least 2. With fewer than 2 it starts a week
+                        later. If you would rather wait for everyone, move the start
                         week later on your Commish tab any time before the first deal.
                       </p>
                       <p className="pp-sub" style={{ margin: "6px 0 0" }}>
                         <strong>Once {seasonStartWeek ? "Week " + seasonStartWeek : "the first week"} is dealt, nobody else can join.</strong>
                       </p>
                     </div>
+                    <h4 className="pp-create-section">Standings Points</h4>
                     <div className="pp-field">
-                      <label className="pp-label">Your Team Name</label>
-                      <input className="pp-input" type="text" value={myTeamName} onChange={(e) => setMyTeamName(e.target.value)} placeholder="The Commish" />
+                      <StandingsLadderPicker
+                        kind={ladder} custom={ladderCustom} places={maxTeams}
+                        onChange={(k, c) => { setLadder(k); setLadderCustom(c); }}
+                      />
                     </div>
+                    <h4 className="pp-create-section">Playoffs</h4>
+                    <PlayoffPicker value={playoffs} onChange={setPlayoffs} maxTeams={maxTeams} idPrefix="season-po" />
+                    <p className="pp-sub" style={{ marginTop: 0 }}>
+                      <strong>The standings points and playoffs are fixed once {seasonStartWeek ? "Week " + seasonStartWeek : "the first week"} is dealt.</strong>{" "}
+                      Until then you can change them on your Commish tab.
+                    </p>
+                    {scoringSection}
                   </>
-                )}
-                {leagueMode === "lastdigit" || closedMessage ? null : (
-                  <div className="pp-field">
-                    <label className="pp-label" htmlFor="league-time-zone">Time Zone</label>
-                    <select id="league-time-zone" className="pp-select" value={tz} onChange={(e) => setTz(e.target.value)}>
-                      {TIME_ZONES.map(([zone, label]) => (
-                        <option key={zone} value={zone}>{label}</option>
-                      ))}
-                    </select>
-                    <span className="pp-sub" style={{ display: "block", marginTop: 4 }}>
-                      When &quot;Tuesday 6am&quot; and &quot;Thursday 3am&quot; happen for your league. You can change it later.
-                    </span>
-                  </div>
                 )}
                 {closedMessage ? null : (<>
                 <div className="pp-hint">
@@ -483,7 +550,8 @@ export function LandingScreen({
                       ? "You will be its commissioner, and you hold a team too. Then send one join link to everyone else - up to 32 players. Joining closes at kickoff. Games are private - only players can see them."
                       : "You will be its commissioner, and you play in it with a team of your own. Then send your invite link to everyone else - up to " + maxTeams + " teams. New leagues are private - only members can see them."}
                 </div>
-                <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy || ((leagueMode === "season" || leagueMode === "table") && !seasonStartWeek)} onClick={create}>
+                {seasonProblem ? <p className="pp-sub" style={{ marginTop: 8 }}>{seasonProblem}</p> : null}
+                <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy || ((leagueMode === "season" || leagueMode === "table") && !seasonStartWeek) || !!seasonProblem} onClick={create}>
                   {busy ? "Creating..." : leagueMode === "lastdigit" ? "Create Game" : "Create League"}
                 </button>
                 </>)}

@@ -159,6 +159,10 @@ const ROUTES = {
     accountToken: p.accountToken, leagueId: p.leagueId,
     startNflWeek: p.startNflWeek, bracketSize: p.bracketSize, advancement: p.advancement,
   }),
+  /* OQ-51 (2026-12-20): the standings ladder, from Tools, at any time. */
+  adminSetStandingsLadder: (db, p) => ops.adminSetStandingsLadder(db, {
+    accountToken: p.accountToken, leagueId: p.leagueId, kind: p.kind, custom: p.custom,
+  }),
   adminPoolPlayer: (db, p) => ops.adminPoolPlayer(db, {
     accountToken: p.accountToken, leagueId: p.leagueId, action: p.action, playerId: p.playerId,
     name: p.name, position: p.position, team: p.team, status: p.status,
@@ -183,6 +187,7 @@ const ROUTES = {
   nameCoCommissioner: (db, p) => ops.nameCoCommissioner(db, p),
   setScoring: (db, p) => ops.setScoring(db, p),
   setPlayoffSettings: (db, p) => ops.setPlayoffSettings(db, p),
+  setStandingsLadder: (db, p) => ops.setStandingsLadder(db, { leagueId: p.leagueId, token: p.token, kind: p.kind, custom: p.custom }),
   /* No refreshPlayerPool or setNflWeek since 2026-12-11 (OQ-41, #8c): adminStep
    * "refreshPool" and adminSetNflWeek above. */
   /* OQ-42: live, unofficial in-game numbers. Display only - see server/livePull.js. */

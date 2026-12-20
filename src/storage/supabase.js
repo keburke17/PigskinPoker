@@ -636,6 +636,7 @@ export function createSupabaseStore(config) {
     adminSetNflWeek: (leagueId, nflWeek) => callWithAccount("adminSetNflWeek", { leagueId, nflWeek }),
     adminPoolPlayer: (leagueId, change) => callWithAccount("adminPoolPlayer", { leagueId, ...change }),
     adminSetPlayoffSettings: (leagueId, settings) => callWithAccount("adminSetPlayoffSettings", { leagueId, ...settings }),
+    adminSetStandingsLadder: (leagueId, kind, custom) => callWithAccount("adminSetStandingsLadder", { leagueId, kind, custom }),
     /* OQ-41, step #9. `change` is { teamId, kind: swap | move | scheme, slot, benchIndex, fromSlot, toSlot, scheme }. */
     adminManageRoster: (leagueId, change) => callWithAccount("adminManageRoster", { leagueId, ...change }),
     adminStep: (leagueId, step, opts = {}) =>
@@ -700,5 +701,7 @@ export function createSupabaseStore(config) {
     nameCoCommissioner: (teamId) => call("nameCoCommissioner", { teamId }),
     setScoring: (config) => call("setScoring", { config }),
     setPlayoffSettings: (settings) => call("setPlayoffSettings", settings),
+    /* OQ-51: the standings ladder, until the first deal. */
+    setStandingsLadder: (kind, custom) => call("setStandingsLadder", { kind, custom }),
   };
 }
