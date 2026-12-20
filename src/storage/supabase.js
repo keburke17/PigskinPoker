@@ -401,17 +401,23 @@ export function createSupabaseStore(config) {
      * that something changed. A separate channel from the league's on purpose: a message
      * must not cost every open screen a full league re-read. Members only - the table's
      * select policy, which Realtime applies, answers no to anybody else. */
-    chatFeed: (playerId = null) => call("chatFeed", playerId ? { playerId } : {}),
+    /* `forLeagueId` names the league outright. The Chat tab reloads the moment the address
+     * changes, BEFORE the router has pointed this store at the new league - so without it
+     * a league switch read the OLD league's messages and drew them against the new
+     * league's teams ("a team that left the chat") until a refresh. */
+    chatFeed: (playerId = null, forLeagueId = null) =>
+      callLeague(forLeagueId || pinnedLeagueId || leagueId, "chatFeed", playerId ? { playerId } : {}),
     sendChat: (message) => call("sendChat", { message }),
     removeChatMessage: (id) => call("removeChatMessage", { id }),
     reportChatMessage: (id) => call("reportChatMessage", { id }),
     adminChatReports: (show = "new") => callWithAccount("adminChatReports", { show }),
     adminChatReportDone: (id, remove = false) => callWithAccount("adminChatReportDone", { id, remove }),
-    subscribeChat(fn) {
-      if (!leagueId) return () => {};
+    subscribeChat(fn, forLeagueId = null) {
+      const id = forLeagueId || pinnedLeagueId || leagueId;
+      if (!id) return () => {};
       let timer = null;
-      const ch = sb.channel("chat-" + leagueId);
-      ch.on("postgres_changes", { event: "*", schema: "public", table: "chat_messages", filter: "league_id=eq." + leagueId }, () => {
+      const ch = sb.channel("chat-" + id);
+      ch.on("postgres_changes", { event: "*", schema: "public", table: "chat_messages", filter: "league_id=eq." + id }, () => {
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => { timer = null; fn(); }, 300);
       });

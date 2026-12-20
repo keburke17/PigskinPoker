@@ -109,10 +109,16 @@ export function useChat(store, leagueId, enabled) {
   /* A first read can lose a race with the sign-in on a fresh page, so a failure is tried
    * twice more before the tab says it did not load. A failure with a feed already on
    * screen keeps the feed - the next message or poll puts it right. */
+  /* Every read names its league, and an answer that arrives after you have moved to
+   * another league is dropped: one league's messages must never land on another's tab. */
+  const current = useRef(leagueId);
+  current.current = leagueId;
   const reload = useCallback(async () => {
-    if (!store?.chatFeed) return;
+    const id = current.current;
+    if (!store?.chatFeed || !id) return;
     for (let attempt = 0; attempt < 3; attempt++) {
-      const r = await store.chatFeed();
+      const r = await store.chatFeed(null, id);
+      if (current.current !== id) return;
       if (r?.ok) { setFeed(r); setError(null); return; }
       if (attempt < 2) await new Promise((res) => setTimeout(res, 1500 * (attempt + 1)));
       else setError(r?.message || "Chat did not load.");
@@ -120,9 +126,10 @@ export function useChat(store, leagueId, enabled) {
   }, [store]);
   useEffect(() => {
     setFeed(null);
+    setError(null);
     if (!enabled || !store?.chatFeed || !leagueId) return undefined;
     reload();
-    const off = store.subscribeChat ? store.subscribeChat(reload) : () => {};
+    const off = store.subscribeChat ? store.subscribeChat(reload, leagueId) : () => {};
     /* Realtime can drop quietly on a phone that slept; a slow poll covers it. Every
      * three minutes, not one: each poll is a server call for every open screen. */
     const t = setInterval(reload, 3 * 60 * 1000);
