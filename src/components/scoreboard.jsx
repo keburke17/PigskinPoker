@@ -67,42 +67,63 @@ function MyWeekCard({ state, team, rows, onGoTo }) {
   /* In a playoff round your place is in your own group: the bracket, or the consolation
    * group playing for final place (2026-12-14). */
   const po = myPlayoffStanding(state, team.id);
+  /* Laid out in rows for a phone (Scott, 2026-12-20: "on a phone it looks jumbled", the
+   * scheme word touching LIVE). The labels get a line of their own and may wrap; the team
+   * name gets the full width; score and place sit side by side as two tiles; the top
+   * scorer and the way to the lineup close the card. */
+  let place;
+  let placeNote;
+  if (po) {
+    place = ordinal(po.place) + " of " + po.of;
+    placeNote = po.inBracket
+      ? "In the playoffs - " + (po.nextSize <= 1 ? "top score wins it all" : "top " + po.nextSize + " move on")
+      : "In the consolation group";
+  } else {
+    place = ordinal(row.rank) + " of " + rows.length;
+    placeNote = behind > 0 ? behind + " behind " + leader.teamName : row.rank === 1 ? "Leading the league" : "";
+  }
+  const live = showingLive(state);
+  const status = schemeStatus(state);
   return (
     <div className="pp-card pp-my-card">
-      <div className="pp-score-hero">
-        <div style={{ minWidth: 0 }}>
-          <div className="pp-eyebrow">
-            Your {periodWord(state)}
+      <div className="pp-myweek-top">
+        <span className="pp-eyebrow">Your {periodWord(state)}</span>
+        {live || status ? (
+          <span className="pp-myweek-tags">
             {/* OQ-42: some of these points are live and unofficial - see src/engine/live.js. */}
-            {showingLive(state) ? (
-              <span className="pp-live-pill" style={{ marginLeft: 6 }} title="Includes live, unofficial numbers from games in progress. The official numbers replace them when the stats are final.">LIVE</span>
+            {live ? (
+              <span className="pp-live-pill" title="Includes live, unofficial numbers from games in progress. The official numbers replace them when the stats are final.">LIVE</span>
             ) : null}
             {/* Where the week strip's "Schemes open" went (Scott, 2026-12-16). */}
-            {schemeStatus(state) ? <span style={{ marginLeft: 10 }}><SchemeStatus state={state} /></span> : null}
-          </div>
-          <h2 className="pp-h2" style={{ marginBottom: 2 }}>{team.name}</h2>
-          <div className="pp-sub" style={{ marginBottom: 0 }}>
-            {po
-              ? po.inBracket
-                ? ordinal(po.place) + " of " + po.of + " in the playoffs - " + (po.nextSize <= 1 ? "top score wins it all" : "top " + po.nextSize + " move on")
-                : ordinal(po.place) + " of " + po.of + " in the consolation group"
-              : <>{ordinal(row.rank)} of {rows.length}
-                {behind > 0 ? " - " + behind + " behind " + leader.teamName : row.rank === 1 ? " - leading" : ""}</>}
-          </div>
-        </div>
-        <div className="pp-score-big">{row.rawScore}</div>
-      </div>
-      <div className="pp-card-head" style={{ marginTop: 8, marginBottom: 0 }}>
-        {best && best.points > 0 ? (
-          <p className="pp-sub" style={{ margin: 0 }}>
-            Top scorer: <strong style={{ color: "var(--text)" }}>{best.name}</strong> - {best.points} pt{best.points === 1 ? "" : "s"}
-          </p>
-        ) : <span />}
-        {/* Says where the lineup went, for the manager who is used to finding it here. */}
-        {onGoTo ? (
-          <button type="button" className="pp-linkbtn" onClick={() => onGoTo("myteam")}>My lineup {ICON.caretRight}</button>
+            {status ? <SchemeStatus state={state} /> : null}
+          </span>
         ) : null}
       </div>
+      <h2 className="pp-h2 pp-myweek-name">{team.name}</h2>
+      <div className="pp-myweek-stats">
+        <div className="pp-myweek-stat">
+          <div className="pp-score-big">{row.rawScore}</div>
+          <div className="pp-myweek-label">Points</div>
+        </div>
+        <div className="pp-myweek-stat">
+          <div className="pp-myweek-place">{place}</div>
+          {placeNote ? <div className="pp-myweek-note">{placeNote}</div> : <div className="pp-myweek-label">Place</div>}
+        </div>
+      </div>
+      {(best && best.points > 0) || onGoTo ? (
+        <div className="pp-myweek-foot">
+          {best && best.points > 0 ? (
+            <span className="pp-myweek-best">
+              <span className="pp-myweek-label">Top scorer</span>
+              <span><strong>{best.name}</strong> - {best.points} pt{best.points === 1 ? "" : "s"}</span>
+            </span>
+          ) : <span />}
+          {/* Says where the lineup went, for the manager who is used to finding it here. */}
+          {onGoTo ? (
+            <button type="button" className="pp-linkbtn" onClick={() => onGoTo("myteam")}>My lineup {ICON.caretRight}</button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
