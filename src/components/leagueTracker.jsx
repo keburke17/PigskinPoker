@@ -27,7 +27,7 @@ export function ModeBadge({ state }) {
 }
 
 /** Where the year is: which week this is, and - in a season - when the playoffs come. */
-export function LeagueTracker({ state }) {
+export function LeagueTracker({ state, badge = null }) {
   const table = isTable(state);
   const period = state.currentPeriod || { type: "week", number: 1, phase: "pre-deal" };
   const nfl = Number(state._meta ? state._meta.nflWeek : NaN);
@@ -75,7 +75,9 @@ export function LeagueTracker({ state }) {
   return (
     <div className="pp-track">
       <div className="pp-track-line">
-        <span><b>{title}</b>{detail}</span>
+        {/* The SEASON / WEEKLY tag leads the line since 2026-12-20 (leagueHeader.jsx): it
+          * used to sit after the league name, which cost a long name its room. */}
+        <span className="pp-track-left">{badge}<span><b>{title}</b>{detail}</span></span>
         <span>{right}</span>
       </div>
       {ticks.length ? (

@@ -100,25 +100,9 @@ export function ColorGrid({ value, game, onPick }) {
   );
 }
 
-/* THE SETTINGS BUTTON beside your team name in the header. It was a bare gear (Scott,
- * 2026-11-16: "a subtle button easy to click on a phone, kind of like how Yahoo fantasy
- * has it"); on 2026-12-15 he asked for it to be more visible, so it is now a gold-edged
- * pill that says Settings. Still on the team name's own line, so the header is no taller,
- * and still 44px to hit. */
-export function TeamSettingsButton({ onClick }) {
-  return (
-    <button type="button" className="pp-team-gear" onClick={onClick} aria-label="Settings: team name, colors and about you" title="Settings">
-      <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" focusable="false">
-        <path
-          fill="currentColor"
-          fillRule="evenodd"
-          d="M8.6 1.5h2.8l.4 2.2c.5.2 1 .5 1.4.8l2.1-.8 1.4 2.4-1.7 1.5c.1.5.1 1.1 0 1.6l1.7 1.5-1.4 2.4-2.1-.8c-.4.3-.9.6-1.4.8l-.4 2.2H8.6l-.4-2.2c-.5-.2-1-.5-1.4-.8l-2.1.8-1.4-2.4L5 10.3c-.1-.5-.1-1.1 0-1.6L3.3 7.2l1.4-2.4 2.1.8c.4-.3.9-.6 1.4-.8l.4-2.3zM10 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"
-        />
-      </svg>
-      <span>Settings</span>
-    </button>
-  );
-}
+/* The Settings pill beside your team name (TeamSettingsButton) went on 2026-12-20: Settings
+ * is in the initials menu at the top right now (leagueHeader.jsx), and still opens the sheet
+ * below. */
 
 /* The sheet the gear opens: your team's name, then your colours. It is drawn inside
  * .pp-root, so a tap on a scheme repaints the page behind it at once - the preview is the
