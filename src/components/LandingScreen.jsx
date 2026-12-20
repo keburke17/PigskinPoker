@@ -654,7 +654,7 @@ export function scoreStats(score) {
 /* Every game on the site. A coming-soon game is drawn but is NOT a button: there is
  * nothing behind it to open yet (games.jsx says how one goes live). */
 /* "Notify me when it opens" (Scott, 2026-12-20) on a closed game: ticks the same box
- * as My Account's "Email me when new leagues open". One email on June 1, with its own
+ * as My Account's "Email me when leagues open". One email on June 1, with its own
  * unsubscribe link (server/news.js). */
 function NotifyMe({ on, onNotifyMe }) {
   const [busy, setBusy] = useState(false);

@@ -110,7 +110,17 @@ export function ChevronIcon({ size = 18 }) {
   );
 }
 
-const ICONS = { trophy: TrophyIcon, football: FootballIcon, goalpost: GoalpostIcon, jersey: JerseyIcon };
+/* A pin flag on a green - the coming-soon card's hint at a golf game (Scott, 2026-12-20). */
+export function FlagIcon({ size = 24, tone = "dim", label }) {
+  return (
+    <Svg size={size} label={label} fill="none" stroke={INK[tone]} strokeWidth="1.8">
+      <path d="M9 20V3l8 3.5-8 3.5" />
+      <ellipse cx="11" cy="20" rx="7" ry="1.8" />
+    </Svg>
+  );
+}
+
+const ICONS = { trophy: TrophyIcon, football: FootballIcon, goalpost: GoalpostIcon, jersey: JerseyIcon, flag: FlagIcon };
 
 /** One game's picture, by the name GAMES gives it. */
 export function GameIcon({ icon, size, tone }) {
@@ -230,9 +240,11 @@ export const GAMES = [
   {
     key: "soon-2",
     comingSoon: true,
-    icon: "jersey",
+    /* A hint, not an announcement (Scott, 2026-12-20): a flag on a green and a line about
+     * the fairway. Nothing is promised by name. */
+    icon: "flag",
     name: "New Game",
-    blurb: "Another one after that.",
+    blurb: "Football isn't the only thing we play. Something's teeing up.",
   },
 ];
 
