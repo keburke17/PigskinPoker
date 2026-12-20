@@ -183,6 +183,8 @@ describe("his season, week by week", () => {
       { week: 16, home: me, away: "PHI", homeScore: null, awayScore: null, kickoff: "2026-12-21T18:00:00Z" },
       // His bye: week 2 is on the schedule for others, not for him.
       { week: 2, home: "NYG", away: "DAL", homeScore: 3, awayScore: 6, kickoff: "2026-09-20T17:00:00Z" },
+      // His team played, and the feed has no line for him: a zero, said out loud.
+      { week: 3, home: me, away: "WAS", homeScore: 14, awayScore: 21, kickoff: "2026-09-27T17:00:00Z" },
     ];
     s._meta.playerWeeks[stolen] = { 1: { rushYards: 84, rushTds: 1 }, 15: { rushYards: 60 } };
     return { s, stolen, games };
@@ -191,7 +193,9 @@ describe("his season, week by week", () => {
   it("gives each played week his opponent, the score, his line, who had him and his points", () => {
     const { s, stolen, games } = withSchedule();
     const { played } = playerSeason(s, stolen, games, NOW);
-    expect(played.map((r) => r.week)).toEqual([1, 2, 15]);
+    expect(played.map((r) => r.week)).toEqual([1, 2, 3, 15]);
+    expect(played[2]).toMatchObject({ result: "L 14-21", line: null, points: 0, noStats: true });
+    played.splice(2, 1);
     expect(played[0]).toMatchObject({ opp: "DAL", home: true, result: "W 24-17", points: 14.4, holders: [], inLeague: false });
     expect(played[1]).toMatchObject({ bye: true, points: null });
     expect(played[2]).toMatchObject({ home: false, opp: "NYG", result: "T 10-10", points: 6, inLeague: true,

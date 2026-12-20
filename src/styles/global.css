@@ -1917,17 +1917,38 @@
 /* The player sheet is drawn outside the league's screens, in a host carrying the same
  * scheme classes so it wears the reader's colours; the host itself takes no space. */
 .pp-root.pp-sheet-host, .pp-root.pp-sheet-host.ld-theme{ min-height:0; padding:0; background:none; }
-/* His season, a week to a row: Wk, opponent, result or kickoff, points; then his line and
- * who had him underneath, dim. */
-.pp-ps-list{ display:flex; flex-direction:column; }
-.pp-ps-row{ padding:6px 2px; border-bottom:1px solid var(--border); }
-.pp-ps-top{ display:grid; grid-template-columns:44px 64px 1fr auto; align-items:baseline; gap:6px; font-size:13px; color:var(--text); }
-.pp-ps-wk{ color:var(--text-dim); font-weight:700; white-space:nowrap; }
+/* His season as a table (Scott, 2026-12-20): Wk, Opp, Stats, Pts, Had him. */
+.pp-ps-title{ display:flex; flex-direction:column; align-items:flex-start !important; gap:2px !important; }
+.pp-ps-title .pp-chat-person{ letter-spacing:.02em; font-weight:600; }
+.pp-ps-avg{ color:var(--gold); }
+.pp-ps-table{ width:100%; border-collapse:collapse; font-size:12.5px; table-layout:fixed; }
+.pp-ps-table th{ text-align:left; font-size:10.5px; font-weight:800; letter-spacing:.08em; color:var(--text-dim); padding:0 3px 5px; border-bottom:1px solid var(--border); }
+.pp-ps-table th:nth-child(1){ width:30px; }
+.pp-ps-table th:nth-child(2){ width:50px; }
+.pp-ps-table th:nth-child(4){ width:40px; }
+.pp-ps-table th:nth-child(5){ width:82px; }
+.pp-ps-table td{ padding:6px 3px; border-bottom:1px solid var(--border); color:var(--text); vertical-align:top; }
+.pp-ps-wk{ color:var(--text-dim); font-weight:700; }
 .pp-ps-opp{ font-weight:700; white-space:nowrap; }
-.pp-ps-mid{ color:var(--text-dim); font-variant-numeric:tabular-nums; }
-.pp-ps-pts{ text-align:right; font-weight:800; font-variant-numeric:tabular-nums; color:var(--gold); }
-.pp-ps-sub{ margin:2px 0 0 50px; font-size:12px; color:var(--text-dim); line-height:1.35; }
-.pp-ps-bye .pp-ps-opp{ color:var(--text-faint); }
+.pp-ps-stats{ color:var(--text-dim); line-height:1.3; }
+.pp-ps-dim{ color:var(--text-faint); }
+.pp-ps-pts{ text-align:right !important; font-weight:800; font-variant-numeric:tabular-nums; color:var(--gold); }
+.pp-ps-who{ overflow:hidden; }
+.pp-ps-had{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pp-ps-bn{ margin-left:4px; font-size:9.5px; font-weight:800; letter-spacing:.05em; padding:0 4px; border-radius:4px; background:var(--surface-3); color:var(--text-dim); vertical-align:1px; }
+.pp-ps-fa{ font-weight:700; color:var(--text-faint); }
+.pp-ps-none{ color:var(--text-faint); }
+.pp-ps-bye td{ color:var(--text-faint); font-weight:700; letter-spacing:.06em; }
+.pp-ps-divider td{ padding:12px 3px 5px; font-size:10.5px; font-weight:800; letter-spacing:.1em; color:var(--text-dim); }
+.pp-ps-next .pp-ps-stats{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* @tags in chat. */
+.pp-chat-tagname{ font-weight:800; color:var(--gold); }
+.pp-chat-tagname.me{ background:rgba(var(--sn-acc-rgb, 62,224,122), .18); border-radius:4px; padding:0 3px; }
+.pp-chat-bubble.tagged{ box-shadow:inset 3px 0 0 var(--gold); }
+.pp-chat-tagpick{ display:flex; flex-wrap:wrap; gap:6px; padding:6px 0; }
+.pp-chat-tagged-row{ width:100%; text-align:left; background:none; border:0; color:inherit; font:inherit; cursor:pointer; display:flex; justify-content:space-between; gap:8px; }
+.pp-chat-tagged{ border-color:var(--gold); }
+.pp-chat-tagged-body{ margin-top:2px; color:var(--text-dim); }
 .pp-chat-player .pp-chat-composer-wrap{ position:static; padding-bottom:0; background:none; }
 
 .pp-chat-admin-head{ display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }

@@ -192,7 +192,7 @@ export function playerHistory(state, playerId) {
  * has `inLeague: false`, so the screen can say nothing rather than "nobody".
  *
  * @returns {{ played: Array, upcoming: Array, unplaced: Array }} each row { week, opp, home, bye, kickoff,
- *   result, line, points, holders, inLeague }. Without a schedule (none read yet, or a
+ *   result, line, points, noStats, holders, inLeague }. Without a schedule (none read yet, or a
  *   pool player hand-typed onto an unknown team) the weeks come from his stats and his
  *   history alone, all in `played`.
  */
@@ -227,6 +227,7 @@ export function playerSeason(state, playerId, games, now = Date.now()) {
       result: null,
       line,
       points: line ? roundPoints(computeStarterPoints(state, line, player.position)) : null,
+      noStats: false,
       holders,
       inLeague: leagueWeeks.has(week),
     };
@@ -234,6 +235,10 @@ export function playerSeason(state, playerId, games, now = Date.now()) {
       const us = row.home ? g.homeScore : g.awayScore;
       const them = row.home ? g.awayScore : g.homeScore;
       row.result = (us > them ? "W" : us < them ? "L" : "T") + " " + us + "-" + them;
+      /* His team played and the feed has no line for him: a backup who never got in, or
+       * a game he sat out. The feed leaves him out rather than writing zeroes, so the
+       * zero is said here (Scott: "a full season of data even if they're mainly 0s"). */
+      if (!line && player.position !== "Coach") { row.points = 0; row.noStats = true; }
     }
     /* Played: a final score, a stat line, or a bye already behind us. Everything else is
      * still to come - including a game under way, which has neither yet, and this week's

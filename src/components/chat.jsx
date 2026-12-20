@@ -25,7 +25,10 @@ import { CHAT_MAX, cleanChatText } from "../chat/filter.js";
 import { PLAYBOOK, REVENGE, TRASH_PER_DAY, moveText, pointsText } from "../chat/moves.js";
 import { chatMoments, playerSeason, revengeOptions } from "../chat/moments.js";
 import { formatKickoffDay } from "../engine/lineupLock.js";
-import { statLineText } from "./atoms.jsx";
+import { abbrFor } from "../engine/nflTeams.js";
+import { playerSeasonAverage } from "../engine/playerPoints.js";
+import { hasSplitStats, statLineTotals } from "../engine/scoring.js";
+import { useOwnerNames } from "./profile.jsx";
 
 const ARROW = CP(0x2192);
 const TIMES = CP(0xd7);
@@ -49,12 +52,28 @@ const keys = (leagueId) => ({
   muted: "pp-chat-muted-" + leagueId,
   declined: "pp-chat-declined-" + leagueId,
   hidden: "pp-chat-hidden-" + leagueId,
+  tagsSeen: "pp-chat-tags-seen-" + leagueId,
 });
 function readStamp(leagueId) {
   try { return globalThis.localStorage?.getItem(keys(leagueId).read) || ""; } catch { return ""; }
 }
 function writeStamp(leagueId, at) {
   try { globalThis.localStorage?.setItem(keys(leagueId).read, at); } catch { /* private mode */ }
+}
+
+function readTagStamp(leagueId) {
+  try { return globalThis.localStorage?.getItem(keys(leagueId).tagsSeen) || ""; } catch { return ""; }
+}
+function writeTagStamp(leagueId, at) {
+  try { globalThis.localStorage?.setItem(keys(leagueId).tagsSeen, at); } catch { /* private mode */ }
+}
+
+/* Player-chatter tags of my team I have not opened or cleared yet, newest first. */
+function unseenTags(feed, leagueId) {
+  if (!feed || !Array.isArray(feed.tags)) return [];
+  const since = readTagStamp(leagueId);
+  const muted = new Set(readList(keys(leagueId).muted));
+  return feed.tags.filter((t) => !muted.has(t.authorId) && (!since || t.at > since));
 }
 
 function useDeviceList(leagueId, which) {
@@ -112,13 +131,15 @@ export function useChat(store, leagueId, enabled) {
   return { feed, error, reload, setFeed };
 }
 
-/** How many messages from other people arrived since you last had the Chat tab open. */
+/** How many messages from other people arrived since you last had the Chat tab open, plus
+ * player-chatter tags of your team you have not opened yet. */
 export function chatUnreadCount(feed, leagueId) {
   if (!feed || !feed.items) return 0;
   const since = readStamp(leagueId);
   const muted = new Set(readList(keys(leagueId).muted));
   return feed.items.filter((m) =>
-    m.authorId !== feed.me?.userId && !m.removed && !muted.has(m.authorId) && (!since || m.at > since)).length;
+    m.authorId !== feed.me?.userId && !m.removed && !muted.has(m.authorId) && (!since || m.at > since)).length +
+    unseenTags(feed, leagueId).length;
 }
 
 /* ------------------------------- pieces ---------------------------------- */
@@ -128,6 +149,40 @@ const teamName = (state, id) => {
   const t = (state.teams || []).find((x) => x.id === id);
   return t ? t.name : "a team that left";
 };
+
+/* @TAGS (Scott, 2026-12-20: "tag the guy who had him"). A team is tagged by its owner's
+ * first name - "@Aaron" - or the whole "Aaron B." when two owners share a first name, or
+ * the team's own name when no owner name is known. Every team in the league, yours
+ * included, so a message tagging you can be drawn; the picker leaves you out. */
+function tagPeople(state, ownerNames) {
+  const first = (t) => (ownerNames[t.id] ? String(ownerNames[t.id]).split(" ")[0] : null);
+  const count = {};
+  (state.teams || []).forEach((t) => { const f = first(t); if (f) count[f.toLowerCase()] = (count[f.toLowerCase()] || 0) + 1; });
+  return (state.teams || []).map((t) => {
+    const f = first(t);
+    return { teamId: t.id, label: f ? (count[f.toLowerCase()] > 1 ? ownerNames[t.id] : f) : t.name, sub: f ? t.name : null };
+  });
+}
+
+function useTagPeople(state) {
+  const ownerNames = useOwnerNames();
+  return useMemo(() => tagPeople(state, ownerNames), [state, ownerNames]);
+}
+
+const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/* A message's words with its tags picked out; yours stands out more. */
+function MentionText({ body, mentions, people, myTeamId }) {
+  const tagged = (people || []).filter((p) => (mentions || []).includes(p.teamId));
+  if (!body || !tagged.length) return body || null;
+  const labels = tagged.map((p) => p.label).sort((a, b) => b.length - a.length);
+  const parts = String(body).split(new RegExp("(@(?:" + labels.map(escapeRe).join("|") + "))", "i"));
+  return parts.map((part, i) => {
+    const who = i % 2 ? tagged.find((p) => ("@" + p.label).toLowerCase() === part.toLowerCase()) : null;
+    if (!who) return part;
+    return <span key={i} className={"pp-chat-tagname" + (who.teamId === myTeamId ? " me" : "")}>{part}</span>;
+  });
+}
 
 function when(iso) {
   const d = new Date(iso);
@@ -191,7 +246,7 @@ function useHold(onHold) {
   };
 }
 
-function Bubble({ state, m, mine, ownerOf, onHold }) {
+function Bubble({ state, m, mine, ownerOf, onHold, people, myTeamId }) {
   const hold = useHold(() => onHold(m));
   const who = m.teamId ? teamName(state, m.teamId) : (m.authorName || "Commish");
   const person = m.teamId ? (ownerOf(m.teamId) || m.authorName) : null;
@@ -218,9 +273,9 @@ function Bubble({ state, m, mine, ownerOf, onHold }) {
   }
   return (
     <div className={"pp-chat-row" + (mine ? " mine" : "")} {...hold}>
-      <div className="pp-chat-bubble">
+      <div className={"pp-chat-bubble" + (myTeamId && (m.mentions || []).includes(myTeamId) ? " tagged" : "")}>
         {!mine ? <div className="pp-chat-who">{who}{person ? <span className="pp-chat-person"> {DOT} {person}</span> : null}</div> : null}
-        <div className="pp-chat-text">{m.body}</div>
+        <div className="pp-chat-text"><MentionText body={m.body} mentions={m.mentions} people={people} myTeamId={myTeamId} /></div>
         <div className="pp-chat-when">{when(m.at)}</div>
       </div>
     </div>
@@ -316,21 +371,47 @@ function TrashDrawer({ state, feed, myTeamId, preset, onSend, onClose }) {
 
 /* ------------------------------ the composer ----------------------------- */
 
-function Composer({ onSend, onFlag, placeholder = "Message the league" }) {
+function Composer({ onSend, onFlag, placeholder = "Message the league", people = [] }) {
   const [text, setText] = useState("");
+  const [tags, setTags] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  /* Typing "@" and a few letters at the end offers the people it could be. */
+  const typing = text.match(/(^|\s)@([^\s@]*)$/);
+  const q = typing ? typing[2].toLowerCase() : null;
+  const offers = q == null ? [] : people
+    .filter((p) => p.label.toLowerCase().startsWith(q) || (p.sub || "").toLowerCase().includes(q))
+    .slice(0, 6);
+  const pick = (p) => {
+    setText(text.slice(0, text.length - typing[2].length - 1) + "@" + p.label + " ");
+    setTags((prev) => [...new Set(prev.concat(p.teamId))]);
+  };
   const send = async () => {
     const checked = cleanChatText(text);
     if (checked.error) { setErr(checked.error); return; }
     setBusy(true);
-    const r = await onSend(checked.body);
+    /* Only the tags still in the words: one deleted before sending tags nobody. */
+    const lower = checked.body.toLowerCase();
+    const mentions = tags.filter((id) => {
+      const p = people.find((x) => x.teamId === id);
+      return p && lower.includes("@" + p.label.toLowerCase());
+    });
+    const r = await onSend(checked.body, mentions);
     setBusy(false);
-    if (r?.ok) { setText(""); setErr(null); } else setErr(r?.message || "Not sent.");
+    if (r?.ok) { setText(""); setTags([]); setErr(null); } else setErr(r?.message || "Not sent.");
   };
   return (
     <div className="pp-chat-composer-wrap">
       {err ? <div className="pp-chat-error">{err}</div> : null}
+      {offers.length ? (
+        <div className="pp-chat-tagpick" role="listbox" aria-label="Tag someone">
+          {offers.map((p) => (
+            <button key={p.teamId} type="button" className="pp-chat-chip" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
+              @{p.label}{p.sub ? <span className="pp-chat-person"> {DOT} {p.sub}</span> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="pp-chat-composer">
         {onFlag ? (
           <button type="button" className="pp-chat-flag" onClick={onFlag} aria-label="Talk trash"><FlagIcon size={22} /></button>
@@ -365,7 +446,18 @@ function foldRepeats(items) {
 }
 
 export function ChatTab({ state, store, leagueId, chat, myTeamId, ownerOf = () => null }) {
-  const { feed, error, reload } = chat;
+  const { feed, error, reload, setFeed } = chat;
+  const people = useTagPeople(state);
+  const chatter = usePlayerChatter();
+  const [, bump] = useState(0);
+  const tagged = unseenTags(feed, leagueId);
+  /* Seen once opened or cleared. The feed is handed back as a copy so the red count on
+   * the tab, which App works out from it, drops at once. */
+  const seeTags = (at) => {
+    writeTagStamp(leagueId, at);
+    bump((n) => n + 1);
+    if (setFeed && feed) setFeed({ ...feed });
+  };
   const [drawer, setDrawer] = useState(null);
   const [menu, setMenu] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -448,6 +540,29 @@ export function ChatTab({ state, store, leagueId, chat, myTeamId, ownerOf = () =
         </div>
       ) : null}
 
+      {tagged.length ? (
+        <div className="pp-chat-aimed pp-chat-tagged">
+          <div className="pp-chat-aimed-head">
+            <span>TAGGED {DOT} {tagged.length} NEW</span>
+            <button type="button" className="pp-chat-link" onClick={() => seeTags(tagged[0].at)}>Clear</button>
+          </div>
+          {tagged.map((t) => {
+            const player = getPlayer(state, t.playerId);
+            const from = t.teamId ? (ownerOf(t.teamId) || teamName(state, t.teamId)) : (t.authorName || "Commish");
+            return (
+              <button key={t.id} type="button" className="pp-chat-aimed-row pp-chat-tagged-row"
+                onClick={() => { seeTags(tagged[0].at); if (chatter && player) chatter.open(player.id); }}>
+                <div className="pp-chat-aimed-text">
+                  <strong>{from}</strong> tagged you about <strong>{player ? player.name : "a player"}</strong>
+                  <div className="pp-chat-tagged-body"><MentionText body={t.body} mentions={t.mentions} people={people} myTeamId={myTeamId} /></div>
+                </div>
+                <span className="pp-chat-when">{when(t.at)}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
       {notice ? <div className="pp-chat-notice" onClick={() => setNotice(null)}>{notice}</div> : null}
 
       <div className="pp-chat-feed">
@@ -455,10 +570,11 @@ export function ChatTab({ state, store, leagueId, chat, myTeamId, ownerOf = () =
         {feed && !timeline.length ? <div className="pp-chat-empty">Nobody has said anything yet. Go first.</div> : null}
         {timeline.map((x) => (x._t === "moment"
           ? <MomentCard key={x.id} state={state} m={x} />
-          : <Bubble key={x.id} state={state} m={x} mine={x.authorId === me?.userId} ownerOf={ownerOf} onHold={setMenu} />))}
+          : <Bubble key={x.id} state={state} m={x} mine={x.authorId === me?.userId} ownerOf={ownerOf} onHold={setMenu} people={people} myTeamId={myTeamId} />))}
       </div>
 
-      <Composer onSend={(body) => send({ kind: "text", body })} onFlag={() => setDrawer({})} />
+      <Composer onSend={(body, mentions) => send({ kind: "text", body, mentions })} onFlag={() => setDrawer({})}
+        people={people.filter((p) => p.teamId !== myTeamId)} />
       {/* After the text bar, not the last message: the bar is pinned to the bottom of the
         * screen, so scrolling the last message to the bottom put it underneath. */}
       <div ref={bottom} />
@@ -522,43 +638,62 @@ export function PlayerChatterProvider({ state, store, myTeamId, themeClass = "",
   );
 }
 
-/* Who had him that week, as one line: "Dan's Team (BN)" - or "Free agent" for a week the
- * league played with him on nobody's roster, and nothing for a week it did not play. */
-function holderText(state, row) {
-  if (row.holders.length) {
-    return row.holders.map((h) => teamName(state, h.teamId) + (h.bench ? " (BN)" : "") + (h.stolenFrom ? " (STOLEN)" : "")).join(", ");
-  }
-  return row.inLeague ? "Free agent" : "";
+/* His line, short enough for a table cell: "105 rush, 12 rec, 1 TD". */
+function shortLine(player, row) {
+  const line = row.line;
+  if (row.noStats) return "No stats";
+  if (!line) return "";
+  if (player.position === "Coach") return line.result || "";
+  if (!hasSplitStats(line)) return (Number(line.yards) || 0) + " yds, " + (Number(line.tds) || 0) + " TD";
+  const parts = [];
+  const add = (v, label) => { const n = Number(v) || 0; if (n) parts.push(n + " " + label); };
+  add(line.passYards, "pass");
+  add(line.rushYards, "rush");
+  add(line.recYards, "rec");
+  const tds = statLineTotals(line).tds;
+  if (tds) parts.push(tds + " TD");
+  return parts.length ? parts.join(", ") : "0 yds";
 }
 
-function SeasonRow({ state, player, row, upcoming }) {
-  const opp = row.bye ? "BYE" : row.opp ? (row.home ? "vs " : "@ ") + row.opp : "";
-  const holder = holderText(state, row);
-  let middle;
-  let sub;
-  if (upcoming) {
-    middle = row.bye ? "" : row.underway ? "Playing now" : formatKickoffDay(row.kickoff);
-    sub = holder && holder !== "Free agent" ? holder : "";
-  } else {
-    middle = row.result || "";
-    const stats = row.line ? statLineText(state, player, row.line) : row.bye ? "" : row.result ? "Did not play" : "";
-    sub = [stats, holder].filter(Boolean).join(" " + DOT + " ");
+/* Who had him that week: the manager's name, BN if he sat on the bench. FA for a week the
+ * league played with him on nobody's roster; a dash for a week before the league began. */
+function HadHim({ state, row, ownerNames }) {
+  if (row.holders.length) {
+    return row.holders.map((h, i) => (
+      <span key={i} className="pp-ps-had">
+        {ownerNames[h.teamId] || teamName(state, h.teamId)}{h.bench ? <span className="pp-ps-bn">BN</span> : null}
+      </span>
+    ));
   }
+  return row.inLeague ? <span className="pp-ps-fa">FA</span> : <span className="pp-ps-none">-</span>;
+}
+
+function SeasonRow({ state, player, row, upcoming, ownerNames }) {
+  if (row.bye) {
+    return (
+      <tr className="pp-ps-bye">
+        <td className="pp-ps-wk">{row.week}</td>
+        <td colSpan={4}>BYE</td>
+      </tr>
+    );
+  }
+  const opp = row.opp ? (row.home ? "" : "@") + row.opp : "";
+  const stats = upcoming ? (row.underway ? "Playing now" : formatKickoffDay(row.kickoff)) : shortLine(player, row);
   return (
-    <div className={"pp-ps-row" + (row.bye ? " pp-ps-bye" : "")}>
-      <div className="pp-ps-top">
-        <span className="pp-ps-wk">Wk {row.week}</span>
-        <span className="pp-ps-opp">{opp}</span>
-        <span className="pp-ps-mid">{middle}</span>
-        <span className="pp-ps-pts">{upcoming || row.points == null ? "" : pointsText(row.points)}</span>
-      </div>
-      {sub ? <div className="pp-ps-sub">{sub}</div> : null}
-    </div>
+    <tr className={upcoming ? "pp-ps-next" : ""}>
+      <td className="pp-ps-wk">{row.week}</td>
+      <td className="pp-ps-opp">{opp}</td>
+      <td className={"pp-ps-stats" + (row.noStats ? " pp-ps-dim" : "")}>{stats}</td>
+      <td className="pp-ps-pts">{upcoming || row.points == null ? "" : pointsText(row.points)}</td>
+      <td className="pp-ps-who">{upcoming && !row.inLeague ? null : <HadHim state={state} row={row} ownerNames={ownerNames} />}</td>
+    </tr>
   );
 }
 
-function PlayerSheet({ state, store, playerId, games, onClose }) {
+function PlayerSheet({ state, store, playerId, games, myTeamId, onClose }) {
   const player = getPlayer(state, playerId);
+  const ownerNames = useOwnerNames();
+  const people = useTagPeople(state);
   const [feed, setFeed] = useState(null);
   const load = useCallback(async () => {
     const r = await store.chatFeed(playerId);
@@ -567,48 +702,55 @@ function PlayerSheet({ state, store, playerId, games, onClose }) {
   useEffect(() => { load(); }, [load]);
   const season = useMemo(() => playerSeason(state, playerId, games || []), [state, playerId, games]);
   if (!player) return null;
+  const average = playerSeasonAverage(state, player);
+  const any = season.played.length || season.unplaced.length || season.upcoming.length;
   return (
     <div className="pp-chat-sheet-back" onClick={onClose}>
       <div className="pp-chat-drawer pp-chat-player" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={player.name}>
         <div className="pp-chat-drawer-head">
-          <span>{player.name} <span className="pp-chat-person">{player.position} {DOT} {player.team}</span></span>
+          <span className="pp-ps-title">
+            {player.name}
+            <span className="pp-chat-person">
+              {player.position === "Coach" ? "HC" : player.position} {DOT} {abbrFor(player.team)}
+              {average ? <> {DOT} <strong className="pp-ps-avg">{pointsText(average.avg)}</strong> avg</> : null}
+            </span>
+          </span>
           <button type="button" className="pp-chat-close" onClick={onClose} aria-label="Close">{TIMES}</button>
         </div>
-        <div className="pp-chat-drawer-label"><span>HIS SEASON</span><span>PTS</span></div>
-        {games === null && !season.played.length ? <div className="pp-chat-empty">Loading...</div> : null}
-        {season.played.length || season.unplaced.length ? (
-          <div className="pp-ps-list">
-            {season.played.map((row) => <SeasonRow key={row.week} state={state} player={player} row={row} />)}
-            {season.unplaced.map((h, i) => (
-              <div key={"u" + i} className="pp-ps-row">
-                <div className="pp-ps-top">
-                  <span className="pp-ps-wk">{h.week}</span>
-                  <span className="pp-ps-opp" />
-                  <span className="pp-ps-mid">{teamName(state, h.teamId)}{h.bench ? " (BN)" : ""}{h.stolenFrom ? " (STOLEN)" : ""}</span>
-                  <span className="pp-ps-pts">{h.points == null ? "" : pointsText(h.points)}</span>
-                </div>
-              </div>
-            ))}
-          </div>
+        {games === null && !any ? <div className="pp-chat-empty">Loading...</div> : null}
+        {any ? (
+          <table className="pp-ps-table">
+            <thead>
+              <tr><th>WK</th><th>OPP</th><th>STATS</th><th className="pp-ps-pts">PTS</th><th>HAD HIM</th></tr>
+            </thead>
+            <tbody>
+              {season.played.map((row) => <SeasonRow key={row.week} state={state} player={player} row={row} ownerNames={ownerNames} />)}
+              {season.unplaced.map((h, i) => (
+                <tr key={"u" + i}>
+                  <td className="pp-ps-wk" colSpan={3}>{h.week}</td>
+                  <td className="pp-ps-pts">{h.points == null ? "" : pointsText(h.points)}</td>
+                  <td className="pp-ps-who">
+                    <span className="pp-ps-had">{ownerNames[h.teamId] || teamName(state, h.teamId)}{h.bench ? <span className="pp-ps-bn">BN</span> : null}</span>
+                  </td>
+                </tr>
+              ))}
+              {season.upcoming.length ? <tr className="pp-ps-divider"><td colSpan={5}>STILL TO PLAY</td></tr> : null}
+              {season.upcoming.map((row) => <SeasonRow key={row.week} state={state} player={player} row={row} upcoming ownerNames={ownerNames} />)}
+            </tbody>
+          </table>
         ) : games !== null ? <div className="pp-chat-drawer-note">No games played yet.</div> : null}
-        {season.upcoming.length ? (
-          <>
-            <div className="pp-chat-drawer-label">STILL TO PLAY</div>
-            <div className="pp-ps-list">
-              {season.upcoming.map((row) => <SeasonRow key={row.week} state={state} player={player} row={row} upcoming />)}
-            </div>
-          </>
-        ) : null}
         <div className="pp-chat-drawer-label">LEAGUE CHATTER</div>
         <div className="pp-chat-feed pp-chat-player-feed">
           {!feed ? <div className="pp-chat-empty">Loading...</div> : null}
           {feed && !feed.items.length ? <div className="pp-chat-empty">Nobody has said anything about him yet.</div> : null}
           {(feed?.items || []).map((m) => (
-            <Bubble key={m.id} state={state} m={m} mine={m.authorId === feed.me?.userId} ownerOf={() => null} onHold={() => {}} />
+            <Bubble key={m.id} state={state} m={m} mine={m.authorId === feed.me?.userId} ownerOf={() => null} onHold={() => {}}
+              people={people} myTeamId={myTeamId} />
           ))}
         </div>
-        <Composer placeholder={"Say something about " + player.name.split(" ").slice(-1)[0]}
-          onSend={async (body) => { const r = await store.sendChat({ kind: "text", body, playerId }); if (r?.ok) load(); return r; }} />
+        <Composer placeholder={"Say something about " + player.name.split(" ").slice(-1)[0] + " - @ to tag"}
+          people={people.filter((p) => p.teamId !== myTeamId)}
+          onSend={async (body, mentions) => { const r = await store.sendChat({ kind: "text", body, playerId, mentions }); if (r?.ok) load(); return r; }} />
       </div>
     </div>
   );
