@@ -91,7 +91,6 @@ export function RulesTab({ state, role, initialOpen }) {
   const cfg = Object.assign({}, DEFAULT_SCORING, state.scoringConfig);
   const table = isTable(state);
   const word = "week";
-  const boss = "commissioner";
   const teamCount = state.teams.length || 0;
   const ladder = currentStandingsPointsArray(state, teamCount || 1);
   const pc = state.playoffConfig || {};
@@ -128,10 +127,10 @@ export function RulesTab({ state, role, initialOpen }) {
   const quick = [
     dealClock
       ? <>Every <strong>{advanceDeadlineWords(state)}</strong> you&apos;re dealt a new <strong>random</strong> 12-man roster.</>
-      : <>Every {word} your {boss} deals you a new <strong>random</strong> 12-man roster.</>,
+      : <>Every {word} you&apos;re dealt a new <strong>random</strong> 12-man roster.</>,
     schemeClock
       ? <>Pick one scheme - Block, Steal or Redraw. Schemes process <strong>{schemeDeadlineWords(state)}</strong>.</>
-      : <>Pick one scheme - Block, Steal or Redraw. Schemes process when your {boss} runs them.</>,
+      : <>Pick one scheme - Block, Steal or Redraw. Schemes process once a {word}, before the games.</>,
     <>To Steal or Redraw, you <strong>drop a player at the same position</strong> you&apos;re going after. Drop a WR, get a WR.</>,
     <>Who you steal is <strong>random</strong> - from anyone on their roster, bench included. Who you redraw is <strong>random</strong>. Blocks go first, then every steal and redraw runs in a <strong>random order</strong>.</>,
     weekly
@@ -261,13 +260,19 @@ export function RulesTab({ state, role, initialOpen }) {
         ...(table ? [<><strong>Can&apos;t play a week?</strong> Sit out from the bottom of My Team. Your spot is saved.</>] : []),
         schemeClock
           ? "Change your scheme as often as you like until " + schemeDeadlineWords(state) + "."
-          : "Change your scheme as often as you like until your " + boss + " processes schemes.",
+          : "Change your scheme as often as you like until schemes process.",
         table
           ? <><strong>Week</strong> is the live scoreboard. <strong>League</strong> has the Leaderboard and the activity log - every block, steal and redraw.</>
           : <><strong>Week</strong> is the live scoreboard - the standings column is a projection until the week is scored. <strong>League</strong> has the standings, the bracket, the activity log - every block, steal and redraw - and every stat correction.</>,
         <><strong>Rosters</strong> shows every team&apos;s players and the free agents.</>,
-        <>Tap the <strong>gear</strong> beside your team name at the top to rename your team or pick your own colors - only you see the colors.</>,
-        "A LOCKED pill means that player's game has started, or your " + boss + " froze him.",
+        /* The gear beside the team name went with the header rebuild (OQ-50, 2026-12-20):
+         * Settings lives in the initials menu now. */
+        <>To rename your team or pick your own colors, tap <strong>your initials</strong> at the top right, then <strong>Settings</strong>. Only you see your colors.</>,
+        /* OQ-49: the Chat tab, in every game. Trash talk is three a day. */
+        <><strong>Chat</strong> is the league&apos;s group chat. Tap the yellow flag beside the text bar for <strong>trash talk</strong> - three a day.</>,
+        /* No commissioner locks a player since 2026-12-11 (#8b), so "or your commissioner
+         * froze him" went. */
+        "A LOCKED pill means that player's game has started - he stays where he is for the rest of the " + word + ".",
         /* The commissioner's "a finalized week can't be corrected" line went with OQ-45:
          * no commissioner finalizes any more, and a scored week now IS corrected, until
          * Thursday 3am. */
