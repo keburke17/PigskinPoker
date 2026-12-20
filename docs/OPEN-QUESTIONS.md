@@ -531,6 +531,12 @@ So the three pieces, in the order he would take them:
 
 The header's height (OQ-8's other half) was not separately answered and is still open.
 
+**Answered 2026-12-20 - see OQ-50.** Scott asked for the top of the league screen cleaned
+up himself and picked the quiet header from a new round of mockups: one button behind your
+initials, the "Saved at" line gone outright (not even a dot - a failed save still raises its
+banner), and the header and tab buttons at 44px or more. He looked at the bottom bar again
+and passed on it again.
+
 ### OQ-9. Should resolved schemes become public? **[ANSWERED: yes, once resolved]**
 
 You asked for more detail before deciding, so here is what I checked in the code.
@@ -3554,3 +3560,45 @@ reported and where you last read are kept on each device, not in the database - 
 phone starts clean, which costs a re-mute and saved a migration's worth of tables.
 **Nothing in the game reads a message.** The migration needs Kyle's `db:push`; until then
 the Chat tab says it did not load and nothing else changes.
+
+---
+
+### OQ-50. The top of a league's screen. **[ANSWERED 2026-12-20 by Scott, from two rounds of mockups; built the same day]**
+
+Scott: "the top of the screen takes up almost half the page of a phone. Let's cleanup." It
+was eight rows - the app's name over the league's name and SEASON / WEEKLY badge,
+"COMMISSIONER - TEAM NAME" with a Settings pill, a Home button, the week tracker, "Saved at",
+a "Signed in as" bar holding the league dropdown, and two rows of tabs - about 300px.
+
+Mockups: the design canvas "League header cleanup mockups". Round one offered A (an account
+menu top right), B (one line, a sheet from the bottom) and C (the tabs in a bottom bar). He
+took A, then asked for a second round on the menu and for every tab on screen at once, and
+picked board **A3 with A1's menu**:
+
+| Question | His answer |
+|---|---|
+| Settings, Home and your profile | **One button, top right** - your initials. Its menu: your name, team and role, email, then **My Profile, Settings, Home, Log Out**, in that order. Settings is the old sheet (team name and colours). |
+| The team-name / role line and the Settings pill | **Gone** - "redundant". They are at the top of that menu. |
+| "Signed in as" | **Gone** from the screen; the email is in the menu. |
+| Changing league | **Tap the league's name** - "I like the drop down at the top to cycle leagues". Every league you are in, then Home. |
+| The league name and SEASON / WEEKLY | **Kept**, once each: the name on the top row, the tag leading the week line. "Week to Week - Grab Bag" over the name went. |
+| The tabs | **All on screen at once**, an icon over each name, no sliding sideways. |
+| What My Profile opens | **Not the homepage** - "the profile button doesn't need to have the home layout in it". My Account, without its list of leagues when opened from a league. Home is its own item. |
+| The trophy case | **The list it already is** - four numbers and a line per finished season. A trophy-shelf picture was mocked up and parked: "that's good for now". |
+
+**Calls made while building it, his to change:**
+
+- **"Saved at" is gone completely**, not shrunk to a dot. A failed save still shows its red
+  banner and retries on its own (issue #69).
+- **The Admin tab moved into the menu** for the two site admins, as Admin Console with its
+  red count, and a red dot on the initials when anything is waiting. Eight tabs do not fit
+  across a phone, and it was never a league tab - it leaves the league for `/admin`.
+- **The Settings sheet no longer repeats "About you"**: My Profile is one tap away in the
+  same menu.
+- **Last Digit gets the same top**, with LAST DIGIT where the SEASON tag sits, and its own
+  five tabs (Board, Schedule, Chat, Rules, Commish).
+
+**As built.** `src/components/leagueHeader.jsx` (the header, both menus and the tabs),
+wired in `src/App.jsx`; `.pp-hdr*` and `.pp-tab*` in `global.css`, variables only so every
+colour scheme carries it. `AccountBar`, `LeagueSwitcher`, `SaveStatusBar` and
+`TeamSettingsButton` were deleted. Display only - nothing in the game changed.

@@ -267,7 +267,7 @@ function leagueWhere(l) {
  * The person's own page. An overlay, so it opens the same from the homepage and from
  * inside a league without a route of its own.
  */
-export function MyAccount({ profile, trophies = null, email, leagues = [], onSave, onOpenLeague, onSignOut, onClose }) {
+export function MyAccount({ profile, trophies = null, email, leagues = [], listLeagues = true, onSave, onOpenLeague, onSignOut, onClose }) {
   const [first, setFirst] = useState(profile?.firstName ?? "");
   const [last, setLast] = useState(profile?.lastName ?? "");
   const [fav, setFav] = useState(profile?.favoriteTeam ?? "");
@@ -325,7 +325,9 @@ export function MyAccount({ profile, trophies = null, email, leagues = [], onSav
 
         {trophies ? <TrophyCase trophies={trophies.trophies} stats={trophies.stats} withTitles={false} /> : null}
 
-        {leagues.length ? (
+        {/* Not from inside a league (Scott, 2026-12-20): there the initials menu has Home
+          * and the league name changes league, so a list here would be the homepage twice. */}
+        {listLeagues && leagues.length ? (
           <div className="pp-settings-section">
             <div className="pp-label">My leagues</div>
             {leagues.map((l) => (

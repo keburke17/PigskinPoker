@@ -16,7 +16,7 @@
  *   - the commissioner-driven weekly flow.
  */
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createStore } from "./storage/index.js";
 import { viewLeagueId } from "./storage/types.js";
 import { useRoute } from "./routing/useRoute.js";
@@ -32,11 +32,12 @@ import {
   leagueTimeZone,
   withLiveStats,
 } from "./engine/index.js";
-import { AccountBar, EmptyState, ErrorBanner, SaveStatusBar } from "./components/atoms.jsx";
+import { EmptyState, ErrorBanner } from "./components/atoms.jsx";
 import { LoginScreen } from "./components/LoginScreen.jsx";
 import { LeagueHomeTab } from "./components/LeagueHomeTab.jsx";
 import { MyTeamTab } from "./components/MyTeamTab.jsx";
-import { TeamSettingsButton, TeamSettingsSheet, colorSchemeClasses } from "./components/colorSchemes.jsx";
+import { TeamSettingsSheet, colorSchemeClasses } from "./components/colorSchemes.jsx";
+import { LeagueHeader } from "./components/leagueHeader.jsx";
 import { RosterHubTab } from "./components/RosterHubTab.jsx";
 import { ScoreboardTab } from "./components/ScoreboardTab.jsx";
 import { RulesTab } from "./components/RulesTab.jsx";
@@ -46,7 +47,7 @@ import { hasBeenWelcomed, hasSeenPlayoffIntro, hasSeenRecap, markPlayoffIntroSee
 import { PlayoffBanner, PlayoffIntro } from "./components/playoffs.jsx";
 import { readColorScheme, saveColorScheme } from "./storage/colorScheme.js";
 import { hasName } from "./storage/profile.js";
-import { MyAccount, OwnerNamesProvider, WelcomeSeat, meCard, ownerNamesValue } from "./components/profile.jsx";
+import { MyAccount, OwnerNamesProvider, WelcomeSeat, initialsOf, ownerNamesValue } from "./components/profile.jsx";
 import { ChatTab, PlayerChatterProvider, chatUnreadCount, useChat } from "./components/chat.jsx";
 import {
   OffSeasonPage, PlayerCardProvider, PlayerCardSheet, WelcomeBack, markWelcomeBackSeen, welcomeBackDue,
@@ -57,7 +58,6 @@ import { CommissionerTab } from "./components/commissioner.jsx";
 import { MySeatCard, seatCardOnTop } from "./components/table.jsx";
 import { AdminScreen } from "./components/AdminScreen.jsx";
 import { GoalpostIcon, TitleBall } from "./components/games.jsx";
-import { gameNameParts } from "./components/homeStatus.js";
 import { LeagueTracker, ModeBadge } from "./components/leagueTracker.jsx";
 import {
   LastDigitBoardTab,
@@ -473,7 +473,6 @@ export default function App() {
   };
 
   const saveStatus = saveState.status;
-  const lastSavedAt = saveState.lastSavedAt;
   const saveErrorDetail = saveState.error;
 
 
@@ -613,6 +612,7 @@ export default function App() {
       trophies={trophies}
       email={account.email}
       leagues={myLeagues}
+      listLeagues={!routeLeagueId}
       onSave={saveMyProfile}
       onOpenLeague={(id) => { setAccountOpen(false); onOpenLeague(id); }}
       onSignOut={() => { setAccountOpen(false); onLogout(); }}
@@ -987,29 +987,36 @@ export default function App() {
    * sits on `results` so a bare /l/<id> lands on it, as every league's main screen does. */
   /* League chat (OQ-49) in every game. The red count is messages since you last had it
    * open - trash talk aimed at you included, which is its only alert (no pop-up). */
-  const chatNav = { key: "chat", label: "Chat", count: tab === "chat" ? 0 : chatUnreadCount(chat.feed, leagueId) };
+  const chatNav = { key: "chat", label: "Chat", icon: "chat", count: tab === "chat" ? 0 : chatUnreadCount(chat.feed, leagueId) };
   const LAST_DIGIT_NAV = [
-    { key: "results", label: "Board" },
-    { key: "schedule", label: "Schedule" },
+    { key: "results", label: "Board", icon: "board" },
+    { key: "schedule", label: "Schedule", icon: "schedule" },
     chatNav,
-    { key: "rules", label: "Rules" },
-    ...(isCommissioner ? [{ key: "comm", label: "Commish" }] : []),
-    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems + adminFeedback + adminChatReports }] : []),
+    { key: "rules", label: "Rules", icon: "rules" },
+    ...(isCommissioner ? [{ key: "comm", label: "Commish", icon: "commish" }] : []),
   ];
   const NAV = [
-    { key: "results", label: "Week" },
-    ...(identity.role === "manager" || myTeam ? [{ key: "myteam", label: "My Team" }] : []),
-    { key: "home", label: "League" },
-    { key: "hub", label: "Rosters" },
+    { key: "results", label: "Week", icon: "week" },
+    ...(identity.role === "manager" || myTeam ? [{ key: "myteam", label: "My Team", icon: "myteam" }] : []),
+    { key: "home", label: "League", icon: "league" },
+    { key: "hub", label: "Rosters", icon: "rosters" },
     chatNav,
-    { key: "rules", label: "Rules" },
-    ...(isCommissioner ? [{ key: "comm", label: "Commish" }] : []),
-    /* Not a tab at all - it navigates OUT of the league to /admin, because the head
-     * coaches are one list shared by every league (issue #40). It rides in the nav
-     * because that is where a person looks for it, and it is drawn for the two site
-     * admins only, so it costs nobody else a pill. */
-    ...(siteAdmin ? [{ key: "admin", label: "Admin", route: { name: "admin" }, count: adminProblems + adminFeedback + adminChatReports }] : []),
+    { key: "rules", label: "Rules", icon: "rules" },
+    ...(isCommissioner ? [{ key: "comm", label: "Commish", icon: "commish" }] : []),
   ];
+  /* The Admin console is NOT a tab any more (2026-12-20): it leaves the league for /admin,
+   * and an eighth tab would not fit across a phone. It is in the initials menu for the two
+   * site admins, with its red count, and a red dot on the initials. */
+  const adminCount = siteAdmin ? adminProblems + adminFeedback + adminChatReports : 0;
+  /* Who you are, for the initials and the top of their menu - the lines that used to sit
+   * under the league name ("COMMISSIONER - TEAM") and in "Signed in as". */
+  const myFullName = [profile?.firstName, profile?.lastName].filter(Boolean).join(" ");
+  const headerMe = {
+    initials: myFullName ? initialsOf(profile.firstName, profile.lastName) : String(account?.email || "?").slice(0, 1).toUpperCase(),
+    name: myFullName || account?.email || "Visitor",
+    roleLine: [myTeam ? myTeam.name : null, isCommissioner ? hostTitle(state) : identity.role === "manager" ? "Manager" : null].filter(Boolean).join(" - "),
+    email: myFullName ? account?.email ?? null : null,
+  };
 
   return (
     /* `ld-theme` is Last Digit's own look - the Game Program colours Scott picked
@@ -1046,8 +1053,6 @@ export default function App() {
           colorScheme={colorSchemes[colorGame]}
           onPickColors={(id) => pickColorScheme(colorGame, id)}
           onClose={closeSettings}
-          me={meCard(profile)}
-          onOpenAccount={account ? () => { setSettingsOpen(false); setAccountOpen(true); } : null}
         />
       ) : null}
       {showWelcome ? (
@@ -1066,64 +1071,29 @@ export default function App() {
       ) : showRecap ? <WeeklyRecap recap={myRecap} onClose={closeRecap} onGoTo={goToTab} /> : null}
       <div className="pp-container">
         <div className="pp-header">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div>
-              {/* THE LEAGUE'S OWN NAME IS THE MASTHEAD, and the app's name is the line above it
-                * (Scott, 2026-09-08). He plays in more than one league on this site now, and every
-                * screen inside one used to open with the same three words - so nothing on the page
-                * said which league you were looking at except the teams in it. The eyebrow keeps
-                * Pigskin Poker where the eye already expects a brand, and costs 14px rather than a
-                * second row of header. */}
-              {/* THE GAME'S NAME RIDES ON THE EYEBROW (Scott, 2026-11-08 for Last Digit,
-                * 2026-11-12 for Grab Bag). In Last Digit it used to be a red pill after the
-                * league name, which sat beside Home and read as a second button. Plain small
-                * capitals beside Pigskin Poker read as a label:
-                *   PIGSKIN POKER . GRAB BAG
-                * The length - FULL SEASON or WEEKLY - came off the eyebrow on 2026-11-14 (Scott):
-                * the SEASON / WEEKLY badge after the league name says it now, and saying it twice
-                * cost a phone a whole extra line of header. Only the family name stays here. */}
-              <div className="pp-eyebrow pp-eyebrow-row">
-                <span>Week to Week</span>
-                {gameNameParts(lastDigit ? "lastdigit" : table ? "table" : "season").slice(0, 1).map((part) => (
-                  <Fragment key={part}>
-                    <span className="pp-eyebrow-dot" aria-hidden="true" />
-                    <span className="pp-eyebrow-game">{part}</span>
-                  </Fragment>
-                ))}
-              </div>
-              <h1 className="pp-h1 pp-league-title pp-title-with-ball">
-                {lastDigit ? <GoalpostIcon size="1.05em" tone="ivory" /> : <TitleBall size="1.05em" />}{" "}
-                {/* The badge rides INSIDE the name's span so it flows after the last word of a
-                  * long name rather than standing beside the whole block (Scott, 2026-11-14). */}
-                <span>{state.leagueName}{lastDigit ? null : <> <ModeBadge state={state} /></>}</span>
-              </h1>
-              {/* Its own line under the title. A span here sat BESIDE a short league name,
-                * because the title is inline-flex - the Last Digit pill used to hide that by
-                * making the title line long enough to push it down. */}
-              <div className="pp-badge-role pp-role-row">
-                <span>{isCommissioner ? hostTitle(state) + (myTeam ? " - " + myTeam.name : "") : myTeam ? myTeam.name : "Manager"}</span>
-                {/* Every game, Last Digit included (Scott, 2026-12-15): the way into the
-                  * name on the board and My Account. Last Digit's sheet has no colours. */}
-                <TeamSettingsButton onClick={() => setSettingsOpen(true)} />
-              </div>
-            </div>
-            {/* HOME, NOT LOG OUT (Scott, 2026-11-04). The league switcher below already
-              * reached the front page, but only for someone in two or more leagues - with
-              * one, Log Out was the only way back, and signing in again costs a magic link.
-              * Home is used all the time and Log Out almost never, so Home gets the corner
-              * and Log Out lives on the front page, the way Sleeper keeps it on Account. */}
-            <button className="pp-btn pp-btn-sm pp-btn-ghost" onClick={() => go({ name: "landing" })}>Home</button>
-          </div>
-          {lastDigit || table ? null : <PlayoffBanner state={state} />}
-          {lastDigit ? null : <LeagueTracker state={state} />}
-          <SaveStatusBar status={saveStatus} lastSavedAt={lastSavedAt} />
-          <AccountBar
-            account={account}
-            accountChecked={accountChecked}
+          {/* THE TOP OF THE SCREEN (Scott, 2026-12-20) - three rows where there were eight.
+            * Who you are, Settings, Home and Log Out are behind the initials; the league
+            * name is the way to another league. leagueHeader.jsx has the whole story. */}
+          <LeagueHeader
+            leagueName={state.leagueName}
+            crest={lastDigit ? <GoalpostIcon size={24} tone="ivory" /> : <TitleBall size={26} />}
+            badgeRow={lastDigit ? (
+              <div className="pp-track"><div className="pp-track-line"><span className="pp-track-left"><span className="pp-mode-badge">Last Digit</span></span></div></div>
+            ) : <LeagueTracker state={state} badge={<ModeBadge state={state} />} />}
+            below={lastDigit || table ? null : <PlayoffBanner state={state} />}
             leagues={myLeagues}
             currentLeagueId={routeLeagueId}
             onSwitchLeague={onOpenLeague}
-            onAllLeagues={() => go({ name: "landing" })}
+            onHome={() => go({ name: "landing" })}
+            me={headerMe}
+            onProfile={account ? () => setAccountOpen(true) : null}
+            onSettings={() => setSettingsOpen(true)}
+            onLogout={account ? onLogout : null}
+            adminCount={adminCount}
+            onAdmin={siteAdmin ? () => go({ name: "admin" }) : null}
+            tabs={offSeason ? null : lastDigit ? LAST_DIGIT_NAV : NAV}
+            activeTab={ldTab}
+            onPickTab={(n) => goToTab(n.key)}
           />
           {conflict ? (
             <ErrorBanner
@@ -1139,17 +1109,6 @@ export default function App() {
             * says so; the only thing a manual flush could add is skipping a backoff of at most
             * 15 seconds, which is not worth a control. */}
           {saveStatus === "error" && saveErrorDetail ? <ErrorBanner message={{ headline: "Save failed - retrying automatically.", detail: saveErrorDetail }} /> : null}
-          {offSeason ? null : <div className="pp-nav-wrap">
-            <nav className="pp-nav">
-              {(lastDigit ? LAST_DIGIT_NAV : NAV).map((n) => (
-                <button
-                  key={n.key}
-                  className={"pp-nav-btn" + (ldTab === n.key ? " active" : "")}
-                  onClick={() => (n.route ? go(n.route) : goToTab(n.key))}
-                >{n.label}{n.count ? <span className="pp-admin-count">{n.count}</span> : null}</button>
-              ))}
-            </nav>
-          </div>}
         </div>
 
         {offSeason ? (
