@@ -117,11 +117,13 @@ function Trophy({ size = 32, color = "currentColor" }) {
 
 /* ------------------------------------------------------------- board -- */
 
-export function LastDigitBoardTab({ state, myTeam, data, onSeeSchedule }) {
+/* `initialWeek` opens the scores strip on a given week - only the homepage preview
+ * (gamePreviewScreens.jsx) passes one; the league screen always opens on this week. */
+export function LastDigitBoardTab({ state, myTeam, data, onSeeSchedule, initialWeek = null }) {
   const { board, startWeek } = useBoard(state, data.games);
   const heldSet = useMemo(() => new Set(board.rows.map((r) => r.nflTeam)), [board]);
   const holder = useMemo(() => Object.fromEntries(board.rows.map((r) => [r.nflTeam, r])), [board]);
-  const [glanceWeek, setGlanceWeek] = useState(null);
+  const [glanceWeek, setGlanceWeek] = useState(initialWeek);
   const [detail, setDetail] = useState(null);
   const week = glanceWeek || board.currentWeek;
 
@@ -144,7 +146,7 @@ export function LastDigitBoardTab({ state, myTeam, data, onSeeSchedule }) {
             <button className="ld-navbtn" aria-label="Week before" disabled={week <= 1} onClick={() => setGlanceWeek(Math.max(1, week - 1))}>{LEFT}</button>
             <h2 className="pp-h2" style={{ margin: 0 }}>Week {week} scores</h2>
             <button className="ld-navbtn" aria-label="Week after" disabled={week >= LAST_DIGIT_WEEKS} onClick={() => setGlanceWeek(Math.min(LAST_DIGIT_WEEKS, week + 1))}>{RIGHT}</button>
-            {week !== board.currentWeek ? <button className="ld-linkbtn" onClick={() => setGlanceWeek(null)}>Back to this week</button> : null}
+            {week !== board.currentWeek && initialWeek == null ? <button className="ld-linkbtn" onClick={() => setGlanceWeek(null)}>Back to this week</button> : null}
           </div>
           <button className="ld-linkbtn" onClick={() => onSeeSchedule(week)}>Full schedule {RIGHT}</button>
         </div>

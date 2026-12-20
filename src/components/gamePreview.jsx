@@ -6,23 +6,22 @@
  * opens this - a few screens of the game, each with the rule it shows, and the game's
  * PLAY button at the end.
  *
- * THE SCREENS ARE DRAWN, NOT PHOTOGRAPHED. They are small copies of the real screens
- * built from the site's own colours, so they never go stale when a screen is restyled,
- * they read crisp on any phone, and the made-up names never belong to anybody's league.
- * The player names are invented on purpose. Swapping a drawing for a real screenshot is
- * a matter of putting an <img> in its place.
+ * THE SCREENS ARE THE REAL ONES, with real NFL players (Scott, same day: drawn screens
+ * with invented names made it look like the game "doesn't follow actual football").
+ * gamePreviewScreens.jsx draws the game's own components from a sample league the
+ * engine deals out of the real player pool, so a restyled screen restyles its preview.
+ * The one drawing left is Last Digit's "score the last digit" - it illustrates a rule,
+ * with no player in it.
  *
- * Every open is counted (server/previews.js) for the admin console's Overview tab -
+ * Every open is counted (server/previews.js) for the admin console's Traffic tab -
  * signed out too, since those are the people the previews are for.
  *
  * Rules wording follows docs/RULES.md. Change the game there first, then here.
  */
 
 import { useEffect, useState } from "react";
-import { CP } from "../engine/constants.js";
 import { GameIcon, badgeTone } from "./games.jsx";
-
-const DOT = " " + CP(0x00b7) + " ";
+import { DealScreen, LastDigitScreen, SchemeScreen, ScoreScreen, StandingsScreen, WeekScreen } from "./gamePreviewScreens.jsx";
 
 /* ------------------------------------------------------------------ the drawings -- */
 
@@ -38,98 +37,11 @@ function Phone({ title, sub, children }) {
   );
 }
 
-const ROSTER = [
-  ["QB", "Marcus Hale", "KC", "21.4"],
-  ["RB", "Dante Okafor", "DET", "17.8"],
-  ["WR", "Jalen Brooks", "MIA", "14.2"],
-  ["TE", "Cole Avery", "SF", "9.6"],
-  ["FLEX", "Tre Whitfield", "CIN", "12.1"],
-  ["COACH", "Philadelphia", "PHI", "2"],
-];
-
-function RosterDrawing({ title = "My Team", sub = "Week 9" }) {
-  return (
-    <Phone title={title} sub={sub}>
-      {ROSTER.map(([slot, name, team, pts]) => (
-        <div key={slot} className="pp-pv-row">
-          <span className="pp-pv-slot">{slot}</span>
-          <span className="pp-pv-name">{name}<em>{team}</em></span>
-          <span className="pp-pv-pts">{pts}</span>
-        </div>
-      ))}
-      <div className="pp-pv-bench">+ 6 on the bench</div>
-    </Phone>
-  );
-}
-
-const SCHEMES = [
-  ["BLOCK", "Protect one of your players from being stolen."],
-  ["STEAL", "Drop a player. Take a random one at his position off another team."],
-  ["REDRAW", "Drop a player. Draw a random free agent at his position."],
-];
-
-function SchemeDrawing() {
-  return (
-    <Phone title="Play a Scheme" sub="One move a week">
-      {SCHEMES.map(([name, what], i) => (
-        <div key={name} className={"pp-pv-scheme" + (i === 1 ? " pp-pv-picked" : "")}>
-          <strong>{name}</strong>
-          <span>{what}</span>
-        </div>
-      ))}
-    </Phone>
-  );
-}
-
-function ScoreDrawing() {
-  return (
-    <Phone title="Scoreboard" sub="Sunday, live">
-      <div className="pp-pv-line">
-        <span className="pp-pv-slot">QB</span>
-        <span className="pp-pv-name">Marcus Hale<em>285 pass yds{DOT}2 TD</em></span>
-        <span className="pp-pv-pts">19.4</span>
-      </div>
-      <div className="pp-pv-line">
-        <span className="pp-pv-slot">RB</span>
-        <span className="pp-pv-name">Dante Okafor<em>88 rush yds{DOT}1 TD</em></span>
-        <span className="pp-pv-pts">14.8</span>
-      </div>
-      <div className="pp-pv-line">
-        <span className="pp-pv-slot">WR</span>
-        <span className="pp-pv-name">Jalen Brooks<em>72 rec yds</em></span>
-        <span className="pp-pv-pts">7.2</span>
-      </div>
-      <div className="pp-pv-line">
-        <span className="pp-pv-slot">COACH</span>
-        <span className="pp-pv-name">Philadelphia<em>Won 27-20</em></span>
-        <span className="pp-pv-pts">2</span>
-      </div>
-      <div className="pp-pv-total"><span>Week total</span><strong>86.3</strong></div>
-    </Phone>
-  );
-}
-
-function Board({ title, sub, head, rows }) {
-  return (
-    <Phone title={title} sub={sub}>
-      <div className="pp-pv-board-head">
-        <span>#</span><span>Team</span>{head.map((h) => <span key={h} className="pp-pv-num">{h}</span>)}
-      </div>
-      {rows.map(([team, ...nums], i) => (
-        <div key={team} className={"pp-pv-board-row" + (i === 1 ? " pp-pv-me" : "")}>
-          <span className="pp-pv-rank">{i + 1}</span>
-          <span className="pp-pv-team">{team}</span>
-          {nums.map((n, j) => <span key={j} className="pp-pv-num">{n}</span>)}
-        </div>
-      ))}
-    </Phone>
-  );
-}
-
 function LastDigitScores() {
-  const games = [["BUF", 31, "1"], ["DAL", 27, "7"], ["GB", 30, "0"], ["SEA", 19, "9"]];
+  /* Real finals from Week 1 of last season - the same games as the board's. */
+  const games = [["BUF", 41, "1"], ["LAC", 27, "7"], ["DAL", 20, "0"], ["HOU", 9, "9"]];
   return (
-    <Phone title="This Week" sub="Your team's final score">
+    <Phone title="Week 1" sub="Real finals, last season">
       <div className="pp-pv-digits">
         {games.map(([team, score, pts]) => (
           <div key={team} className={"pp-pv-digit" + (pts === "9" ? " pp-pv-picked" : "")}>
@@ -143,35 +55,22 @@ function LastDigitScores() {
   );
 }
 
-function LastDigitTeam() {
-  return (
-    <Phone title="Your Team" sub="Week 1 to Week 18">
-      <div className="pp-pv-held">
-        <span className="pp-pv-held-abbr">SEA</span>
-        <span className="pp-pv-held-name">Seattle</span>
-        <span className="pp-pv-held-note">Yours all season</span>
-      </div>
-      <div className="pp-pv-bench">One NFL team per player{DOT}up to 32</div>
-    </Phone>
-  );
-}
-
 /* ------------------------------------------------------------------ the slides -- */
 
 const DEAL = {
   head: "A brand-new 12 every week",
   text: "Every Tuesday each team is dealt a random 12-player roster from the real NFL - a Coach, QB, RB, WR, TE and FLEX starting, and six more on the bench. Nothing carries over. Not your stars, not last week's lucky pick.",
-  draw: <RosterDrawing />,
+  draw: <DealScreen />,
 };
 const SCHEME = {
   head: "Run one scheme",
   text: "Before the weekly deadline every manager makes one secret move. Block a player so he cannot be stolen, Steal a random player off another team, or Redraw from the free agents. Everyone sees the new rosters - nobody sees the moves.",
-  draw: <SchemeDrawing />,
+  draw: <SchemeScreen />,
 };
 const SCORE = {
   head: "Real games, real points",
   text: "Your starters score off their real NFL games: a point for every 25 passing yards and every 10 rushing or receiving yards, 4 for a passing touchdown and 6 for a rushing or receiving one. The Coach scores 2 when his team wins. Each player locks at his own kickoff.",
-  draw: <ScoreDrawing />,
+  draw: <ScoreScreen />,
 };
 
 export const PREVIEWS = {
@@ -182,10 +81,7 @@ export const PREVIEWS = {
     {
       head: "Climb the standings, win the playoffs",
       text: "Each week the top score takes the most standings points - in a 10-team league, 10 for first down to 1 for last - so every week counts, even a bad one. Points add up all season, and the top teams go to the playoffs to crown a champion.",
-      draw: (
-        <Board title="Standings" sub="After Week 9" head={["Pts"]}
-          rows={[["Couch Cowboys", "71"], ["Hail Mary Poppins", "66"], ["Mahomes Alone", "60"], ["Sofa King Good", "52"], ["Gridiron Gangsters", "47"]]} />
-      ),
+      draw: <StandingsScreen />,
     },
   ],
   table: [
@@ -195,30 +91,24 @@ export const PREVIEWS = {
     {
       head: "Win the week, stack the dubs",
       text: "The top score of the week takes the win. Play the weeks you want and sit out the ones you don't - your spot is kept. The Leaderboard counts every win and every week played. 2 to 12 players.",
-      draw: (
-        <Board title="Leaderboard" sub="Wins and weeks played" head={["W", "Played"]}
-          rows={[["Couch Cowboys", "4", "9"], ["Hail Mary Poppins", "3", "8"], ["Mahomes Alone", "2", "9"], ["Sofa King Good", "1", "5"], ["Gridiron Gangsters", "1", "7"]]} />
-      ),
+      draw: <WeekScreen />,
     },
   ],
   lastdigit: [
     {
       head: "Hold one NFL team all season",
       text: "Every player gets one NFL team - dealt at random or picked by the commissioner - and keeps it to Week 18. One team per player, up to 32 players. Great for an office pool.",
-      draw: <LastDigitTeam />,
+      draw: <LastDigitScreen week={1} />,
     },
     {
       head: "Score the last digit",
-      text: "Each week you score the last digit of your team's final score. 31 scores 1. 27 scores 7. 30 scores nothing - and a 19-34 loss scores 9. A bye keeps the week before's points.",
+      text: "Each week you score the last digit of your team's final score. Buffalo's 41 scores 1. The Chargers' 27 scores 7. Dallas's 20 scores nothing - and Houston's 9, in a 14-9 loss, scores 9. A bye keeps the week before's points.",
       draw: <LastDigitScores />,
     },
     {
       head: "Most points after Week 18 wins",
       text: "Points add up every week. Level on points? The most 9s wins, then the most 8s, and on down.",
-      draw: (
-        <Board title="Standings" sub="After Week 12" head={["Pts"]}
-          rows={[["Seattle - Dana R.", "64"], ["Buffalo - Chris M.", "61"], ["Dallas - Pat L.", "58"], ["Green Bay - Sam T.", "51"], ["Detroit - Alex K.", "49"]]} />
-      ),
+      draw: <LastDigitScreen />,
     },
   ],
 };
