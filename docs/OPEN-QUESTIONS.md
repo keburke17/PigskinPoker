@@ -3043,6 +3043,23 @@ screen change rather than a rule change:
 7. **No.** Live numbers never fill a stat line, in the pilot or otherwise without another
    decision.
 
+**Scott, 2026-12-20, changed 4 and 5** (from the live-tracker mockups, option B):
+
+- **4. A coach scores nothing until his game is final** - "coaches do not get their
+  0-1-2 points until the game is over". Mid-game his row shows the game's score and
+  "Scores when the game ends", with a dash for points; the Win / Tie / Loss comes in when
+  the feed calls the game final (`provisionalResult`, `server/liveStats.js`). What it does
+  to the league: only the screen and the mid-week projection stop moving on a coach's lead.
+  Weeks were always scored from the official result, so no finished week moves.
+- **5. The game is on the row now.** Once a player's game kicks off, the "at MIN - Sun
+  12/20 8:20pm" line becomes a small TV-style scoreboard - his team and score, theirs, and
+  the quarter - on My Team, Rosters and Free Agents (`LiveScoreBug`,
+  `src/components/roster.jsx`). Once it is over it reads "at MIN - Final, W 27-24".
+  The feed's game has no separate clock field, so the row shows its status text,
+  shortened ("3rd Quarter" -> "Q3"); if that text carries the minutes, they show.
+- **The LIVE tag shows only while the player's game is being played.** Once it is final
+  the tag goes, even before the official numbers replace the feed's.
+
 Built in `src/engine/live.js` (the overlay), `server/liveStats.js` and
 `server/livePull.js` (the snapshot), `netlify/functions/live-stats-scheduled.mjs` (the
 minute job). The commissioner's switch is "Show live numbers during games (unofficial)",

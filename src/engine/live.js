@@ -126,12 +126,48 @@ export function withLiveStats(state, live) {
     playerWeeks = copied;
   }
 
-  if (!added) return state;
+  /* THE GAMES THEMSELVES (Scott, 2026-12-20). Every row whose NFL team is playing draws a
+   * small scoreboard - both teams, the score, the quarter - in place of its kickoff time,
+   * whether or not the player has a number yet. So the games ride along in
+   * `_meta.liveGames` even when no line was added. `liveTeams` keeps its meaning - "this
+   * state carries live numbers" - which is what showingLive and the LIVE labels key on. */
+  const hasGames = Object.keys(teams).length > 0;
+  if (!added && !hasGames) return state;
+  if (!added) return { ...state, _meta: { ...state._meta, liveGames: teams } };
   return {
     ...state,
     statsEntry,
-    _meta: { ...state._meta, playerWeeks, liveReadAt: live.readAt || null, liveTeams: teams },
+    _meta: { ...state._meta, playerWeeks, liveReadAt: live.readAt || null, liveTeams: teams, liveGames: teams },
   };
+}
+
+/** This player's NFL game from the live feed, or null - for the row's scoreboard. */
+export function liveGameFor(state, player) {
+  const games = state && state._meta ? state._meta.liveGames : null;
+  if (!games || !player) return null;
+  return games[player.team] || null;
+}
+
+/** Is this player's game on right now? The LIVE pill shows only then (Scott, 2026-12-20). */
+export function liveGameInProgress(state, player) {
+  const game = liveGameFor(state, player);
+  return !!(game && game.state === "in_progress");
+}
+
+/**
+ * The feed's game status, short enough for a row: "3rd Quarter" -> "Q3", "Halftime" ->
+ * "Half". Anything it does not recognise is shown as the feed sent it, so a status with
+ * the minutes in it ("Q3 - 4:12") still reads.
+ */
+export function shortGameStatus(status) {
+  const s = String(status || "").trim();
+  if (!s) return "";
+  const q = /^(1st|2nd|3rd|4th)\s+quarter$/i.exec(s);
+  if (q) return "Q" + q[1][0];
+  if (/^half\s*time$|^halftime$|^half$/i.test(s)) return "Half";
+  if (/^(overtime|ot)$/i.test(s)) return "OT";
+  if (/^end of (1st|2nd|3rd|4th)/i.test(s)) return "End Q" + /(\d)/.exec(s)[1];
+  return s;
 }
 
 /** True when this state carries any live numbers - what the "LIVE" labels key on. */

@@ -284,6 +284,19 @@
 /* OQ-42: a live, unofficial number. A fixed colour in every scheme, like the injury tags. */
 .pp-live-pill{ font-size:9px; font-weight:800; color:#8fe3a1; border:1px solid #2e6b3a; border-radius:4px; padding:1px 5px; flex:none; line-height:1.3; margin-top:1px; }
 .sn-light .pp-live-pill{ color:#1f6b33; border-color:#9fd3ab; }
+/* The live game on a roster row (Scott, 2026-12-20, option B): a small TV-style score
+   bug - his team, theirs, the quarter - in place of the kickoff line while it is on. */
+.pp-scorebug{ display:inline-flex; align-items:stretch; margin-top:2px; border:1px solid var(--border); border-radius:6px; overflow:hidden; font-size:11px; line-height:1; max-width:100%; }
+.pp-scorebug > span{ padding:4px 6px; display:flex; align-items:center; gap:4px; white-space:nowrap; }
+.pp-scorebug-team{ background:var(--surface-2); font-weight:700; color:var(--text-dim); }
+.pp-scorebug-mine{ color:var(--text); }
+.pp-scorebug-team b{ font-family:var(--font-mono); font-size:12px; font-variant-numeric:tabular-nums; }
+.pp-scorebug-lead b{ color:var(--gold-bright); }
+.pp-scorebug-clock{ background:var(--surface-3); color:var(--text); font-weight:600; }
+.pp-scorebug-dot{ width:6px; height:6px; border-radius:50%; background:#ff4d4d; flex:none; animation:pp-scorebug-pulse 1.4s infinite; }
+@keyframes pp-scorebug-pulse{ 50%{ opacity:0.25; } }
+@media (prefers-reduced-motion: reduce){ .pp-scorebug-dot{ animation:none; } }
+.pp-final{ color:var(--text-dim); font-weight:700; }
 .pp-locked-pill{ font-size:9px; font-weight:800; color:#ffb4a8; border:1px solid #7a2e29; border-radius:4px; padding:1px 5px; flex:none; line-height:1.3; margin-top:1px; }
 /* OUT, IR, BYE. Never Active - a healthy player says nothing. */
 .pp-status-pill{

@@ -163,13 +163,15 @@ export function gamesByTeam(games) {
 }
 
 /**
- * The provisional Win / Tie / Loss a Coach card shows mid-game (Kyle, 2026-12-02,
- * standing in for Scott on OQ-42): leading counts as a Win, trailing as a Loss, level as
- * a Tie - marked live, and replaced by the real result when the official numbers land.
- * Nothing before kickoff.
+ * The Win / Tie / Loss a Coach card shows from the live feed - ONLY ONCE THE GAME IS
+ * FINAL (Scott, 2026-12-20: "coaches do not get their 0-1-2 points until the game is
+ * over"). Until then a lead counted as a provisional Win mid-game (Kyle, 2026-12-02,
+ * standing in for Scott on OQ-42). Now a coach's row shows the game's score while it is
+ * on, and his points wait for the final whistle. Display only, like everything here - the
+ * week was always scored from the official result, so no finished week moves.
  */
 export function provisionalResult(game) {
-  if (!game || (game.state !== "in_progress" && game.state !== "final")) return null;
+  if (!game || game.state !== "final") return null;
   if (game.score == null || game.oppScore == null) return null;
   if (game.score > game.oppScore) return "Win";
   if (game.score < game.oppScore) return "Loss";
