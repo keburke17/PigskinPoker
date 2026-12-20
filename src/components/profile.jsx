@@ -135,7 +135,6 @@ export function meCard(profile) {
 /* ---------------------------- the name fields --------------------------- */
 
 function NameFields({ first, last, setFirst, setLast, idPrefix }) {
-  const preview = shortName(first, last);
   return (
     <>
       <div className="pp-name-row">
@@ -150,13 +149,9 @@ function NameFields({ first, last, setFirst, setLast, idPrefix }) {
             value={last} onChange={(e) => setLast(e.target.value)} />
         </div>
       </div>
-      <div className="pp-me-card">
-        <span className="pp-avatar" aria-hidden="true">{initialsOf(first, last)}</span>
-        <span className="pp-me-lines">
-          <span className="pp-sub">The league will see you as</span>
-          <strong>{preview || "your first name and last initial"}</strong>
-        </span>
-      </div>
+      {/* No "The league will see you as" card here (Scott, 2026-12-20): the line below
+        * already says it, and at a glance the card read as "type your first name and last
+        * initial". */}
       <p className="pp-sub" style={{ margin: "8px 0 0" }}>Other players see only the first letter of your last name, and never your email.</p>
     </>
   );
@@ -186,6 +181,8 @@ export function WelcomeSeat({ needName, profile, email, team, leagueName, game, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [teamEdited, setTeamEdited] = useState(false);
+  /* "Email me when new leagues open" - unticked until they tick it (Scott, 2026-12-20). */
+  const [news, setNews] = useState(profile?.newsEmails === true);
   useEffect(() => { if (team?.name) setTeamName((cur) => cur || team.name); }, [team?.name]);
   /* Last Digit: "Dana K." on the board, written as the name is typed - unless they have
    * typed one of their own in the box. */
@@ -198,7 +195,7 @@ export function WelcomeSeat({ needName, profile, email, team, leagueName, game, 
     if (!ready || busy) return;
     setBusy(true);
     setError(null);
-    const r = await onSubmit({ firstName: first, lastName: last, teamName: shownTeamName.trim() });
+    const r = await onSubmit({ firstName: first, lastName: last, teamName: shownTeamName.trim(), newsEmails: needName ? news : undefined });
     setBusy(false);
     if (r && r.ok === false) setError(r.message || "Could not save that - try again.");
   };
@@ -221,6 +218,7 @@ export function WelcomeSeat({ needName, profile, email, team, leagueName, game, 
           <div className="pp-seat-card">
             <div className="pp-seat-heading">About you</div>
             <NameFields first={first} last={last} setFirst={setFirst} setLast={setLast} idPrefix="seat" />
+            <NewsTick checked={news} onChange={setNews} id="seat-news" />
           </div>
         ) : null}
 
@@ -257,6 +255,20 @@ export function WelcomeSeat({ needName, profile, email, team, leagueName, game, 
   );
 }
 
+/* The leagues-open tick box (Scott, 2026-12-20): on the first screen after sign-in and in
+ * My Account. Off until ticked; one email on June 1, with its own unsubscribe link. */
+export function NewsTick({ checked, onChange, id, disabled = false }) {
+  return (
+    <label className="pp-news-tick" htmlFor={id}>
+      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        <strong>Email me when leagues open</strong>
+        <span className="pp-sub">We'll also tell you when we launch a new game. Every email has an unsubscribe link.</span>
+      </span>
+    </label>
+  );
+}
+
 /* ------------------------------ MyAccount ------------------------------- */
 
 const MODE_BADGE = { season: "SEASON", table: "WEEKLY", lastdigit: "LAST DIGIT" };
@@ -280,6 +292,8 @@ export function MyAccount({ profile, trophies = null, email, leagues = [], listL
   const [bio, setBio] = useState(profile?.bio ?? "");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
+  const [newsOn, setNewsOn] = useState(profile?.newsEmails === true);
+  const [newsBusy, setNewsBusy] = useState(false);
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
@@ -378,7 +392,14 @@ export function MyAccount({ profile, trophies = null, email, leagues = [], listL
         <div className="pp-settings-section">
           <div className="pp-label">Email</div>
           <p style={{ margin: "0 0 4px" }}>{email}</p>
-          <p className="pp-sub" style={{ margin: 0 }}>You sign in with a link sent here. League emails can be turned off from the link at the bottom of any of them.</p>
+          <p className="pp-sub" style={{ margin: "0 0 10px" }}>You sign in with a link sent here. League emails can be turned off from the link at the bottom of any of them.</p>
+          <NewsTick id="acct-news" checked={newsOn} disabled={newsBusy} onChange={async (on) => {
+            setNewsOn(on);
+            setNewsBusy(true);
+            const r = await onSave({ newsEmails: on });
+            setNewsBusy(false);
+            if (r?.ok === false) { setNewsOn(!on); setNote({ bad: true, text: r.message || "Could not save that." }); }
+          }} />
         </div>
 
         {onSignOut ? (

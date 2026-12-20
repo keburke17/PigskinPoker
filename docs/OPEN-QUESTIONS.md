@@ -3602,3 +3602,24 @@ picked board **A3 with A1's menu**:
 wired in `src/App.jsx`; `.pp-hdr*` and `.pp-tab*` in `global.css`, variables only so every
 colour scheme carries it. `AccountBar`, `LeagueSwitcher`, `SaveStatusBar` and
 `TeamSettingsButton` were deleted. Display only - nothing in the game changed.
+
+---
+
+### OQ-51. Should a commissioner be able to change the standings points? **[OPEN - raised 2026-12-20 by Scott, to look at in a separate chat]**
+
+**How it came up.** While wording the homepage's "How it plays" previews, Scott said the
+standings points "can be adjusted", so the Full Season preview should not advertise the
+numbers. They cannot be adjusted today: since OQ-13 (2026-09-08) the ladder is fixed - in
+an N-team league the week's top score takes N standings points and each place below takes
+one fewer, down to 1 - and the Standings Cfg tab was removed. Scott: "I will assess the
+standings points in a separate chat."
+
+**What is already true, whatever he decides.** The preview names no values ("the higher
+you finish, the more you get"), so it stays correct either way.
+
+**If the answer is yes, the way back is short.** `standingsPointsOverride` is still in the
+state shape, `decompose.js` and the database, and nothing reads it (see OQ-13 and
+CLAUDE.md). Wiring it back is a rules change: `src/engine/scoring.js`, the assertions in
+`tests/finalize.test.js` and `tests/live.test.js` that say it is ignored, a commissioner
+screen, and a decision on when a change takes effect (a scoring change waits for the next
+deal - the same would likely apply).

@@ -506,7 +506,10 @@ export function createSupabaseStore(config) {
         .select("user_id, first_name, last_name, favorite_team, bio, color_schemes, created_at")
         .eq("user_id", u.user.id).maybeSingle();
       if (error) return null;
-      return profileFromRow(data);
+      /* The leagues-open tick box lives with the email switches; a database without
+       * the column yet reads as unticked. */
+      const { data: prefs } = await sb.from("notification_prefs").select("site_news").eq("user_id", u.user.id).maybeSingle();
+      return profileFromRow({ ...data, news_emails: prefs?.site_news === true });
     },
     saveProfile: async (profile) => {
       const r = await callWithAccount("saveProfile", { profile });
@@ -573,6 +576,38 @@ export function createSupabaseStore(config) {
     /* Screen time (2026-12-19) for the admins' Usage tab: src/hooks/useScreenTime.js. */
     logScreenTime: (entries, opts = {}) => callWithAccount("logScreenTime", { entries }, opts),
     adminUsage: (days = 7) => callWithAccount("adminUsage", { days }),
+    /* The homepage game previews (2026-12-20). Counted signed OUT as well - the people
+     * the previews are for have no account yet - so the account token goes only if
+     * there is one. Never awaited by the screen: a count that fails changes nothing. */
+    previewOpened: async (game, visitor) => {
+      try {
+        const res = await fetch(apiPath, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "previewOpened", params: { game, visitor, ...(accountToken ? { accountToken } : {}) } }),
+        });
+        return { ok: res.ok };
+      } catch {
+        return { ok: false };
+      }
+    },
+    /* The site's traffic (2026-12-20): every page shown, signed out too, like the
+     * previews. Fire and forget. */
+    pageViewed: async (view) => {
+      try {
+        /* Asked fresh rather than read from `accountToken`, which is still empty on the
+         * first page while the session loads - that would count every returning player's
+         * homepage visit as a stranger's. */
+        const { data } = await sb.auth.getSession();
+        const token = data?.session?.access_token ?? null;
+        await fetch(apiPath, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "pageViewed", params: { ...view, ...(token ? { accountToken: token } : {}) } }),
+        });
+      } catch { /* a count, not a feature */ }
+    },
+    adminTraffic: () => callWithAccount("adminTraffic", {}),
     adminFeedback: (show = "new") => callWithAccount("adminFeedback", { show }),
     adminSavedCopies: (query = "") => callWithAccount("adminSavedCopies", { query }),
     adminRestoreCopy: (snapshotId) => callWithAccount("adminRestoreCopy", { snapshotId }),

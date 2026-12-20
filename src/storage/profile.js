@@ -51,6 +51,8 @@ export function profileFromRow(row) {
     bio: row?.bio ?? "",
     colorSchemes: row?.color_schemes && typeof row.color_schemes === "object" ? row.color_schemes : {},
     createdAt: row?.created_at ?? null,
+    /* "Email me when new leagues open" - kept in notification_prefs, merged in here. */
+    newsEmails: row?.news_emails === true,
   };
 }
 

@@ -145,7 +145,7 @@ Authentication -> Emails -> SMTP Settings. Enable custom SMTP and enter:
 | Username | `resend` - literally that word, not your address |
 | Password | your Resend API key - the whole `re_...` string |
 | Sender email | an address at your **verified** domain |
-| Sender name | `Pigskin Poker` |
+| Sender name | `Week to Week` (it was Pigskin Poker until the 2026-12-15 rename - change it if it still is) |
 
 Raise the email rate limit while you are there (Authentication -> Rate Limits). The
 default is tuned for the built-in sender and is far lower than Resend needs.
@@ -329,7 +329,7 @@ Authentication -> Emails. **Paste it into BOTH of these templates:**
 
 For each, set:
 
-- **Subject**: `Sign in to Pigskin Poker`
+- **Subject**: `Sign in to Week to Week` - on BOTH templates, and paste the body again: the file was renamed to Week to Week on 2026-12-15
 - **Body**: paste the contents of `supabase/templates/magic_link.html`
 
 The same file serves both. It uses only `{{ .ConfirmationURL }}`, which both templates
@@ -418,7 +418,7 @@ Resend's free plan allows three domains, so this costs nothing.
    | Variable | Value | Mark as secret? |
    |---|---|---|
    | `RESEND_API_KEY` | the key from step 3 | yes |
-   | `NOTIFY_FROM` | `Pigskin Poker <league@notify.ballsohard.org>` | **no** |
+   | `NOTIFY_FROM` | `Week to Week <league@notify.ballsohard.org>` (was Pigskin Poker before 2026-12-15) | **no** |
    | `NOTIFY_SIGNING_SECRET` | 64 random hex characters - generate them, see below | yes |
 
    **Generate the signing secret. Do not paste the command in as the value.** Run this

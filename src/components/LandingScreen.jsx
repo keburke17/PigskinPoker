@@ -18,6 +18,8 @@ import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TIME_ZONES, guessTimeZone } from "./timeZones.js";
 import { TABLE_SEATS_MAX } from "../engine/index.js";
+import { GamePreview } from "./gamePreview.jsx";
+import { CP } from "../engine/constants.js";
 import { ChevronIcon, GAMES, GameIcon, TitleBall, accentForGame, badgeTone, iconForGame } from "./games.jsx";
 import { gameName, leagueStatus, leagueSubtitle } from "./homeStatus.js";
 import { initialsOf } from "./profile.jsx";
@@ -45,6 +47,8 @@ export function LandingScreen({
   adminFeedback = 0,
   feedback = null,
   onOpenAdmin,
+  onPreviewOpened = null,
+  onNotifyMe = null,
   loadStartWeeks,
   loadRenewal = null,
   onRenew = null,
@@ -220,9 +224,13 @@ export function LandingScreen({
 
         {!signedIn && !mode && (
           <div className="pp-card">
-            <button className="pp-btn pp-btn-gold pp-btn-block pp-home-tap" style={{ marginBottom: 10 }} onClick={() => { setMode("signin"); setError(null); }}>
-              Sign In
+            {/* "As long as a create an account is listed somewhere" (Scott, 2026-12-20). It
+              * was always the same door - a new email makes an account on its first link -
+              * but nothing said so. */}
+            <button className="pp-btn pp-btn-gold pp-btn-block pp-home-tap" style={{ marginBottom: 6 }} onClick={() => { setMode("signin"); setError(null); }}>
+              Sign In / Create Account
             </button>
+            <p className="pp-sub" style={{ margin: "0 0 10px", textAlign: "center" }}>New here? Just your email - no password. Look around first if you like.</p>
             <button className="pp-btn pp-btn-block pp-home-tap" onClick={() => { setMode("code"); setError(null); }}>
               I Have An Invite Code
             </button>
@@ -233,7 +241,7 @@ export function LandingScreen({
           * before being asked for an email. PLAY on a game opens its create screen, which
           * asks them to sign in if they have not. */}
         {!mode && (
-          <GameList onPlay={(g) => { setLeagueMode(g.mode); setMode("create"); setError(null); }} />
+          <GameList onPlay={(g) => { setLeagueMode(g.mode); setMode("create"); setError(null); }} onPreviewOpened={onPreviewOpened} />
         )}
 
         {/* LOG OUT LIVES HERE, and only here (Scott, 2026-11-04). Inside a league the
@@ -251,7 +259,7 @@ export function LandingScreen({
 
         {mode === "signin" && (
           <div className="pp-card">
-            <h3 className="pp-h3">Sign In</h3>
+            <h3 className="pp-h3">Sign In or Create Account</h3>
             {sent ? (
               <p className="pp-sub">
                 Check your email - we sent a sign-in link to <strong>{email}</strong>. Open it on
@@ -260,7 +268,7 @@ export function LandingScreen({
               </p>
             ) : (
               <>
-                <p className="pp-sub" style={{ marginBottom: 10 }}>No password. We email you a link and you tap it.</p>
+                <p className="pp-sub" style={{ marginBottom: 10 }}>No password. We email you a link and you tap it. New here? The same link makes your account.</p>
                 <div className="pp-field">
                   <label className="pp-label">Email</label>
                   <input className="pp-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
@@ -341,6 +349,7 @@ export function LandingScreen({
                 {closedMessage ? (
                   <div className="pp-card pp-card-tight" style={{ margin: "6px 0 10px" }}>
                     <p className="pp-sub" style={{ margin: 0 }}><strong>Closed for this season.</strong> {closedMessage}</p>
+                    {onNotifyMe ? <NotifyMe on={!!profile?.newsEmails} onNotifyMe={onNotifyMe} /> : null}
                   </div>
                 ) : leagueMode === "lastdigit" ? (
                   <>
@@ -482,7 +491,7 @@ export function LandingScreen({
             ) : (
               <>
                 <p className="pp-sub" style={{ marginBottom: 10 }}>
-                  Sign in first - a league belongs to a person, so it needs to know who you are.
+                  Sign in first - a league belongs to a person, so it needs to know who you are. No account yet? Your email makes one.
                 </p>
                 <div className="pp-field">
                   <label className="pp-label">Email</label>
@@ -644,7 +653,35 @@ export function scoreStats(score) {
 
 /* Every game on the site. A coming-soon game is drawn but is NOT a button: there is
  * nothing behind it to open yet (games.jsx says how one goes live). */
-function GameList({ onPlay }) {
+/* "Notify me when it opens" (Scott, 2026-12-20) on a closed game: ticks the same box
+ * as My Account's "Email me when leagues open". One email on June 1, with its own
+ * unsubscribe link (server/news.js). */
+function NotifyMe({ on, onNotifyMe }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  if (on) {
+    return <p className="pp-sub" style={{ margin: "8px 0 0" }}><strong>You're on the list.</strong> We'll email you when leagues open. Change it any time in My Account.</p>;
+  }
+  return (
+    <>
+      <button type="button" className="pp-btn pp-btn-sm pp-btn-gold" style={{ marginTop: 8, minHeight: 40 }} disabled={busy}
+        onClick={async () => { setBusy(true); setError(null); const r = await onNotifyMe(); setBusy(false); if (r?.ok === false) setError(r.message || "That did not save - try again."); }}>
+        {busy ? "Saving..." : "Notify me when it opens"}
+      </button>
+      {error ? <div className="pp-hint-bad" role="alert" style={{ marginTop: 6 }}>{error}</div> : null}
+    </>
+  );
+}
+
+function GameList({ onPlay, onPreviewOpened }) {
+  /* "How it plays" on each card (Scott, 2026-12-20) - a few drawn screens and the rules,
+   * for visitors from an ad while Full Season and Last Digit are closed to new leagues.
+   * Each open is counted for the admin console, never awaited. */
+  const [previewing, setPreviewing] = useState(null);
+  const openPreview = (g) => {
+    setPreviewing(g);
+    onPreviewOpened?.(g.mode);
+  };
   return (
     <section className="pp-home-section">
       <div>
@@ -669,11 +706,15 @@ function GameList({ onPlay }) {
               <span className="pp-game-name">{g.name}</span>
               <span className="pp-home-row-sub">{g.blurb}</span>
               {g.great ? <span className="pp-game-great"><b>Great for</b>{g.great}</span> : null}
+              <button type="button" className="pp-pv-link" onClick={() => openPreview(g)}>
+                How it plays <span aria-hidden="true">{CP(0x203a)}</span>
+              </button>
             </span>
             <button type="button" className="pp-play-btn" aria-label={"Play " + g.name} onClick={() => onPlay(g)}>PLAY</button>
           </div>
         )
       )}
+      {previewing ? <GamePreview game={previewing} onClose={() => setPreviewing(null)} onPlay={onPlay} /> : null}
     </section>
   );
 }

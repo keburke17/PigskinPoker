@@ -37,6 +37,7 @@
 
 import { createSecretClient } from "../../server/supabase.js";
 import { scheduledKickoffRefresh, scheduledOffseason, scheduledWeeklyCycle } from "../../server/operations.js";
+import { sendLeaguesOpenNews } from "../../server/news.js";
 
 export async function handler() {
   let db;
@@ -102,6 +103,14 @@ export async function handler() {
   } catch (e) {
     console.error("[offseason] unexpected:", e?.stack || e?.message || e);
     status = 500;
+  }
+  /* Scott, 2026-12-20: on and after June 1, the one email to everyone who ticked
+   * "Email me when new leagues open". Does nothing the rest of the year. */
+  try {
+    const r = await sendLeaguesOpenNews(db, {});
+    if (r.due) console.log("[news]", JSON.stringify(r));
+  } catch (e) {
+    console.error("[news] unexpected:", e?.stack || e?.message || e);
   }
   return { statusCode: status };
 }

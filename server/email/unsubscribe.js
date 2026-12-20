@@ -43,6 +43,11 @@ import crypto from "node:crypto";
 /** The three kinds, plus the "everything" scope the page offers. */
 export const KINDS = ["week_dealt", "scheme_reminder", "schemes_processed"];
 export const ALL = "all";
+/* "Email me when new leagues open" (Scott, 2026-12-20) - not a league email, so not in
+ * KINDS and not turned off by ALL ("all league email"). It has its own link in its own
+ * email, and it is the only thing that link turns off. */
+export const NEWS = "site_news";
+const TOKEN_KINDS = [...KINDS, NEWS];
 
 const b64url = (buf) => Buffer.from(buf).toString("base64url");
 
@@ -80,7 +85,7 @@ function sign(payload, env) {
  * @param {string} kind    one of KINDS, or ALL
  */
 export function mintToken(userId, kind, env = process.env) {
-  if (kind !== ALL && !KINDS.includes(kind)) throw new Error("unknown notification kind: " + kind);
+  if (kind !== ALL && !TOKEN_KINDS.includes(kind)) throw new Error("unknown notification kind: " + kind);
   const payload = b64url(String(userId) + ":" + kind);
   return payload + "." + sign(payload, env);
 }
@@ -117,7 +122,7 @@ export function readToken(token, env = process.env) {
   if (at < 0) return { ok: false, why: "malformed link" };
   const userId = decoded.slice(0, at);
   const kind = decoded.slice(at + 1);
-  if (kind !== ALL && !KINDS.includes(kind)) return { ok: false, why: "unknown notification kind" };
+  if (kind !== ALL && !TOKEN_KINDS.includes(kind)) return { ok: false, why: "unknown notification kind" };
   if (!userId) return { ok: false, why: "malformed link" };
   return { ok: true, userId, kind };
 }
@@ -162,6 +167,8 @@ export function kindWords(kind) {
       return "reminders that the scheme deadline is coming";
     case "schemes_processed":
       return "emails telling you the schemes have run";
+    case NEWS:
+      return "emails about new leagues opening and new games";
     default:
       return "all league email";
   }
