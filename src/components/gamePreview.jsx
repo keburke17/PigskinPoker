@@ -69,7 +69,9 @@ const SCHEME = {
 };
 const SCORE = {
   head: "Real games, real points",
-  text: "Your starters score off their real NFL games: a point for every 25 passing yards and every 10 rushing or receiving yards, 4 for a passing touchdown and 6 for a rushing or receiving one. The Coach scores 2 when his team wins. Each player locks at his own kickoff.",
+  /* No point values on purpose (Scott, 2026-12-20): each league can change them, so the
+   * preview only says where points come from. */
+  text: "Points come from your players' real NFL games. Your commissioner can adjust the scoring to suit your league.",
   draw: <ScoreScreen />,
 };
 
@@ -90,7 +92,7 @@ export const PREVIEWS = {
     SCORE,
     {
       head: "Win the week, stack the dubs",
-      text: "The top score of the week takes the win. Play the weeks you want and sit out the ones you don't - your spot is kept. The Leaderboard counts every win and every week played. 2 to 12 players.",
+      text: "The top score of the week takes the win. Join any time, even mid-season, and sit in or sit out any week - your spot is kept. The Leaderboard counts every win.",
       draw: <WeekScreen />,
     },
   ],
