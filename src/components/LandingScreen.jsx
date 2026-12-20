@@ -518,8 +518,8 @@ export function LandingScreen({
                       <p className="pp-sub" style={{ margin: "6px 0 0" }}>
                         <strong>It starts with whoever has joined.</strong> If {maxTeams} is your
                         number and only some are in by then, the league starts anyway with those
-                        teams - as long as there are at least 2. With fewer than 2 it moves to the
-                        next week by itself. If you would rather wait for everyone, move the start
+                        teams - as long as there are at least 2. With fewer than 2 it starts a week
+                        later. If you would rather wait for everyone, move the start
                         week later on your Commish tab any time before the first deal.
                       </p>
                       <p className="pp-sub" style={{ margin: "6px 0 0" }}>
