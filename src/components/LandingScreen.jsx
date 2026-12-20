@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TIME_ZONES, guessTimeZone } from "./timeZones.js";
 import { DEFAULT_SCORING, LADDER, TABLE_SEATS_MAX, playoffPlanProblem } from "../engine/index.js";
+import { dealDay } from "./dealDate.js";
 import { ScoringFields, scoringToSave } from "./scoringFields.jsx";
 import { StandingsLadderPicker, ladderPayload, ladderProblem } from "./standingsLadder.jsx";
 import { PlayoffPicker, startingFormat } from "./playoffPicker.jsx";
@@ -112,7 +113,7 @@ export function LandingScreen({
       const publicLatest = r?.ok ? (r.publicLatest ?? null) : null;
       const capped = leagueMode === "season" && publicLatest != null;
       const weeks = capped ? allWeeks.filter((w) => w <= publicLatest) : allWeeks;
-      setStartOptions({ weeks, failed: !r?.ok, tz, publicLatest, closedMessage: r?.ok ? (r.closedMessage ?? null) : null, offSeasonMessage: r?.ok ? (r.offSeasonMessage ?? null) : null, forMode: leagueMode });
+      setStartOptions({ weeks, dealsAt: r?.ok ? (r.dealsAt ?? {}) : {}, failed: !r?.ok, tz, publicLatest, closedMessage: r?.ok ? (r.closedMessage ?? null) : null, offSeasonMessage: r?.ok ? (r.offSeasonMessage ?? null) : null, forMode: leagueMode });
       /* A different zone can move the soonest week by one near Tuesday morning, so a
        * chosen week that is no longer on offer falls back to the soonest. */
       if (weeks.length) setSeasonStartWeek((w) => (w != null && weeks.includes(w) ? w : weeks[0]));
@@ -142,6 +143,11 @@ export function LandingScreen({
 
   /* The season's own choices, checked here so the button says what is missing. */
   const adv = playoffs.advancement || [];
+  /* "Week 4 rosters are dealt Tuesday, Sep 22 at 6am." (Scott, 2026-12-20). */
+  const firstDay = dealDay(startOptions?.dealsAt, seasonStartWeek, tz);
+  const firstDealWords = seasonStartWeek
+    ? "Week " + seasonStartWeek + " rosters are dealt " + (firstDay ? firstDay + " at 6am." : "the Tuesday of that week at 6am.")
+    : "Your first week is dealt on a Tuesday at 6am.";
   const seasonProblem = leagueMode !== "season" ? null
     : ladderProblem(ladder, ladderCustom, maxTeams)
       || (playoffs.startWeek === "" ? "Pick the week your playoffs start." : null)
@@ -448,14 +454,14 @@ export function LandingScreen({
                       {startOptions?.weeks?.length ? (
                         <select id="table-start-week" className="pp-select" value={seasonStartWeek ?? ""} onChange={(e) => setSeasonStartWeek(Number(e.target.value))}>
                           {startOptions.weeks.map((w, i) => (
-                            <option key={w} value={w}>Week {w}{i === 0 ? " (the soonest)" : ""}</option>
+                            <option key={w} value={w}>Week {w}{dealDay(startOptions.dealsAt, w, tz, { short: true }) ? " - " + dealDay(startOptions.dealsAt, w, tz, { short: true }) : ""}{i === 0 ? " (the soonest)" : ""}</option>
                           ))}
                         </select>
                       ) : (
                         <p className="pp-sub">{startOptions?.failed ? "The NFL schedule could not be read - try again in a minute." : startOptions ? "There is no week left this season to start a table in." : "Reading the NFL schedule..."}</p>
                       )}
                       <span className="pp-sub" style={{ display: "block", marginTop: 4 }}>
-                        The first week is dealt by itself at 6am that Tuesday to whoever is in - at least 2, or it moves a week later on its own. People can keep joining after that, up to your league size, and are in from the next week dealt. You can move the start later until it is dealt.
+                        {firstDealWords} New rosters every Tuesday at 6am. It starts with whoever is in - at least 2, or it starts a week later. People can join any time after, up to your league size.
                       </span>
                     </div>
                     <div className="pp-field">
@@ -478,7 +484,7 @@ export function LandingScreen({
                       {startOptions?.weeks?.length ? (
                         <select id="season-start-week" className="pp-select" value={seasonStartWeek ?? ""} onChange={(e) => setSeasonStartWeek(Number(e.target.value))}>
                           {startOptions.weeks.map((w, i) => (
-                            <option key={w} value={w}>Week {w}{i === 0 ? " (the soonest)" : ""}</option>
+                            <option key={w} value={w}>Week {w}{dealDay(startOptions.dealsAt, w, tz, { short: true }) ? " - " + dealDay(startOptions.dealsAt, w, tz, { short: true }) : ""}{i === 0 ? " (the soonest)" : ""}</option>
                           ))}
                         </select>
                       ) : (
@@ -505,11 +511,9 @@ export function LandingScreen({
                     {timeZoneField}
                     <div className="pp-card pp-card-tight" style={{ margin: "6px 0 10px" }}>
                       <p className="pp-sub" style={{ margin: 0 }}>
-                        <strong>Your league runs itself, in step with the NFL.</strong> It starts in
-                        {seasonStartWeek ? " Week " + seasonStartWeek : " the week you pick"} - the same
-                        week the NFL is playing - with rosters dealt at 6am that Tuesday;
-                        schemes process Thursday at 3am (Wednesday at 3am in a week with a Wednesday
-                        game), stats come in on their own, and each week finishes Tuesday morning.
+                        <strong>{firstDealWords}</strong> Every week after: new rosters Tuesday at
+                        6am, schemes due Thursday at 3am (Wednesday at 3am in a week with a Wednesday
+                        game).
                       </p>
                       <p className="pp-sub" style={{ margin: "6px 0 0" }}>
                         <strong>It starts with whoever has joined.</strong> If {maxTeams} is your

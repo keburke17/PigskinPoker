@@ -120,7 +120,7 @@ import { KICKOFF_OPEN_PHASES, kickoffRereadDue, mergeKickoffs } from "./kickoffR
 import { kickoffWords } from "./notifyFacts.js";
 import {
   CREATION_CLOSED, CUTOFF_MODES, earliestStartWeek, firstWeekVerdict, PUBLIC_START_LAST,
-  publicCreationClosed, SEASON_START_LAST, SEASON_TEAMS_MIN, startWeekProblem,
+  publicCreationClosed, SEASON_START_LAST, SEASON_TEAMS_MIN, startDealAt, startWeekProblem,
 } from "./seasonStart.js";
 import {
   beforeOpening, closesAt, OFF_SEASON_CREATION, removalVerdict, renewalReminderDue, renewalVerdict, SITE_TZ,
@@ -4082,6 +4082,14 @@ export async function seasonStartOptions(db, { accountToken, year, tz = null, fe
     earliest,
     latest: SEASON_START_LAST,
     weeks: earliest == null ? [] : Array.from({ length: SEASON_START_LAST - earliest + 1 }, (_, i) => earliest + i),
+    /* When each of those weeks is dealt, so the create screen can say "Tuesday, Sep 22"
+     * rather than "6am that Tuesday" (Scott, 2026-12-20). */
+    dealsAt: earliest == null ? {} : Object.fromEntries(
+      Array.from({ length: SEASON_START_LAST - earliest + 1 }, (_, i) => earliest + i)
+        .map((w) => [w, startDealAt(weekStarts, w, zoneOf({ tz }))])
+        .filter(([, at]) => Number.isFinite(at))
+        .map(([w, at]) => [w, new Date(at).toISOString()])
+    ),
     publicLatest: admin ? null : PUBLIC_START_LAST,
     closedMessage: closed ? CREATION_CLOSED : null,
   });

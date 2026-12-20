@@ -5717,6 +5717,13 @@ gate()("the public cut-off (OQ-44)", () => {
     expect(open.body).toMatchObject({ publicLatest: 10, closedMessage: null });
     const boss = await ops.seasonStartOptions(db, { accountToken: await admin(), year: 2031, feed, now: WEDNESDAY_WEEK10 });
     expect(boss.body).toMatchObject({ publicLatest: null, closedMessage: null });
+    /* Scott, 2026-12-20: each start week comes with its deal date, a Tuesday before that
+     * week's first kickoff, so the screen can name the day. */
+    for (const w of open.body.weeks) {
+      const at = Date.parse(open.body.dealsAt[w]);
+      expect(new Date(at).getUTCDay()).toBe(2);
+      expect(at).toBeLessThan(Date.parse(weekStarts[w]));
+    }
   });
 
   it("is closed in the off-season, when this year's schedule is not out but last year's is", async () => {

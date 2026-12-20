@@ -214,7 +214,7 @@ function ManagerBasics({ state }) {
 function DealerBasics({ state }) {
   return (
     <ul className="pp-rule-list pp-overlay-list">
-      <li><strong>Each week runs itself.</strong> {clockSentence(state)} The stats fill themselves in from the NFL every three hours. Your part is who plays.</li>
+      <li><strong>The weekly schedule.</strong> {clockSentence(state)} Stats come in from the NFL every three hours. Your part is who plays.</li>
       <li><strong>One invite for everyone.</strong> Send one invite; everyone who redeems it joins with a team of their own, up to your league size. Players can sit out any week and keep their spot - a spot opens only when a team leaves or you remove one. Commish -&gt; Players shows who is in, who is sitting out, and who has left.</li>
       <li><strong>The door closes at the deal.</strong> Whoever is in when the week is dealt plays it. Anyone who gets in or sits out after that changes next week, not this one.</li>
       <li><strong>The finalize ends the week.</strong> It scores everyone, records who won, and opens the next week. The Leaderboard keeps a tally of weeks won - no standings, no playoffs.</li>

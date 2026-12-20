@@ -43,6 +43,7 @@ import { ConfirmButton, EmptyState, Tag, TypedConfirm } from "./atoms.jsx";
 import { StandingsLadderPanel } from "./standingsLadder.jsx";
 import { PlayoffPicker } from "./playoffPicker.jsx";
 import { ScoringFields, scoringToSave } from "./scoringFields.jsx";
+import { dealDay } from "./dealDate.js";
 
 export function CommTeamsPanel({ state, onAddTeam, onRenameTeam, onRemoveTeam }) {
   const [newName, setNewName] = useState("");
@@ -507,9 +508,8 @@ export function CommPlayoffsPanel({ state, onSave, anyTime = false }) {
     <div className="pp-card">
       <h3 className="pp-h3">Playoff Settings</h3>
       <p className="pp-sub">
-        Set these once and the playoffs run themselves. When the season reaches the week
-        below, the bracket is seeded from the standings and only those teams are dealt a
-        roster - there is nothing to press on the day.
+        When the season reaches the week below, the top teams in the standings make the
+        playoffs.
       </p>
 
       {cfg.startNflWeek == null ? (
@@ -843,6 +843,7 @@ const maxTeamsOf = (state) => (state && state._meta && state._meta.maxTeams) || 
 export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
   const start = seasonStartOf(state);
   const [weeks, setWeeks] = useState(null);
+  const [dealsAt, setDealsAt] = useState({});
   const [week, setWeek] = useState(start);
   const [cap, setCap] = useState(maxTeamsOf(state));
   const [busy, setBusy] = useState(false);
@@ -851,7 +852,9 @@ export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
   useEffect(() => {
     let cancelled = false;
     Promise.resolve(loadStartWeeks?.()).then((r) => {
-      if (!cancelled) setWeeks(r && r.ok ? r.weeks || [] : []);
+      if (cancelled) return;
+      setWeeks(r && r.ok ? r.weeks || [] : []);
+      setDealsAt(r && r.ok ? r.dealsAt || {} : {});
     });
     return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -872,19 +875,16 @@ export function CommSeasonStartPanel({ state, onSave, loadStartWeeks }) {
       <h3 className="pp-h3">Start Week</h3>
       {table ? (
         <p className="pp-sub">
-          Your league starts in <strong>Week {start}</strong>, the same week the NFL is playing:
-          the first week is dealt automatically at <strong>6am Tuesday</strong> to everyone who is in
-          by then - {joined} of {most} so far. It needs at least 2;
-          with fewer it moves to the next week by itself. After that, people keep joining and
-          get in between weeks, as always.
+          <strong>Week {start} rosters are dealt {dealDay(dealsAt, start, leagueTimeZone(state)) || "that Tuesday"} at 6am</strong>{" "}
+          to whoever is in - {joined} of {most} so far. It needs at least 2, or it starts a week
+          later. People can join any time after.
         </p>
       ) : (
         <p className="pp-sub">
-          Your league starts in <strong>Week {start}</strong>, the same week the NFL is playing:
-          rosters are dealt automatically at <strong>6am Tuesday</strong> to every team that has
-          joined by then - {joined} of {most} so far. It needs at least 2; with fewer
-          it moves to the next week by itself. To wait for more teams, move the start later. Once
-          Week {start} is dealt the start is fixed and nobody else can join.
+          <strong>Week {start} rosters are dealt {dealDay(dealsAt, start, leagueTimeZone(state)) || "that Tuesday"} at 6am</strong>{" "}
+          to every team that has joined - {joined} of {most} so far. It needs at least 2, or it
+          starts a week later. To wait for more teams, move the start later. Once Week {start} is
+          dealt, nobody else can join.
         </p>
       )}
       {/* Scott, 2026-12-01: tell the commissioner they have not filled what they chose, and
@@ -929,7 +929,7 @@ export function CommSetupChecklist({ state }) {
     {
       done: state.playoffConfig && state.playoffConfig.startNflWeek != null,
       label: "Set when the playoffs start",
-      note: "The playoffs will not start on their own until this league picks a week.",
+      note: "There are no playoffs until this league picks a week.",
     },
     {
       done: false,
@@ -948,14 +948,14 @@ export function CommSetupChecklist({ state }) {
     {
       done: state.playoffConfig && state.playoffConfig.startNflWeek != null,
       label: "Set when the playoffs start",
-      note: "The playoffs will not start on their own until this league picks a week.",
+      note: "There are no playoffs until this league picks a week.",
     },
     /* No Deal button since 2026-12-10 (OQ-41). A league with a start week deals itself;
      * one made before start weeks existed is dealt by a site admin. */
     { done: false, label: periodLabel(state.currentPeriod) + " is dealt for you", note: "Every team gets a fresh random 12-player roster. A Week to Week admin deals this league's first week." },
   ];
   const intro = start
-    ? "Three steps, in the order they appear below. This league runs itself from the first deal on - this disappears once Week " + start + " is dealt."
+    ? "Three steps, in the order they appear below. This disappears once Week " + start + " is dealt."
     : "Three steps to a running league, in the order they appear below. Scroll down and fill them in - this disappears once the first week is dealt.";
   return (
     <div className="pp-card">
