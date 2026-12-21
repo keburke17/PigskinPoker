@@ -582,6 +582,8 @@ export function createSupabaseStore(config) {
     /* Screen time (2026-12-19) for the admins' Usage tab: src/hooks/useScreenTime.js. */
     logScreenTime: (entries, opts = {}) => callWithAccount("logScreenTime", { entries }, opts),
     adminUsage: (days = 7) => callWithAccount("adminUsage", { days }),
+    /* Advanced Stats clicks (2026-12-21). Failures dropped: it must never get in the way. */
+    statClick: (leagueId, part) => Promise.resolve(callWithAccount("statClick", { leagueId, part })).catch(() => {}),
     /* The homepage game previews (2026-12-20). Counted signed OUT as well - the people
      * the previews are for have no account yet - so the account token goes only if
      * there is one. Never awaited by the screen: a count that fails changes nothing. */

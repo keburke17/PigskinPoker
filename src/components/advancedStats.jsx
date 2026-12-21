@@ -9,7 +9,7 @@
  * from what the league already loaded; nothing here is saved and nothing in the game reads it.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { advancedStats, ordinal, placeAmong } from "../engine/advancedStats.js";
 import { EmptyState } from "./atoms.jsx";
 
@@ -160,8 +160,9 @@ function MyStats({ st, teamId, onOpen }) {
 
 /* ================= LEAGUE ================= */
 
-function League({ st, teamId, onOpen }) {
+function League({ st, teamId, onOpen, onView }) {
   const [sub, setSub] = useState("leaders");
+  useEffect(() => { if (onView) onView(sub === "who" ? "pairs" : sub); }, [sub]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pos, setPos] = useState("RB");
   const [rsort, setRsort] = useState("most");
   const L = st.league;
@@ -404,7 +405,9 @@ function PlayerDetail({ st, id, onBack }) {
 
 /* ================= THE TAB ================= */
 
-export function AdvancedStatsPanel({ state, myTeam }) {
+/* onView(part): one click, counted by part for the admins' Usage tab (Scott, 2026-12-21) -
+ * src/storage/statClicks.js. How many people looked at what, nothing finer. */
+export function AdvancedStatsPanel({ state, myTeam, onView }) {
   const st = useMemo(() => {
     const s = advancedStats(state);
     if (s) {
@@ -417,6 +420,15 @@ export function AdvancedStatsPanel({ state, myTeam }) {
   const teamId = myTeam && st && st.teamById[myTeam.id] ? myTeam.id : null;
   const [tab, setTab] = useState(teamId ? "mine" : "league");
   const [open, setOpen] = useState(null);
+  const viewRef = useRef(onView);
+  viewRef.current = onView;
+  const view = (part) => { if (viewRef.current) viewRef.current(part); };
+  useEffect(() => { if (st) view("open"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!st) return;
+    if (tab === "mine") view("mine");
+    else if (tab === "players") view(open ? "player" : "players");
+  }, [tab, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!st) return <EmptyState>Advanced stats start once the first week is scored.</EmptyState>;
 
@@ -436,7 +448,7 @@ export function AdvancedStatsPanel({ state, myTeam }) {
       </div>
       <p className="pp-as-note" style={{ margin: "0 0 10px" }}>Regular season, through {st.lastLabel}. Updated each time a week is scored.</p>
       {tab === "mine" && teamId && <MyStats st={st} teamId={teamId} onOpen={openPlayer} />}
-      {tab === "league" && <League st={st} teamId={teamId} onOpen={openPlayer} />}
+      {tab === "league" && <League st={st} teamId={teamId} onOpen={openPlayer} onView={view} />}
       {tab === "players" && (open ? <PlayerDetail st={st} id={open} onBack={() => setOpen(null)} /> : <PlayerList st={st} onOpen={openPlayer} />)}
     </div>
   );

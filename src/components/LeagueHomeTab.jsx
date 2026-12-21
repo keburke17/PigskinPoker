@@ -18,7 +18,7 @@ import { TableRecordPanel } from "./table.jsx";
 /* `initialSub` lets the week card's "All weeks" link land on the activity log rather
  * than on the standings (OQ-20). Read once, at mount, which is all it needs to be:
  * App keys this component on the same value, so arriving again re-mounts it. */
-export function LeagueHomeTab({ state, myTeam, initialSub, onRules }) {
+export function LeagueHomeTab({ state, myTeam, initialSub, onRules, onStatsView }) {
   /* ONCE THE PLAYOFFS BEGIN, League opens on them (Scott, 2026-12-14): Playoffs ahead of
    * Regular Season, and once the champion is crowned the Final Standings ahead of both,
    * until the league starts next season. */
@@ -71,7 +71,7 @@ export function LeagueHomeTab({ state, myTeam, initialSub, onRules }) {
         {sub === "final" && <FinalStandingsPanel state={state} myTeam={myTeam} />}
         {sub === "activity" && <ActivityPanel state={state} myTeam={myTeam} onSeeCorrections={() => setSub("corrections")} />}
         {sub === "corrections" && <StatCorrectionsPanel state={state} />}
-        {sub === "advanced" && <AdvancedStatsPanel state={state} myTeam={myTeam} />}
+        {sub === "advanced" && <AdvancedStatsPanel state={state} myTeam={myTeam} onView={onStatsView} />}
       </div>
     </div>
   );

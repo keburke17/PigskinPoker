@@ -43,7 +43,7 @@ const READABLE = [
  * record of who is in which league and what they have been told, keyed on auth.users
  * ids, and NOTHING in the browser reads it. The send log is the server's alone. Your own
  * opt-out switches are `notification_prefs`, which is an account table below. */
-const SECRETS = ["invites", "site_admins", "notifications", "league_alerts", "admin_actions", "live_stat_snapshots", "feedback", "season_finishes", "league_snapshots", "chat_reports", "screen_time", "preview_opens", "page_views"];
+const SECRETS = ["invites", "site_admins", "notifications", "league_alerts", "admin_actions", "live_stat_snapshots", "feedback", "season_finishes", "league_snapshots", "chat_reports", "screen_time", "preview_opens", "page_views", "stat_clicks"];
 /* Phase 3b. A THIRD category, because these fit neither of the other two: they are
  * about people rather than about the game, so a signed-in visitor may read their own
  * rows (SELECT to `authenticated`, narrowed further by an RLS policy scoped to

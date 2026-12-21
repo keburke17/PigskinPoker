@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { GAME_LABEL } from "../admin/console.js";
 import { SCREEN_KEYS, SCREEN_LABELS } from "../storage/screenTime.js";
+import { STAT_PART_LABELS } from "../storage/statClicks.js";
 
 /* What each window is called on screen. Thursday/Wednesday follows the week's deadline. */
 export const WINDOW_LABELS = {
@@ -201,8 +202,59 @@ export function UsagePanel({ store, onOpen }) {
           </div>
 
           <ChatSection chat={data.chat} onOpen={onOpen} />
+          <AdvancedStatsSection adv={data.advancedStats} />
         </>
       ) : loading ? <p className="pp-sub">Loading...</p> : null}
+    </>
+  );
+}
+
+/* League -> Advanced Stats (Scott, 2026-12-21): how many people looked at each part, and
+ * how many clicks. Nothing about who - he asked for totals only. */
+function AdvancedStatsSection({ adv }) {
+  if (!adv) {
+    return (
+      <>
+        <h3 className="pp-h3" style={{ margin: "14px 0 6px" }}>Advanced Stats</h3>
+        <div className="pp-card pp-card-tight">
+          <p className="pp-sub" style={{ margin: 0 }}>
+            Not counting yet - its database table needs adding (Kyle's <code>npm run db:push</code>).
+          </p>
+        </div>
+      </>
+    );
+  }
+  const opened = adv.parts.find((p) => p.part === "open") || { clicks: 0, people: 0 };
+  const parts = adv.parts.filter((p) => p.part !== "open").sort((a, b) => b.clicks - a.clicks || b.people - a.people);
+  const max = Math.max(0, ...parts.map((p) => p.clicks));
+  return (
+    <>
+      <h3 className="pp-h3" style={{ margin: "14px 0 6px" }}>Advanced Stats</h3>
+      <div className="pp-stat-tiles" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))" }}>
+        <Tile label="People who opened it" value={opened.people} sub={opened.clicks + " time" + (opened.clicks === 1 ? "" : "s") + " in all"} />
+        <Tile label="Clicks inside it" value={adv.clicks - opened.clicks} sub={"by " + adv.people + " " + (adv.people === 1 ? "person" : "people")} />
+      </div>
+      <div className="pp-card pp-card-tight">
+        <strong className="pp-sub">What gets looked at - most clicked first</strong>
+        <div className="pp-table-scroll">
+          <table className="pp-table">
+            <thead><tr><th>Part</th><th></th><th style={{ textAlign: "right" }}>Clicks</th><th style={{ textAlign: "right" }}>People</th></tr></thead>
+            <tbody>
+              {parts.map((p) => (
+                <tr key={p.part}>
+                  <td>{STAT_PART_LABELS[p.part]}</td>
+                  <td style={{ width: "40%" }}>{p.clicks ? <Bar value={p.clicks} max={max} /> : null}</td>
+                  <td style={{ textAlign: "right" }}>{p.clicks || "-"}</td>
+                  <td style={{ textAlign: "right" }}>{p.people || "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="pp-sub" style={{ margin: "8px 0 0" }}>
+          A click is each time a part is shown, including the part Advanced Stats opens on. Site admins are left out.
+        </p>
+      </div>
     </>
   );
 }

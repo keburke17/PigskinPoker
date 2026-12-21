@@ -34,6 +34,7 @@ import { shortName } from "../src/storage/profile.js";
 import { firstKickoff } from "../src/engine/lineupLock.js";
 import { PLAYBOOK, REVENGE, TRASH_PER_DAY } from "../src/chat/moves.js";
 import { SCREEN_KEYS, MAX_SCREEN_SECONDS, cleanScreenTime } from "../src/storage/screenTime.js";
+import { STAT_PARTS, STAT_CLICKS_PER_HOUR } from "../src/storage/statClicks.js";
 import { verifyAccount, verifySiteAdmin, AUTH_ERRORS } from "./auth.js";
 import { schemeDeadlineOfPeriod, zoneOf } from "./autoCycle.js";
 import { nextLocalDeadline, wallClock } from "./tz.js";
@@ -87,6 +88,46 @@ export async function logScreenTime(db, { accountToken, entries = [], now = Date
   const { error } = await db.from("screen_time").insert(insert);
   if (error) return fail(500, error.message);
   return good({ saved: insert.length });
+}
+
+/** One click on League -> Advanced Stats (Scott, 2026-12-21). Quietly dropped when it
+ * cannot be kept - this must never get in the way of the game. */
+export async function logStatClick(db, { accountToken, leagueId, part, now = Date.now() }) {
+  const user = await verifyAccount(db, accountToken);
+  if (!user) return fail(401, "Sign in first.");
+  if (!STAT_PARTS.includes(part)) return fail(400, "Unknown part.");
+  const { count, error: countError } = await db.from("stat_clicks")
+    .select("id", { count: "exact", head: true }).eq("user_id", user.id).gte("created_at", new Date(now - HOUR).toISOString());
+  if (countError) return fail(500, countError.message);
+  if ((count ?? 0) >= STAT_CLICKS_PER_HOUR) return good({ saved: 0 });
+  /* A league is kept only if they are in it - the id comes from the browser. */
+  let league = null;
+  if (typeof leagueId === "string" && leagueId) {
+    const { data } = await db.from("league_members").select("league_id").eq("user_id", user.id).eq("league_id", leagueId).limit(1);
+    if (data && data.length) league = leagueId;
+  }
+  const { error } = await db.from("stat_clicks").insert({ user_id: user.id, league_id: league, part });
+  if (error) return fail(500, error.message);
+  return good({ saved: 1 });
+}
+
+/** The Usage card: for each part, how many people and how many clicks. Admins left out. */
+export function statClickSummary(rows = [], admins = new Set()) {
+  const parts = Object.fromEntries(STAT_PARTS.map((p) => [p, { clicks: 0, people: new Set() }]));
+  const people = new Set();
+  let clicks = 0;
+  for (const r of rows) {
+    if (admins.has(r.user_id) || !parts[r.part]) continue;
+    parts[r.part].clicks += 1;
+    parts[r.part].people.add(r.user_id);
+    people.add(r.user_id);
+    clicks += 1;
+  }
+  return {
+    people: people.size,
+    clicks,
+    parts: STAT_PARTS.map((p) => ({ part: p, clicks: parts[p].clicks, people: parts[p].people.size })),
+  };
 }
 
 /* ------------------------------------------------------------- windows -- */
@@ -345,12 +386,18 @@ export async function adminUsage(db, { accountToken, days = 7, now = Date.now() 
       .gte("created_at", from).order("id"));
     return r.error ? [] : (r.data ?? []);
   };
+  /* The table arrives with 20261223000000; before then the card says so. */
+  const readStatClicks = async () => {
+    const r = await selectAll(() => db.from("stat_clicks").select("id, user_id, part").gte("created_at", from).order("id"));
+    return r.error ? null : (r.data ?? []);
+  };
   const readReports = async () => {
     const r = await db.from("chat_reports").select("id").gte("created_at", from).limit(5000);
     return r.error ? [] : (r.data ?? []);
   };
 
-  const [screen, messages, reports, members, leagues, seasons, users, profiles, adminRows] = await Promise.all([
+  const [statClicks, screen, messages, reports, members, leagues, seasons, users, profiles, adminRows] = await Promise.all([
+    readStatClicks(),
     readScreen(),
     readChat(),
     readReports(),
@@ -374,6 +421,7 @@ export async function adminUsage(db, { accountToken, days = 7, now = Date.now() 
   return good({
     days: span,
     screenTimeReady: !screen.missing,
+    advancedStats: statClicks ? statClickSummary(statClicks, admins) : null,
     ...usageSummary({ screen: screen.rows, messages, reports, members, leagues, periods, profiles, emails, admins, from, to }),
   });
 }

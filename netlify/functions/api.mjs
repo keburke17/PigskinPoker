@@ -113,6 +113,8 @@ const ROUTES = {
   adminPeople: (db, p) => adminConsole.adminPeople(db, { accountToken: p.accountToken }),
   logScreenTime: (db, p) => usage.logScreenTime(db, { accountToken: p.accountToken, entries: p.entries }),
   adminUsage: (db, p) => usage.adminUsage(db, { accountToken: p.accountToken, days: p.days }),
+  /* A click on League -> Advanced Stats, counted by part for the Usage tab (Scott, 2026-12-21). */
+  statClick: (db, p) => usage.logStatClick(db, { accountToken: p.accountToken, leagueId: p.leagueId, part: p.part }),
   adminLeague: (db, p) => adminConsole.adminLeague(db, p),
   /* Part 2: one step in one league - the same steps the commissioner and the clock
    * press, gated by site_admins, every press recorded in admin_actions. */
