@@ -61,7 +61,8 @@ const ROUTES = {
   myLeagueScores: (db, p) => ops.myLeagueScores(db, { accountToken: p.accountToken }),
   /* Player profiles (Scott, 2026-12-15): the person's own name, bio and colours. */
   saveProfile: (db, p) => profiles.saveProfile(db, { accountToken: p.accountToken, profile: p.profile }),
-  redeemInvite: (db, p) => ops.redeemInvite(db, p),
+  /* The Weekly join close (OQ-52) is the server's clock, never the caller's. */
+  redeemInvite: (db, p) => ops.redeemInvite(db, { ...p, feed: undefined, now: undefined }),
   createInvite: (db, p) => ops.createInvite(db, p),
   listInvites: (db, p) => ops.listInvites(db, p),
   revokeInvite: (db, p) => ops.revokeInvite(db, p),

@@ -96,6 +96,32 @@ export function firstWeekVerdict({ league, period, teamCount, weekStarts, now })
 }
 
 /* ---------------------------------------------------------------------------------
+ * A WEEKLY LEAGUE CLOSES AT THE WEEK 18 DEAL (OQ-52, Scott, 2026-12-20).
+ *
+ * A Weekly league plays a week at a time, and a person who joins plays from the next
+ * week dealt. Once the Week 18 deal has gone out there is no next week, so nobody may
+ * join one, and nobody - admins included, there being no week to give them - may make a
+ * new one. It reopens for a league when it is renewed (a new season, a new schedule).
+ *
+ * Like every schedule read here it fails OPEN: a schedule that cannot be read says
+ * "not closed", and the clock will not deal past Week 18 regardless.
+ * --------------------------------------------------------------------------------- */
+
+/** What a person is told when a Weekly league has no week left to join or start. */
+export const WEEKLY_CLOSED =
+  "The Week " + SEASON_START_LAST + " rosters have gone out, so this season has no week left to play. Weekly leagues open again for next season.";
+
+/** What a person accepting an invite is told. The invite is NOT used up. */
+export const WEEKLY_JOIN_CLOSED =
+  "That league's season is over - the Week " + SEASON_START_LAST + " rosters have gone out, so there is no week left to join. This invite will still work if the league is renewed for next season.";
+
+/** Has this season's Week 18 deal (Tuesday 6am) gone out? */
+export function weeklySeasonClosed({ weekStarts, now, tz }) {
+  const at = startDealAt(weekStarts, SEASON_START_LAST, tz);
+  return at != null && now >= at;
+}
+
+/* ---------------------------------------------------------------------------------
  * THE PUBLIC CUT-OFF (OQ-44, Scott, 2026-12-09).
  *
  * A new Full Season league or Last Digit game may only START in NFL weeks 1 to 10, and

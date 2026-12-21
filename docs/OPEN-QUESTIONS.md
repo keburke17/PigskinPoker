@@ -3700,3 +3700,31 @@ create screen's playoff fields, `setStandingsLadder` / `adminSetStandingsLadder`
 tightened `setPlayoffSettings` in `server/operations.js`. Migration
 `20261222000000_standings_ladder.sql` needs Kyle's `db:push`. `docs/RULES.md` section 7.
 
+### OQ-52. When does a Weekly league stop taking people? **[ANSWERED 2026-12-20 by Scott: at the Week 18 deal, for joining and for making one; built the same day]**
+
+**How it came up.** Scott asked whether Weekly had a last date to join, since it "would have
+to be before the week 18 deal takes place". Making a new Weekly league already stopped
+there (the create screen offers only start weeks whose Tuesday 6am deal is still ahead),
+except through the API with no start week named. Joining one that already existed had no
+date check at all: somebody accepting an invite after the Week 18 deal got a team that
+would play "from the next week dealt" - and the clock never deals past Week 18, so the
+team sat there with nothing to play until the league closed after the Super Bowl.
+
+**Answered 2026-12-20 by Scott.** "yes close it and make sure nobody that doesnt have a
+league can create a league after the week 18 deal goes out as well."
+
+**What it does.** Once the season's Week 18 deal (that week's Tuesday 6am, in the league's
+time zone) has gone out:
+
+- Accepting an invite to a Weekly league is refused - "That league's season is over" -
+  and the invite is NOT used up, so it works again if the league is renewed for next
+  season. A Full Season league already closed at Week 1's deal; Last Digit is unchanged.
+- Nobody can make a new Weekly league - site admins included, since there is no week left
+  to give it - with or without a start week named. The create screen shows "Closed for
+  this season" as it does for the other two games.
+
+Read off the NFL schedule (`weeklySeasonClosed` in `server/seasonStart.js`), so it needs
+no migration, and like every schedule read there it fails open: a schedule that cannot be
+read does not close anything, and the clock still deals nothing past Week 18. `now` is
+never taken from the browser on the invite route. Tests in `tests/server.test.js`, in the
+cut-off block.

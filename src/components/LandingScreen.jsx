@@ -113,7 +113,7 @@ export function LandingScreen({
       const publicLatest = r?.ok ? (r.publicLatest ?? null) : null;
       const capped = leagueMode === "season" && publicLatest != null;
       const weeks = capped ? allWeeks.filter((w) => w <= publicLatest) : allWeeks;
-      setStartOptions({ weeks, dealsAt: r?.ok ? (r.dealsAt ?? {}) : {}, failed: !r?.ok, tz, publicLatest, closedMessage: r?.ok ? (r.closedMessage ?? null) : null, offSeasonMessage: r?.ok ? (r.offSeasonMessage ?? null) : null, forMode: leagueMode });
+      setStartOptions({ weeks, dealsAt: r?.ok ? (r.dealsAt ?? {}) : {}, failed: !r?.ok, tz, publicLatest, closedMessage: r?.ok ? (r.closedMessage ?? null) : null, weeklyClosedMessage: r?.ok ? (r.weeklyClosedMessage ?? null) : null, offSeasonMessage: r?.ok ? (r.offSeasonMessage ?? null) : null, forMode: leagueMode });
       /* A different zone can move the soonest week by one near Tuesday morning, so a
        * chosen week that is no longer on offer falls back to the soonest. */
       if (weeks.length) setSeasonStartWeek((w) => (w != null && weeks.includes(w) ? w : weeks[0]));
@@ -124,9 +124,11 @@ export function LandingScreen({
   const signedIn = !!account;
   /* OQ-44: closed to this person (never to an admin, never for a Weekly table), and the
    * last week a Last Digit game may start in. */
-  /* OQ-48: before June 1 every game is closed, Weekly included. */
+  /* OQ-48: before June 1 every game is closed, Weekly included. OQ-52: a Weekly league
+   * closes to everybody once the Week 18 deal has gone out. */
   const closedMessage = startOptions?.offSeasonMessage
-    ?? (leagueMode === "season" || leagueMode === "lastdigit" ? (startOptions?.closedMessage ?? null) : null);
+    ?? (leagueMode === "season" || leagueMode === "lastdigit" ? (startOptions?.closedMessage ?? null)
+      : leagueMode === "table" ? (startOptions?.weeklyClosedMessage ?? null) : null);
   const ldLast = startOptions?.publicLatest ?? 18;
   const ldStart = Math.min(startWeek, ldLast);
 

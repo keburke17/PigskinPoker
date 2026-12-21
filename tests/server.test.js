@@ -5702,6 +5702,57 @@ gate()("the public cut-off (OQ-44)", () => {
     expect(r.status).toBe(200);
   });
 
+  /* OQ-52 (Scott, 2026-12-20). Week 18 kicks off 2032-01-02 00:20Z, so its Tuesday 6am
+   * deal is 2031-12-30 at 11:00Z: the Monday is open and the Wednesday closed. */
+  const MONDAY_WEEK18 = Date.parse("2031-12-29T16:00:00Z");
+  const WEDNESDAY_WEEK18 = Date.parse("2031-12-31T16:00:00Z");
+
+  it("closes a Weekly league to everybody once the Week 18 deal has gone out, admins too (OQ-52)", async () => {
+    const token = await player();
+    const r = await create(token, { mode: "table", seats: 4, startWeek: 18, now: WEDNESDAY_WEEK18 });
+    expect(r.status).toBe(403);
+    expect(r.body.reason).toBe("closed");
+    expect(r.body.error).toMatch(/Week 18/);
+    // No start week named is not a way round it, and neither is being an admin.
+    expect((await create(token, { mode: "table", seats: 4, now: WEDNESDAY_WEEK18 })).status).toBe(403);
+    expect((await create(await admin(), { mode: "table", seats: 4, startWeek: 18, now: WEDNESDAY_WEEK18 })).status).toBe(403);
+    expect(await count()).toBe(0);
+    // The Monday before, Week 18 is still a week to start in.
+    expect((await create(token, { mode: "table", seats: 4, startWeek: 18, now: MONDAY_WEEK18 })).status).toBe(200);
+  });
+
+  it("tells the create screen a Weekly league is closed after the Week 18 deal (OQ-52)", async () => {
+    const before = await ops.seasonStartOptions(db, { accountToken: await player(), year: 2031, feed, now: MONDAY_WEEK18 });
+    expect(before.body.weeklyClosedMessage).toBeNull();
+    const after = await ops.seasonStartOptions(db, { accountToken: await admin(), year: 2031, feed, now: WEDNESDAY_WEEK18 });
+    expect(after.body.weeklyClosedMessage).toMatch(/Week 18/);
+  });
+
+  it("stops anybody joining a Weekly league once the Week 18 deal has gone out, and keeps the invite (OQ-52)", async () => {
+    const boss = await player();
+    const made = await create(boss, { mode: "table", seats: 6, startWeek: 12, now: WEDNESDAY_WEEK10 });
+    expect(made.status).toBe(200);
+    const leagueId = made.body.leagueId;
+    const inv = await ops.createInvite(db, { leagueId, token: boss, teamId: null, role: "manager" });
+    expect(inv.status).toBe(200);
+    const teams = async () => (await db.from("teams").select("id").eq("league_id", leagueId)).data.length;
+    const usesNow = async () => (await db.from("invites").select("uses").eq("league_id", leagueId)).data[0].uses;
+
+    const late = await player();
+    const r = await ops.redeemInvite(db, { code: inv.body.code, accountToken: late, feed, now: WEDNESDAY_WEEK18 });
+    expect(r.status).toBe(409);
+    expect(r.body.reason).toBe("closed");
+    expect(r.body.error).toMatch(/renewed/);
+    expect(await teams()).toBe(1);
+    expect(await usesNow()).toBe(0);
+    const { data: member } = await db.from("league_members").select("id").eq("league_id", leagueId).neq("role", "commissioner");
+    expect(member).toHaveLength(0);
+
+    // The Monday before, the same invite still lets them in.
+    expect((await ops.redeemInvite(db, { code: inv.body.code, accountToken: late, feed, now: MONDAY_WEEK18 })).status).toBe(200);
+    expect(await teams()).toBe(2);
+  });
+
   it("lets an admin make either game after the cut-off, starting any week", async () => {
     const token = await admin();
     expect((await create(token, { startWeek: 12, maxTeams: 4, now: WEDNESDAY_WEEK10 })).status).toBe(200);
