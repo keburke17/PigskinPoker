@@ -118,6 +118,17 @@ export function dealRosters(state, teamIds, rng = defaultRng) {
     RB: pool.filter((p) => canPlay(p, "RB")),
     TE: pool.filter((p) => canPlay(p, "TE")),
   };
+  /* OQ-53. Holding the injured out must never be the reason a week cannot be dealt. The
+   * pool carries one QB and one TE per NFL team, so a 12-team league in the bye season
+   * needs 24 of perhaps 26 - two or three hurt quarterbacks and the deal would refuse. At
+   * a position where that happens the injured go back in, for this deal only. */
+  for (const pos of Object.keys(activeByPos)) {
+    if (activeByPos[pos].length < teamIds.length * 2) {
+      activeByPos[pos] = pool.filter(
+        (p) => p.position === pos && isPlayerAvailable(state, p, { injuries: false })
+      );
+    }
+  }
   const available = {
     Coach: shuffle(activeByPos.Coach.map((p) => p.id), rng),
     QB: shuffle(activeByPos.QB.map((p) => p.id), rng),

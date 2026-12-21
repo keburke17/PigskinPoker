@@ -6,10 +6,13 @@
  * (QUES / DOUBT / OUT) and a notepad that opens the week's practice report, with a key
  * saying what DNP, LP and FP mean.
  *
- * DISPLAY ONLY. Nothing in the deal, the schemes, scoring, the lineup lock or finalize
- * reads anything in this file, and he asked twice for it to stay that way: "This has
- * nothing to do with the deal, correct?" A player's `status` - the field the deal DOES
- * read - is untouched by the injury report. See the migration for why they are separate.
+ * DISPLAY ONLY FOR SCORING, THE LINEUP LOCK AND FINALIZE - AND, UNTIL 2026-12-20, THE DEAL.
+ * In October he asked twice for it to stay out of the deal ("This has nothing to do with
+ * the deal, correct?"). On 2026-12-20 (OQ-53) he asked for the opposite: "OUT or Doubtful
+ * players should not be in the deal" - but a player Out last week who will play this week
+ * should be. `heldOutByInjury` at the bottom of this file is the one place that is
+ * answered, and the deal, steals and redraws reach it only through `isPlayerAvailable`
+ * (src/engine/availability.js). A player's `status` is still untouched by the report.
  *
  * Shared by the server (which uses the date arithmetic to decide which day a reading
  * belongs to) and the browser (which uses the same arithmetic to draw the three boxes),
@@ -282,4 +285,73 @@ export function playerNews(state, player) {
     reportedAt: row.reportedAt || null,
     updatedAt: row.updatedAt || null,
   };
+}
+
+/* ------------------------------------------- injured players and the deal -- */
+
+/* OQ-53, Scott 2026-12-20: "OUT or Doubtful players should not be in the deal. but if they
+ * are labeled as OUT from a week prior and will play the following week, i want them in
+ * the deal."
+ *
+ * THE PROBLEM. Rosters are dealt on Tuesday and the NFL's first report of the new week is
+ * Wednesday afternoon, so at the deal the official report can only say how a player was
+ * tagged going into LAST week's game. It cannot say who is coming back.
+ *
+ * THE ANSWER, HIS CHOICE: TWO SOURCES THAT BOTH HAVE TO AGREE. A player is held out only
+ * when the official report has him Out or Doubtful AND the unofficial injury news (the
+ * balldontlie line in the notepad) still has him Out, Doubtful or on a reserve list. The
+ * news is "what is wrong with this player NOW" - a player getting healthy drops off it or
+ * moves to Questionable / day-to-day - so it is what lets a returning player back in. It
+ * only ever lets somebody IN: the news alone never keeps anyone out, so a wrong news item
+ * costs at worst what every deal cost before this rule.
+ *
+ * WITH NO NEWS AT ALL (no key, or the list never read for this league) the official tag
+ * decides alone, and a returning player may sit out one extra deal. Scott was told.
+ *
+ * QUESTIONABLE IS DEALT, and so is every Coach - a coach card is a team, not a man.
+ *
+ * WHAT IT CANNOT SEE. A player hurt in Sunday's or Monday's game has no tag yet at
+ * Tuesday's deal and is dealt; a steal or redraw is how a manager deals with him, as
+ * before. And a player whose team was on a bye LAST week has no report row for it, so his
+ * tag from two weeks ago is not looked at.
+ *
+ * The deal puts the injured back in at a position that would otherwise be too thin to
+ * deal at all - see dealRosters in src/engine/deal.js. */
+
+const HURT_NEWS = /\b(out|doubtful|reserve|ir|pup|suspended|suspension)\b/i;
+
+/**
+ * The official game status a player carries INTO this week: this week's tag once the NFL
+ * has given one; last week's while he is on this week's report with no designation yet,
+ * or while this week's report has not started; nothing once this week's report has
+ * started without him.
+ */
+export function officialStatusComingIn(state, player) {
+  if (!player || player.position === "Coach") return null;
+  const weeks = injuriesFor(state, player.id);
+  if (!weeks) return null;
+  const current = Number(state && state._meta ? state._meta.nflWeek : NaN);
+  if (!Number.isFinite(current)) return null;
+  const row = weeks[current] || null;
+  if (row && row.status) return row.status;
+  if (!row && anyInjuriesForWeek(state, current)) return null;
+  const prior = weeks[current - 1];
+  return (prior && prior.status) || null;
+}
+
+/** Does the unofficial news still list this player as unable to play? null when the
+ * league has no news at all - "we cannot tell", which is not "he is healthy". */
+export function newsSaysHurt(state, player) {
+  const all = state && state._meta && state._meta.injuryNews;
+  if (!all || Object.keys(all).length === 0) return null;
+  const row = player && player.id != null ? all[player.id] : null;
+  if (!row || !row.status) return false;
+  return HURT_NEWS.test(String(row.status));
+}
+
+/** Is this player kept off rosters this week by his injury? See OQ-53 above. */
+export function heldOutByInjury(state, player) {
+  const official = officialStatusComingIn(state, player);
+  if (official !== "Out" && official !== "Doubtful") return false;
+  return newsSaysHurt(state, player) !== false;
 }

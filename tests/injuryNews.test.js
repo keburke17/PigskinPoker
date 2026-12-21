@@ -167,6 +167,8 @@ describe("hydrate and playerNews", () => {
     expect(playerNews(v, qbOf(v))).toBe(null);
   });
 
+  /* Since OQ-53 the news can let a player Out on the OFFICIAL report back into the deal -
+   * tests/injuredDeal.test.js. On its own, as here, it still keeps nobody out. */
   it("is NOT the official report: no pill, no recap status, no change to the deal or a score", () => {
     const without = hydrateLeague(rows({}));
     const withNews = hydrateLeague(rows(NEWS));

@@ -2119,7 +2119,7 @@ from it. In particular it never touches `players.status`, which is what the deal
 player listed Questionable or Out on the injury report is still dealt exactly as before.
 `tests/injuries.test.js` and `tests/server.test.js` both assert it.
 
-**Parked, not decided: keeping injured players out of the deal.** Scott asked whether a
+**Parked, not decided: keeping injured players out of the deal.** *(Decided 2026-12-20 - see OQ-53: Out or Doubtful are not dealt unless the injury news says they are coming back.)* Scott asked whether a
 player already Out or Doubtful would be kept off rosters. Today he is not - the deal only
 skips players off the active roster (IR, practice squad, cut). Doing it would be a rules
 change, and it has a timing problem worth knowing before anyone builds it: rosters are
@@ -3728,3 +3728,44 @@ no migration, and like every schedule read there it fails open: a schedule that 
 read does not close anything, and the clock still deals nothing past Week 18. `now` is
 never taken from the browser on the invite route. Tests in `tests/server.test.js`, in the
 cut-off block.
+
+### OQ-53. Should Out and Doubtful players be dealt? **[ANSWERED 2026-12-20 by Scott: no, unless they are coming back - two sources must agree; built the same day]**
+
+**How it came up.** Raised in OQ-29 (2026-10-17) and parked: the injury report was display
+only, at Scott's request. On 2026-12-20 he asked to "make sure that players who are doubtful
+are not in the deal", and found they still were.
+
+**The timing problem.** Rosters are dealt Tuesday; the NFL's first report of the new week
+is Wednesday afternoon. At the deal the official report can only say how a player was
+tagged going into LAST week's game - it cannot tell a player still hurt from one coming
+back.
+
+**Answered 2026-12-20 by Scott.** "OUT or Doubtful players should not be in the deal. but if
+they are labeled as OUT from a week prior and will play the following week, i want them in
+the deal." Offered two sources that must agree, he said "Build it".
+
+**What it does.** A player is kept off rosters - deal, steal and redraw alike - only when:
+
+- the official tag he carries into the week is Out or Doubtful (this week's once the NFL
+  has given one; last week's while this week's report has not started, or while he is on
+  it with no designation yet; nothing once this week's report has started without him), AND
+- the unofficial injury news (balldontlie, the notepad's news line) still has him Out,
+  Doubtful or on a reserve list. Dropped from the news, or Questionable / day-to-day there,
+  means coming back, and he is dealt.
+
+The news only ever lets a player IN; alone it keeps nobody out. **With no news at all** (no
+key, or none read for the league) the official tag decides alone, and a returning player may
+sit out one extra deal - Scott was told. Questionable and every Coach are always dealt.
+
+**A position too thin to deal without the injured gets them back** for that deal
+(`dealRosters`): one QB and one TE per NFL team means a 12-team league in a bye week needs
+24 of about 26, and a hurt quarterback or two must not refuse the whole week.
+
+**What it cannot see**, and Scott was told: a player hurt in Sunday's or Monday's game has
+no tag on Tuesday and is dealt (steals and redraws handle him, as before); and a player
+whose team was on a bye last week has no report row for it, so an older tag is not read.
+
+`heldOutByInjury` in `src/engine/injuries.js`, asked through `isPlayerAvailable`; tests in
+`tests/injuredDeal.test.js`. No migration - both reports were already loaded. Parity is
+untouched: a state with no report holds nobody out. The free-agent list follows the same
+rule, so a held-out player is not offered there.

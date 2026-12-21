@@ -2576,3 +2576,11 @@ the bracket went live.
   (no typing; admins still can). `createLeague` takes `scoring` for both poker games,
   checked by the same `cleanScoring` as `setScoring`. The scoring boxes are one component,
   `src/components/scoringFields.jsx`, shared by the create screen and the Commish tab.
+
+## Out and Doubtful players are not dealt, unless coming back (2026-12-20, OQ-53)
+
+A rules change. `isPlayerAvailable` now also asks `heldOutByInjury`: Out or Doubtful on the
+official report coming into the week, AND still hurt on the unofficial injury news. It
+covers the deal, steals, redraws and the free-agent list. `dealRosters` puts the injured
+back in at a position too thin to deal without them. The artifact never read an injury
+report, and parity states carry none, so `tests/parity.test.js` did not move.

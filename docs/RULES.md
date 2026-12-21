@@ -140,6 +140,17 @@ Two things follow, and both are deliberate:
   would be far worse than the problem. Same principle as the lineup lock: never act on a
   guess.
 
+**A player Out or Doubtful coming into the week is not dealt either** - unless he is
+expected back (Scott's ruling, 2026-12-20, OQ-53). The deal is Tuesday and the NFL's new
+injury report is Wednesday, so two sources are read and both must agree: the official tag
+he carries into the week (last week's, until the new week's report gives one) and the
+unofficial injury news as it stands now. A player the news has dropped, or has down as
+Questionable or day-to-day, is coming back and is dealt. The news alone keeps nobody out;
+with no news at all, the official tag decides alone. Questionable players and coaches are
+always dealt. Steals and redraws follow the same rule. If holding the injured out would
+leave too few at a position to deal at all, they go back in at that position for that
+deal. A player hurt in Sunday's or Monday's game has no tag yet on Tuesday and is dealt.
+
 **Each NFL team's top healthy RB and WR is three times as likely to be dealt** as anyone
 else at his position (Scott's ruling, 2026-10-26, OQ-32; twice until 2026-11-12, OQ-38). "Top healthy" is the best depth-chart rank
 among the players who can be dealt that week, so when a team's RB1 is out his RB2 gets the

@@ -34,6 +34,7 @@
 
 import { gameFor, kickoffsFor, weekScheduleKnown } from "./lineupLock.js";
 import { NFL_TEAM_ABBR } from "./nflTeams.js";
+import { heldOutByInjury } from "./injuries.js";
 
 /**
  * Is this player's NFL team sitting out this week?
@@ -55,12 +56,18 @@ export function isOnByeThisWeek(state, player) {
  *
  * The one question the deal and both schemes ask, so they cannot drift: a commissioner's
  * status still decides first - OUT, IR and a hand-set BYE all keep a player out, exactly as
- * they always have - and the schedule decides second.
+ * they always have - the schedule second, and since OQ-53 (Scott, 2026-12-20) the injury
+ * report third: Out or Doubtful coming into the week, with the injury news agreeing, keeps
+ * him off rosters. See `heldOutByInjury` in src/engine/injuries.js.
+ *
+ * `{ injuries: false }` asks without the third part. Only the deal uses it, and only when
+ * holding the injured out would leave too few at a position to deal at all.
  */
-export function isPlayerAvailable(state, player) {
+export function isPlayerAvailable(state, player, { injuries = true } = {}) {
   if (!player) return false;
   if (player.status !== "Active") return false;
-  return !isOnByeThisWeek(state, player);
+  if (isOnByeThisWeek(state, player)) return false;
+  return !(injuries && heldOutByInjury(state, player));
 }
 
 /**

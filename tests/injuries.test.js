@@ -6,8 +6,9 @@
  *   - a pull replaces the game status, MERGES the practice days, and moves `updated_at`
  *     only when something a manager can see changed (server/injuries.js);
  *   - last week's final report stands in until this week's first one arrives;
- *   - none of it touches the game: the deal still reads `status`, and a team's score is
- *     the same number with or without the report.
+ *   - it never touches `status` or a score: a team's score is the same number with or
+ *     without the report. (Since OQ-53 it DOES keep Out / Doubtful players out of the
+ *     deal - tests/injuredDeal.test.js.)
  */
 
 import { describe, expect, it } from "vitest";
@@ -324,12 +325,16 @@ describe("hydrate", () => {
     expect(hydrateLeague(rows({}))._meta.injuries).toEqual({});
   });
 
-  it("does not change who can be dealt, or anybody's score", () => {
+  /* Since OQ-53 (Scott, 2026-12-20) an Out player IS kept out of the deal - that is in
+   * tests/injuredDeal.test.js. What still holds: his status is untouched, and his score
+   * is the same number with or without the report. */
+  it("does not touch a player's status or anybody's score", () => {
     const without = hydrateLeague(rows({}));
     const withOut = hydrateLeague(rows(OUT));
     const qb = (v) => v.playerPool.find((p) => p.id === "qb");
     expect(qb(withOut).status).toBe("Active");
-    expect(isPlayerAvailable(withOut, qb(withOut))).toBe(isPlayerAvailable(without, qb(without)));
+    expect(isPlayerAvailable(without, qb(without))).toBe(true);
+    expect(isPlayerAvailable(withOut, qb(withOut))).toBe(false);
     const team = (v) => v.teams.find((t) => t.id === "team_1");
     expect(teamPeriodScore(withOut, team(withOut))).toBe(teamPeriodScore(without, team(without)));
   });
