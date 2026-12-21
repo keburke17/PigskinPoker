@@ -121,6 +121,7 @@ import { kickoffWords } from "./notifyFacts.js";
 import {
   CREATION_CLOSED, CUTOFF_MODES, earliestStartWeek, firstWeekVerdict, PUBLIC_START_LAST,
   publicCreationClosed, SEASON_START_LAST, SEASON_TEAMS_MIN, startDealAt, startWeekProblem,
+  WEEKLY_CLOSED, WEEKLY_JOIN_CLOSED, weeklySeasonClosed,
 } from "./seasonStart.js";
 import {
   beforeOpening, closesAt, OFF_SEASON_CREATION, removalVerdict, renewalReminderDue, renewalVerdict, SITE_TZ,
@@ -611,6 +612,12 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
    * A WEEKLY TABLE TOO since 2026-12-01 (Scott: "start week for weekly should mimic the
    * way season league is done"). Same rule, same clock; its team limit is table_seats,
    * and after the first deal its lobby keeps taking people as it always has. */
+  /* OQ-52 (Scott, 2026-12-20): no new Weekly league once the Week 18 deal has gone out -
+   * for anybody, admins included, and whether or not a start week was named, so the
+   * API's no-start-week path is not a way round it. */
+  if (table && weeklySeasonClosed({ weekStarts, now, tz: tz ?? "America/New_York" })) {
+    return fail(403, WEEKLY_CLOSED, { reason: "closed" });
+  }
   const seasonStart = (mode === "season" || table) && startWeek != null;
   if (seasonStart) {
     const problem = startWeekProblem(startWeek, weekStarts, now, tz ?? "America/New_York");
@@ -1454,7 +1461,7 @@ export async function revokeInvite(db, { leagueId, token, inviteId }) {
  * Idempotent. Redeeming twice is a no-op rather than a second membership or an error,
  * which matters because "did that work?" is the most natural reason to press it again.
  */
-export async function redeemInvite(db, { code, accountToken, teamName = null, feed }) {
+export async function redeemInvite(db, { code, accountToken, teamName = null, feed, now = Date.now() }) {
   const user = await verifyAccount(db, accountToken);
   if (!user) return fail(401, "Sign in to redeem an invite.");
 
@@ -1514,6 +1521,13 @@ export async function redeemInvite(db, { code, accountToken, teamName = null, fe
     const view = rows ? hydrate(rows) : null;
     if (!view) return fail(410, "That invite has no team to give you - ask for a new one.");
     if (isTable(view)) {
+      /* OQ-52 (Scott, 2026-12-20): nobody joins once the Week 18 deal has gone out -
+       * there is no next week to play in. The invite is not used up, so it works again
+       * once the league is renewed for next season. */
+      const weekStarts = await readWeekStarts(rows.seasons?.[0]?.year, feed);
+      if (weeklySeasonClosed({ weekStarts, now, tz: zoneOf(rows.leagues?.[0]) })) {
+        return fail(409, WEEKLY_JOIN_CLOSED, { reason: "closed" });
+      }
       if (spotsOpen(view) < 1) {
         const size = tableSeats(view);
         return fail(409, "That league is full - all " + size + " spots are taken. Ask the commissioner to tell you when one opens; this invite will still work then.", { reason: "full" });
@@ -4092,6 +4106,8 @@ export async function seasonStartOptions(db, { accountToken, year, tz = null, fe
     ),
     publicLatest: admin ? null : PUBLIC_START_LAST,
     closedMessage: closed ? CREATION_CLOSED : null,
+    /* OQ-52: a Weekly league once the Week 18 deal has gone out - closed to everybody. */
+    weeklyClosedMessage: weeklySeasonClosed({ weekStarts, now, tz: zoneOf({ tz }) }) ? WEEKLY_CLOSED : null,
   });
 }
 
