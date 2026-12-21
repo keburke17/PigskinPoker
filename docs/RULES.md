@@ -151,6 +151,11 @@ injured out would leave too few at a position to deal at all, they go back in at
 position for that deal. A player hurt Sunday or Monday night with no news by Tuesday
 morning is dealt.
 
+**The deal goes on what is known when it runs**, and the Rules tab says so in those words
+(Scott, 2026-12-20): a player Questionable at the deal and ruled out later stays on the
+roster he was dealt to, and a player left out who is cleared later stays out for the week.
+Steals and redraws read the tags as they stand when schemes are processed.
+
 **Each NFL team's top healthy RB and WR is three times as likely to be dealt** as anyone
 else at his position (Scott's ruling, 2026-10-26, OQ-32; twice until 2026-11-12, OQ-38). "Top healthy" is the best depth-chart rank
 among the players who can be dealt that week, so when a team's RB1 is out his RB2 gets the

@@ -181,11 +181,28 @@ export function RulesTab({ state, role, initialOpen }) {
         "Bench: one more of each, plus one more WR or RB",
         <>Max <strong>2 QBs, 2 TEs and 2 coaches</strong> per roster.</>,
         <>FLEX is always dealt a WR or RB, but you can <strong>start a TE there</strong> - so you can play both your TEs.</>,
-        "Players on a bye or IR aren't dealt, and neither is anyone wearing an OUT or DOUBT tag when rosters are dealt.",
+        "Players on a bye or IR aren't dealt, and neither is anyone tagged OUT or DOUBT - see Injuries & the deal.",
         "Tap a player's card to move him - to the bench, or to any starting spot he fits.",
         weekly
           ? "Every lineup locks at the " + word + "'s first kickoff" + (first ? " - " + formatKickoff(first) + "." : ".")
           : "Each player locks when his own game kicks off.",
+      ],
+    },
+    /* OQ-53 (Scott, 2026-12-20): say plainly that the deal goes on what was known at the
+     * moment it ran - "the deal dealt the way it did based off the information it had at
+     * the time of the deal". */
+    {
+      id: "injuries",
+      title: "Injuries & the deal",
+      summary: "Dealt on the injury tags at the time of the deal",
+      body: [
+        <>Every player wears one injury tag - <strong>QUES</strong>, <strong>DOUBT</strong> or <strong>OUT</strong> - his latest, from the NFL&apos;s injury report or the injury news, whichever came last.</>,
+        <><strong>OUT or DOUBT when rosters are dealt:</strong> he isn&apos;t dealt, and can&apos;t be stolen or redrawn. He&apos;s listed under Free Agents - OUT.</>,
+        <><strong>QUES or no tag when rosters are dealt:</strong> he&apos;s in the deal like anyone else.</>,
+        <><strong>The deal goes on what&apos;s known when it runs.</strong> A player who was Questionable at the deal and is ruled out later stays on the roster he was dealt to - use a Steal or Redraw to move him. A player left out who is cleared later stays out for the {word}.</>,
+        "Steals and redraws use the tags as they stand when schemes are processed.",
+        "Injury reports and news can be late or wrong, and a player hurt in Sunday's or Monday's game may not be tagged yet. Tap a player's name to see his tag, his practice days and the latest news.",
+        "If holding injured players out would leave too few at a position to fill every roster, some of them are dealt so every team gets a full hand.",
       ],
     },
     table
