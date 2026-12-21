@@ -18,6 +18,7 @@ import {
   placeWord,
   playoffLadder,
   playoffPicture,
+  playoffPreview,
   playoffWeekSpan,
   rankPlayoffRound,
   roundPoints,
@@ -194,9 +195,180 @@ function EarlierRounds({ state, upTo }) {
   );
 }
 
+const pts = (n) => (n === 1 ? "1 point" : roundPoints(n) + " points");
+
+/* ------------------------------------------------------------------------ */
+/*  The preview, and the pieces it shares with the live screen (Scott, mockups D and F,  */
+/*  2026-12-20): the green card at the top, and the 8 > 4 > 2 > 1 ladder.               */
+/* ------------------------------------------------------------------------ */
+
+function HeroCard({ title, sub, children }) {
+  return (
+    <div className="pp-pop-hero">
+      <div className="pp-pop-hero-top">
+        <TrophyIcon size={30} stroke={1.8} />
+        <div>
+          <div className="pp-pop-title">{title}</div>
+          <div className="pp-pop-sub">{sub}</div>
+        </div>
+      </div>
+      {children ? <div className="pp-pop-me">{children}</div> : null}
+    </div>
+  );
+}
+
+/** The ladder: each round's teams and week, then the champion. `current` lights a round. */
+function RoundLadder({ ladder, startWeek, current = 0 }) {
+  const rounds = Math.max(1, ladder.length - 1);
+  const steps = [];
+  for (let i = 0; i < rounds; i++) {
+    const last = i === rounds - 1;
+    const words = current
+      ? i + 1 === current ? "now" : last ? "the final" : ""
+      : last ? "the final" : "top " + ladder[i + 1] + " move on";
+    const cls = "pp-pop-step" + (current ? (i + 1 === current ? " pp-pop-step-now" : " pp-pop-step-off") : "");
+    steps.push(
+      <div key={i} className={cls}>
+        <b>{ladder[i]}</b>
+        <span>{startWeek ? "Week " + (startWeek + i) : "Round " + (i + 1)}{words ? <><br />{words}</> : null}</span>
+      </div>,
+      <span key={"a" + i} className="pp-pop-arrow" aria-hidden="true">{ICON.caretRight}</span>
+    );
+  }
+  steps.push(
+    <div key="champ" className={"pp-pop-step" + (current ? " pp-pop-step-off" : "")}>
+      <b>1</b>
+      <span>Champion</span>
+    </div>
+  );
+  return (
+    <div>
+      <div className="pp-po-label"><span>How it plays out</span></div>
+      <div className="pp-pop-ladder">{steps}</div>
+    </div>
+  );
+}
+
+function previewStatus(p, me) {
+  if (!me) return null;
+  const place = placeWord(me.place);
+  const nth = placeWord(p.bracketSize);
+  if (me.clinched) return <><b>You&apos;re {place} - you&apos;ve clinched a playoff spot.</b></>;
+  if (me.inNow) {
+    return (
+      <>
+        <b>You&apos;re {place} - in, for now.</b>
+        {me.toClinch ? <> {pts(me.toClinch).replace("point", "more standings point")} and you&apos;re in no matter what.</> : null}
+      </>
+    );
+  }
+  if (me.eliminated) {
+    return <><b>You&apos;re {place} - out of the playoff race.</b> You&apos;ll still play every playoff week, for final place.</>;
+  }
+  if (me.back === 0) return <><b>You&apos;re {place} - level on points with {nth}.</b> The tiebreakers have you out for now.</>;
+  return <><b>You&apos;re {place} - {pts(me.back)} behind {nth}.</b> The top {p.bracketSize} make it.</>;
+}
+
+function PreviewRow({ t, myTeam, sub }) {
+  const me = myTeam && myTeam.id === t.teamId;
+  const out = !t.inNow;
+  return (
+    <div className={"pp-po-row" + (me ? " pp-po-row-me" : "") + (out ? " pp-po-row-dim" : "")}>
+      <span className="pp-po-seed">{t.place}</span>
+      <span className="pp-po-name">
+        {t.name}
+        {me ? <span className="pp-po-you">YOU</span> : null}
+        {t.clinched ? <span className="pp-pop-tag">CLINCHED</span> : null}
+        {t.eliminated ? <span className="pp-pop-tag pp-pop-tag-out">ELIMINATED</span> : null}
+        <OwnerName teamId={t.teamId} />
+        {sub ? <small>{sub}</small> : null}
+      </span>
+      <span className="pp-po-score">{roundPoints(t.points)}</span>
+    </div>
+  );
+}
+
+/** League -> Playoffs before the bracket is filled in: mockup D. */
+function PlayoffPreview({ state, myTeam, onRules, p }) {
+  const me = myTeam ? p.teams.find((t) => t.teamId === myTeam.id) : null;
+  const title =
+    p.weeksLeft > 1 ? "Playoffs in " + p.weeksLeft + " weeks" : p.weeksLeft === 1 ? "Playoffs next week" : "The playoffs are next";
+  const hot = p.hottest ? p.teams.find((t) => t.teamId === p.hottest.teamId) : null;
+  const climb = p.climb ? p.teams.find((t) => t.teamId === p.climb.teamId) : null;
+  return (
+    <div>
+      <HeroCard title={title} sub={"Week " + p.startNflWeek + " " + ICON.dot + " top " + p.bracketSize + " make it"}>
+        {previewStatus(p, me)}
+      </HeroCard>
+      <RoundLadder ladder={p.ladder} startWeek={p.startNflWeek} />
+      <div className="pp-po-label"><span>If it started today</span><span>Pts</span></div>
+      {p.teams.map((t, i) => (
+        <div key={t.teamId}>
+          {i === p.bracketSize && i < p.teams.length ? <div className="pp-po-cut"><span>Playoff line</span></div> : null}
+          <PreviewRow t={t} myTeam={myTeam} sub={t.back != null && !t.eliminated ? (t.back === 0 ? "level, out on tiebreakers" : roundPoints(t.back) + " back") : null} />
+        </div>
+      ))}
+      {hot || climb ? (
+        <div className="pp-pop-cards">
+          {hot ? (
+            <div className="pp-pop-card">
+              <small>Hottest team</small>
+              <b>{hot.name}</b>
+              <span>{p.hottest.wins >= 2 ? "Won " + p.hottest.wins + " of the last 3 weeks" : pts(p.hottest.points).replace("point", "standings point") + " in the last 3 weeks"}</span>
+            </div>
+          ) : null}
+          {climb ? (
+            <div className="pp-pop-card">
+              <small>Biggest climb</small>
+              <b>{climb.name}</b>
+              <span>{placeWord(p.climb.from)} to {placeWord(p.climb.to)} in three weeks</span>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      <p className="pp-po-note">
+        Standings points decide who gets in. <b>Clinched</b> means in whatever happens in the weeks left;{" "}
+        <b>eliminated</b> means {placeWord(p.bracketSize)} is out of reach. Once the playoffs start, only fantasy
+        points count.
+      </p>
+      {onRules ? <button type="button" className="pp-linkbtn" onClick={onRules}>How the playoffs work {ICON.caretRight}</button> : null}
+    </div>
+  );
+}
+
+/** The line about you on the live screen: mockup F. */
+function liveStatus(pic, alive, cut, myTeam) {
+  const mine = myTeam ? pic.byTeam[myTeam.id] : null;
+  if (!mine) return null;
+  if (mine.kind !== "alive") {
+    const g = pic.groups.find((x) => x.teams.some((t) => t.teamId === myTeam.id));
+    const range = g ? placeWord(g.from) + " - " + placeWord(g.to) : "final place";
+    return mine.kind === "missed"
+      ? <><b>You missed the cut</b> - you&apos;re playing for {range}.</>
+      : <><b>You&apos;re out of the title race</b> - playing for {range}.</>;
+  }
+  const list = alive ? alive.teams : [];
+  const idx = list.findIndex((t) => t.teamId === myTeam.id);
+  const score = (i) => (list[i] && list[i].weekScore != null ? list[i].weekScore : 0);
+  if (!pic.roundDealt) {
+    return <><b>You&apos;re in the playoffs.</b> Rosters aren&apos;t dealt yet - {cutWords(pic.nextSize).toLowerCase()}.</>;
+  }
+  if (pic.nextSize <= 1) {
+    return idx === 0
+      ? <><b>You&apos;re leading the final</b> by {pts(score(0) - score(1))}.</>
+      : <><b>You&apos;re {pts(score(0) - score(idx))} behind</b> in the final.</>;
+  }
+  if (idx < cut) {
+    return <><b>You&apos;re {placeWord(idx + 1)} this week - moving on, for now.</b> {pts(score(idx) - score(cut))} clear of {placeWord(cut + 1)}.</>;
+  }
+  return <><b>You&apos;re {placeWord(idx + 1)} this week</b> - {pts(score(cut - 1) - score(idx))} short of the top {cut}.</>;
+}
+
 export function PlayoffsPanel({ state, myTeam, onRules }) {
   const cfg = state.playoffConfig || {};
   if (!cfg.started) {
+    const preview = playoffPreview(state);
+    if (preview) return <PlayoffPreview state={state} myTeam={myTeam} onRules={onRules} p={preview} />;
     const ladder = playoffLadder(state);
     return cfg.startNflWeek != null ? (
       <EmptyState>
@@ -222,21 +394,26 @@ export function PlayoffsPanel({ state, myTeam, onRules }) {
    * the top score wins it all. */
   const cut = pic.nextSize > 1 ? Math.min(pic.nextSize, alive ? alive.teams.length : 0) : 0;
   const status = !pic.roundDealt ? "Not dealt yet" : "In progress";
+  const wk = roundNflWeek(state, pic.round);
+  /* The score to beat: the last team above the line. "4.3 short" under each team below it. */
+  const lineScore = pic.roundDealt && cut > 0 && alive && alive.teams[cut - 1] ? alive.teams[cut - 1].weekScore : null;
+  const shortOf = (x, i) =>
+    lineScore != null && i >= cut && x.weekScore != null ? roundPoints(Math.max(0, lineScore - x.weekScore)) + " short" : null;
   return (
     <div>
-      <div className="pp-po-roundhead">
-        <div>
-          <b>{roundName(state, pic.round)}</b>
-          <small>{status}</small>
-        </div>
-        <span className="pp-po-cutpill">{cutWords(pic.nextSize)}</span>
-      </div>
-      <div className="pp-po-label">In the playoffs</div>
+      <HeroCard
+        title={"Round " + pic.round + (wk ? " " + ICON.dot + " Week " + wk : "")}
+        sub={status + " " + ICON.dot + " " + (pic.nextSize <= 1 ? "top score wins it all" : "top " + pic.nextSize + " fantasy scores move on")}
+      >
+        {liveStatus(pic, alive, cut, myTeam)}
+      </HeroCard>
+      <RoundLadder ladder={playoffLadder(state)} startWeek={Number(cfg.startNflWeek) || 0} current={pic.round} />
+      <div className="pp-po-label"><span>In the playoffs</span>{pic.roundDealt ? <span>This week</span> : null}</div>
       {alive
         ? alive.teams.map((x, i) => (
             <div key={x.teamId}>
               {i === cut && cut > 0 ? <div className="pp-po-cut"><span>{cutWords(pic.nextSize)}</span></div> : null}
-              <TeamRow x={x} myTeam={myTeam} score={pic.roundDealt ? x.weekScore : null} />
+              <TeamRow x={x} myTeam={myTeam} score={pic.roundDealt ? x.weekScore : null} sub={shortOf(x, i)} />
             </div>
           ))
         : null}
