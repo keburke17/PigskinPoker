@@ -5083,6 +5083,33 @@ gate()("site admin: the admin console", () => {
     await db.from("screen_time").delete().not("id", "is", null);
   });
 
+  /* Advanced Stats clicks (Scott, 2026-12-21): totals by part, admins left out. */
+  it("counts Advanced Stats clicks by part, from people signed in, and totals them for the admins", async () => {
+    await db.from("stat_clicks").delete().not("id", "is", null);
+    const token = await asAdmin();
+    const who = await accountFor("stats-clicker@example.test");
+    const other = await accountFor("stats-clicker-2@example.test");
+    const admin = await accountFor(ADMIN);
+
+    expect((await usage.logStatClick(db, { accountToken: null, leagueId, part: "open" })).status).toBe(401);
+    expect((await usage.logStatClick(db, { accountToken: who.token, leagueId, part: "nope" })).status).toBe(400);
+    for (const part of ["open", "mine", "leaders", "leaders"]) await usage.logStatClick(db, { accountToken: who.token, leagueId, part });
+    await usage.logStatClick(db, { accountToken: other.token, leagueId, part: "leaders" });
+    await usage.logStatClick(db, { accountToken: admin.token, leagueId, part: "leaders" });
+    // Not a member of the demo league: the click is kept, the league is not.
+    const { data: rows } = await db.from("stat_clicks").select("league_id").eq("user_id", who.userId);
+    expect(rows.every((r) => r.league_id === null)).toBe(true);
+
+    const r = await usage.adminUsage(db, { accountToken: token, days: 7 });
+    const adv = r.body.advancedStats;
+    expect(adv).toMatchObject({ people: 2, clicks: 5 });
+    const part = (p) => adv.parts.find((x) => x.part === p);
+    expect(part("leaders")).toEqual({ part: "leaders", clicks: 3, people: 2 });
+    expect(part("open")).toEqual({ part: "open", clicks: 1, people: 1 });
+    expect(part("records")).toEqual({ part: "records", clicks: 0, people: 0 });
+    await db.from("stat_clicks").delete().not("id", "is", null);
+  });
+
   it("shows the admins each note with its sender, and counts the new ones until marked done", async () => {
     await db.from("feedback").delete().not("id", "is", null);
     const token = await asAdmin();

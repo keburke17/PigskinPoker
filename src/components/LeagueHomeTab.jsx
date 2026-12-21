@@ -12,12 +12,13 @@ import { emptyCumulative, isTable, periodTitle, rankTeamsWithTiebreak, seasonSta
 import { ActivityPanel, StandingsTable } from "./standings.jsx";
 import { FinalStandingsPanel, PlayoffsPanel } from "./playoffs.jsx";
 import { StatCorrectionsPanel } from "./statCorrections.jsx";
+import { AdvancedStatsPanel } from "./advancedStats.jsx";
 import { TableRecordPanel } from "./table.jsx";
 
 /* `initialSub` lets the week card's "All weeks" link land on the activity log rather
  * than on the standings (OQ-20). Read once, at mount, which is all it needs to be:
  * App keys this component on the same value, so arriving again re-mounts it. */
-export function LeagueHomeTab({ state, myTeam, initialSub, onRules }) {
+export function LeagueHomeTab({ state, myTeam, initialSub, onRules, onStatsView }) {
   /* ONCE THE PLAYOFFS BEGIN, League opens on them (Scott, 2026-12-14): Playoffs ahead of
    * Regular Season, and once the champion is crowned the Final Standings ahead of both,
    * until the league starts next season. */
@@ -58,9 +59,11 @@ export function LeagueHomeTab({ state, myTeam, initialSub, onRules }) {
         <button className={"pp-subnav-btn" + (sub === "activity" ? " active" : "")} onClick={() => setSub("activity")}>Activity</button>
         {/* OQ-45: next to Activity, which links here from every stat correction. */}
         <button className={"pp-subnav-btn" + (sub === "corrections" ? " active" : "")} onClick={() => setSub("corrections")}>Stat Corrections</button>
+        {/* Scott, 2026-12-21: fun numbers to browse, beside Stat Corrections. Display only. */}
+        <button className={"pp-subnav-btn" + (sub === "advanced" ? " active" : "")} onClick={() => setSub("advanced")}>Advanced Stats</button>
       </div>
       <div className="pp-card">
-        {sub === "final" || sub === "playoffs" ? null : <div className="pp-eyebrow" style={{ marginBottom: 8 }}>{periodTitle(state)} - {state.currentPeriod.phase.replace("-", " ")}</div>}
+        {sub === "final" || sub === "playoffs" || sub === "advanced" ? null : <div className="pp-eyebrow" style={{ marginBottom: 8 }}>{periodTitle(state)} - {state.currentPeriod.phase.replace("-", " ")}</div>}
         {sub === "regular" && (state.playoffConfig.started
           ? <><p className="pp-sub" style={{ marginBottom: 10 }}>Regular-season standings are frozen - playoffs are underway.</p><StandingsTable rows={ranked} teams={state.teams} /></>
           : <StandingsTable rows={ranked} teams={state.teams} />)}
@@ -68,6 +71,7 @@ export function LeagueHomeTab({ state, myTeam, initialSub, onRules }) {
         {sub === "final" && <FinalStandingsPanel state={state} myTeam={myTeam} />}
         {sub === "activity" && <ActivityPanel state={state} myTeam={myTeam} onSeeCorrections={() => setSub("corrections")} />}
         {sub === "corrections" && <StatCorrectionsPanel state={state} />}
+        {sub === "advanced" && <AdvancedStatsPanel state={state} myTeam={myTeam} onView={onStatsView} />}
       </div>
     </div>
   );

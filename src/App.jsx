@@ -1199,7 +1199,8 @@ export default function App() {
           {myTeam && (tab === "myteam" || tab === "hub") ? (
             <ResultStrip state={state} team={myTeam} onSeeWeek={() => goToTab("results")} />
           ) : null}
-          {tab === "home" && <LeagueHomeTab key={leagueSub || "default"} state={state} myTeam={myTeam} initialSub={leagueSub} onRules={goToPlayoffRules} />}
+          {tab === "home" && <LeagueHomeTab key={leagueSub || "default"} state={state} myTeam={myTeam} initialSub={leagueSub} onRules={goToPlayoffRules}
+            onStatsView={account && store.statClick ? (part) => store.statClick(routeLeagueId, part) : null} />}
           {/* A Weekly player's Sit Out / Leave: on top only when it explains why there is no
             * roster to look at, otherwise a quiet line under everything (seatCardOnTop,
             * Scott 2026-12-17). */}
