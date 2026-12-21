@@ -29,6 +29,7 @@ import { abbrFor } from "../engine/nflTeams.js";
 import { playerSeasonAverage } from "../engine/playerPoints.js";
 import { hasSplitStats, statLineTotals } from "../engine/scoring.js";
 import { useOwnerNames } from "./profile.jsx";
+import { InjuryPanel } from "./injury.jsx";
 
 const ARROW = CP(0x2192);
 const TIMES = CP(0xd7);
@@ -724,6 +725,9 @@ function PlayerSheet({ state, store, playerId, games, myTeamId, onClose }) {
           </span>
           <button type="button" className="pp-chat-close" onClick={onClose} aria-label="Close">{TIMES}</button>
         </div>
+        {/* OQ-53 (Scott, 2026-12-20): his pill, the injury, practice days and the news -
+          * the notepad, always open - before the season table. */}
+        <InjuryPanel state={state} player={player} />
         {games === null && !any ? <div className="pp-chat-empty">Loading...</div> : null}
         {any ? (
           <table className="pp-ps-table">

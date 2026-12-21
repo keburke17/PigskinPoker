@@ -181,7 +181,7 @@ export function RulesTab({ state, role, initialOpen }) {
         "Bench: one more of each, plus one more WR or RB",
         <>Max <strong>2 QBs, 2 TEs and 2 coaches</strong> per roster.</>,
         <>FLEX is always dealt a WR or RB, but you can <strong>start a TE there</strong> - so you can play both your TEs.</>,
-        "Players on a bye or IR aren't dealt - nor anyone OUT or DOUBTFUL who isn't expected back this week.",
+        "Players on a bye or IR aren't dealt, and neither is anyone wearing an OUT or DOUBT tag when rosters are dealt.",
         "Tap a player's card to move him - to the bench, or to any starting spot he fits.",
         weekly
           ? "Every lineup locks at the " + word + "'s first kickoff" + (first ? " - " + formatKickoff(first) + "." : ".")

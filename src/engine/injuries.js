@@ -8,10 +8,10 @@
  *
  * DISPLAY ONLY FOR SCORING, THE LINEUP LOCK AND FINALIZE - AND, UNTIL 2026-12-20, THE DEAL.
  * In October he asked twice for it to stay out of the deal ("This has nothing to do with
- * the deal, correct?"). On 2026-12-20 (OQ-53) he asked for the opposite: "OUT or Doubtful
- * players should not be in the deal" - but a player Out last week who will play this week
- * should be. `heldOutByInjury` at the bottom of this file is the one place that is
- * answered, and the deal, steals and redraws reach it only through `isPlayerAvailable`
+ * the deal, correct?"). On 2026-12-20 (OQ-53) he asked for the opposite: one pill per
+ * player, and an OUT or DOUBT pill keeps him out of the deal. `injuryTag` and
+ * `heldOutByInjury` at the bottom of this file are the one place that is answered, and
+ * the deal, steals and redraws reach it only through `isPlayerAvailable`
  * (src/engine/availability.js). A player's `status` is still untouched by the report.
  *
  * Shared by the server (which uses the date arithmetic to decide which day a reading
@@ -267,10 +267,11 @@ function gameKickoff(state, player) {
  * 2026-12-07, for Scott) - or null when there is none.
  *
  * KEPT APART FROM `playerInjury` ON PURPOSE. That one is the NFL's official report: the
- * pill, the practice days and the recap's "Questionable" all read it. This is a news
- * service's early read, days ahead of the designation in the comparison run and sometimes
- * wrong, so it is shown as a separate, labelled line in the notepad and nothing else reads
- * it. Display only: nothing deals, schemes, scores, locks or finalizes from it.
+ * practice days and the recap's "Questionable" read it. This is a news service's early
+ * read, days ahead of the designation in the comparison run and sometimes wrong, so it is
+ * shown as a separate, labelled line in the notepad. SINCE OQ-53 (2026-12-20) it may also
+ * set the PILL when it is newer than the official report - `injuryTag` below is the only
+ * place it does - and the deal follows the pill.
  *
  * @returns {null | { status: string|null, comment: string|null, reportedAt: string|null, updatedAt: string|null }}
  */
@@ -287,71 +288,126 @@ export function playerNews(state, player) {
   };
 }
 
-/* ------------------------------------------- injured players and the deal -- */
+/* ----------------------------------- one pill, and the deal follows it -- */
 
-/* OQ-53, Scott 2026-12-20: "OUT or Doubtful players should not be in the deal. but if they
- * are labeled as OUT from a week prior and will play the following week, i want them in
- * the deal."
+/* OQ-53, Scott 2026-12-20, in his words: "i do not want to deal into the game doubtful or
+ * out players. but players that were out and may be questionable the following week have
+ * a chance to play ... i want the pills to be present and seen." Asked how ESPN, Yahoo and
+ * Sleeper do it, he chose their way:
  *
- * THE PROBLEM. Rosters are dealt on Tuesday and the NFL's first report of the new week is
- * Wednesday afternoon, so at the deal the official report can only say how a player was
- * tagged going into LAST week's game. It cannot say who is coming back.
+ *   ONE PILL PER PLAYER - HIS LATEST TAG, FROM WHICHEVER SOURCE SPOKE MOST RECENTLY. It is
+ *   carried forward until something newer replaces it, and is never labelled "last week".
+ *   The sources are the NFL's official report (Wednesday to Saturday) and the injury news
+ *   (any day). AND THE DEAL FOLLOWS THE PILL: an OUT or DOUBT pill when rosters are dealt
+ *   means he is not dealt, stolen or redrawn; QUES or no pill means he is.
  *
- * THE ANSWER, HIS CHOICE: TWO SOURCES THAT BOTH HAVE TO AGREE. A player is held out only
- * when the official report has him Out or Doubtful AND the unofficial injury news (the
- * balldontlie line in the notepad) still has him Out, Doubtful or on a reserve list. The
- * news is "what is wrong with this player NOW" - a player getting healthy drops off it or
- * moves to Questionable / day-to-day - so it is what lets a returning player back in. It
- * only ever lets somebody IN: the news alone never keeps anyone out, so a wrong news item
- * costs at worst what every deal cost before this rule.
+ * WHY THE NEWS MAY SET THE PILL NOW. On 2026-12-07 it was kept off the pill because it is
+ * a news service's read and sometimes wrong. But the official report hands out game tags
+ * only Friday or Saturday, so without the news the pill is a week stale on Tuesday, when
+ * rosters are dealt, and on Thursday, when schemes run. Scott took that trade knowing it,
+ * and ASKED THAT KYLE BE TOLD IT MAY NEED REVERTING - see OQ-53 in docs/OPEN-QUESTIONS.md.
  *
- * WITH NO NEWS AT ALL (no key, or the list never read for this league) the official tag
- * decides alone, and a returning player may sit out one extra deal. Scott was told.
+ * THE OFFICIAL HALF, carried forward:
+ *   - this week's tag, once the NFL has given one;
+ *   - on this week's report with no tag yet (Wednesday, Thursday) - last week's tag still
+ *     stands, so the pill does not vanish midweek;
+ *   - on this week's FINAL report with no tag - cleared, he is expected to play;
+ *   - off this week's report once it has started - cleared;
+ *   - this week's report not started (Tuesday) - last week's tag.
+ * Only last week's is looked at, never older: a player who has played healthy since is
+ * on no report at all, and an old tag must not come back to life.
  *
- * QUESTIONABLE IS DEALT, and so is every Coach - a coach card is a team, not a man.
+ * THE NEWS HALF: the provider's status read as a pill - Out, IR, PUP, suspended -> OUT;
+ * Doubtful -> DOUBT; Questionable, day-to-day, probable -> QUES. Anything else, or no
+ * date, does not set the pill. It wins only when it is NEWER than the official half, and
+ * an item more than 14 days before the week's first kickoff is ignored as stale.
  *
- * WHAT IT CANNOT SEE. A player hurt in Sunday's or Monday's game has no tag yet at
- * Tuesday's deal and is dealt; a steal or redraw is how a manager deals with him, as
- * before. And a player whose team was on a bye LAST week has no report row for it, so his
- * tag from two weeks ago is not looked at.
+ * Every Coach has no pill - a coach card is a team, not a man. A state with no report
+ * and no news (the artifact's, every parity fixture) has no pills, so parity is untouched.
  *
  * The deal puts the injured back in at a position that would otherwise be too thin to
- * deal at all - see dealRosters in src/engine/deal.js. */
+ * deal at all - dealRosters in src/engine/deal.js. */
 
-const HURT_NEWS = /\b(out|doubtful|reserve|ir|pup|suspended|suspension)\b/i;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NEWS_STALE_DAYS = 14;
 
-/**
- * The official game status a player carries INTO this week: this week's tag once the NFL
- * has given one; last week's while he is on this week's report with no designation yet,
- * or while this week's report has not started; nothing once this week's report has
- * started without him.
- */
-export function officialStatusComingIn(state, player) {
-  if (!player || player.position === "Coach") return null;
+/** The news provider's wording as one of the three tags, or null. */
+export function newsTagOf(text) {
+  const t = String(text || "").toLowerCase();
+  if (!t) return null;
+  if (/doubtful/.test(t)) return "Doubtful";
+  if (/questionable|day[- ]to[- ]day|probable/.test(t)) return "Questionable";
+  if (/\bout\b|reserve|\bir\b|pup|suspend|non-football/.test(t)) return "Out";
+  return null;
+}
+
+/* When an official reading was made: the evening of its report date (the NFL publishes
+ * late afternoon Eastern), else when we stored it. */
+function officialAt(row) {
+  if (row.reportDate) return Date.parse(row.reportDate + "T22:00:00Z");
+  const t = Date.parse(row.updatedAt || "");
+  return Number.isFinite(t) ? t : 0;
+}
+
+function officialTag(state, player) {
   const weeks = injuriesFor(state, player.id);
   if (!weeks) return null;
   const current = Number(state && state._meta ? state._meta.nflWeek : NaN);
   if (!Number.isFinite(current)) return null;
   const row = weeks[current] || null;
-  if (row && row.status) return row.status;
-  if (!row && anyInjuriesForWeek(state, current)) return null;
-  const prior = weeks[current - 1];
-  return (prior && prior.status) || null;
+  const prior = weeks[current - 1] || null;
+  const carried = prior && prior.status ? { status: prior.status, at: officialAt(prior), week: current - 1 } : null;
+  if (row) {
+    if (row.status) return { status: row.status, at: officialAt(row), week: current };
+    const kickoff = gameKickoff(state, player);
+    const window = kickoff ? practiceDays(kickoff) : null;
+    const isFinal = !!(window && row.reportDate && row.reportDate >= window[2]);
+    return isFinal ? { status: null, at: officialAt(row), week: current } : carried;
+  }
+  if (anyInjuriesForWeek(state, current)) return { status: null, at: 0, week: current };
+  return carried;
 }
 
-/** Does the unofficial news still list this player as unable to play? null when the
- * league has no news at all - "we cannot tell", which is not "he is healthy". */
-export function newsSaysHurt(state, player) {
+function firstKickoffMs(state) {
+  const k = state && state._meta && state._meta.kickoffs;
+  if (!k) return null;
+  let first = null;
+  for (const v of Object.values(k)) {
+    const t = Date.parse(typeof v === "string" ? v : v && v.at);
+    if (Number.isFinite(t) && (first == null || t < first)) first = t;
+  }
+  return first;
+}
+
+function newsTag(state, player) {
   const all = state && state._meta && state._meta.injuryNews;
-  if (!all || Object.keys(all).length === 0) return null;
-  const row = player && player.id != null ? all[player.id] : null;
-  if (!row || !row.status) return false;
-  return HURT_NEWS.test(String(row.status));
+  const row = all && player.id != null ? all[player.id] : null;
+  if (!row) return null;
+  const status = newsTagOf(row.status);
+  const at = Date.parse(row.reportedAt || "");
+  if (!status || !Number.isFinite(at)) return null;
+  const first = firstKickoffMs(state);
+  if (first != null && at < first - NEWS_STALE_DAYS * DAY_MS) return null;
+  return { status, at };
 }
 
-/** Is this player kept off rosters this week by his injury? See OQ-53 above. */
+/**
+ * The one pill a player wears now - see the note above.
+ * @returns {null | { status: 'Out'|'Doubtful'|'Questionable', pill: 'OUT'|'DOUBT'|'QUES', source: 'official'|'news' }}
+ */
+export function injuryTag(state, player) {
+  if (!player || player.position === "Coach") return null;
+  const official = officialTag(state, player);
+  const news = newsTag(state, player);
+  let pick = null;
+  if (news && (!official || news.at > official.at)) pick = { status: news.status, source: "news" };
+  else if (official && official.status) pick = { status: official.status, source: "official" };
+  if (!pick || !GAME_STATUS_PILL[pick.status]) return null;
+  return { ...pick, pill: GAME_STATUS_PILL[pick.status] };
+}
+
+/** Is this player kept off rosters this week by his injury? An OUT or DOUBT pill. */
 export function heldOutByInjury(state, player) {
-  const official = officialStatusComingIn(state, player);
-  if (official !== "Out" && official !== "Doubtful") return false;
-  return newsSaysHurt(state, player) !== false;
+  const tag = injuryTag(state, player);
+  return !!tag && (tag.status === "Out" || tag.status === "Doubtful");
 }

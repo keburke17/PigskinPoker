@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { balldontlie, LiveFeedStopped } from "../server/feed/balldontlie.js";
 import { planNewsRows } from "../server/injuryNews.js";
 import { hydrateLeague } from "../src/storage/hydrate.js";
-import { isPlayerAvailable, playerInjury, playerNews, teamPeriodScore } from "../src/engine/index.js";
+import { injuryTag, isPlayerAvailable, playerInjury, playerNews, teamPeriodScore } from "../src/engine/index.js";
 import { useInjuryNotes } from "../src/components/injury.jsx";
 
 const players = [
@@ -167,19 +167,22 @@ describe("hydrate and playerNews", () => {
     expect(playerNews(v, qbOf(v))).toBe(null);
   });
 
-  /* Since OQ-53 the news can let a player Out on the OFFICIAL report back into the deal -
-   * tests/injuredDeal.test.js. On its own, as here, it still keeps nobody out. */
-  it("is NOT the official report: no pill, no recap status, no change to the deal or a score", () => {
+  /* Since OQ-53 (Scott, 2026-12-20) the news may set the PILL when it is the newest word
+   * on a player, and the deal follows the pill - tests/injuredDeal.test.js. It is still not
+   * the official report (no practice days, no recap status) and still scores nothing. */
+  it("is NOT the official report: no recap status, no change to a status or a score", () => {
     const without = hydrateLeague(rows({}));
     const withNews = hydrateLeague(rows(NEWS));
     expect(playerInjury(withNews, qbOf(withNews))).toBe(null);
     expect(qbOf(withNews).status).toBe("Active");
-    expect(isPlayerAvailable(withNews, qbOf(withNews))).toBe(isPlayerAvailable(without, qbOf(without)));
+    expect(injuryTag(withNews, qbOf(withNews))).toMatchObject({ pill: "OUT", source: "news" });
+    expect(isPlayerAvailable(without, qbOf(without))).toBe(true);
+    expect(isPlayerAvailable(withNews, qbOf(withNews))).toBe(false);
     const team = (v) => v.teams.find((t) => t.id === "team_1");
     expect(teamPeriodScore(withNews, team(withNews))).toBe(teamPeriodScore(without, team(without)));
   });
 
-  it("gives a player who is only on the news the notepad, and no pill", () => {
+  it("gives a player who is only on the news the notepad, and the news's pill", () => {
     const v = hydrateLeague(rows(NEWS));
     function Row() {
       const { tag } = useInjuryNotes(v, qbOf(v));
@@ -187,6 +190,6 @@ describe("hydrate and playerNews", () => {
     }
     const html = renderToStaticMarkup(React.createElement(Row));
     expect(html).toContain("pp-inj-pad");
-    expect(html).not.toContain("pp-inj-pill");
+    expect(html).toContain("pp-inj-pill pp-inj-out");
   });
 });

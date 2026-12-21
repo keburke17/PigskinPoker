@@ -336,6 +336,12 @@
 /* An open report makes the row tall; the card stays at the top beside the name rather
    than sliding down to the middle of the row. */
 .pp-roster-slot:has(.pp-inj-report){ align-items:flex-start; }
+/* OQ-53: which source set the pill, at the top of an opened notepad; and the player
+ * sheet's always-open injury section. */
+.pp-inj-source{ font-size:12px; font-weight:600; color:var(--text-dim, var(--text-faint)); margin-bottom:6px; }
+.pp-inj-panel{ margin:4px 0 12px; }
+.pp-inj-panel-head{ display:flex; align-items:center; gap:8px; margin-bottom:4px; }
+.pp-inj-panel .pp-inj-report{ margin-top:0; }
 .pp-inj-report{
   margin-top:7px; padding:9px 10px; border:1px solid var(--border); border-radius:8px;
   background:var(--surface-2); display:flex; flex-direction:column; gap:7px;

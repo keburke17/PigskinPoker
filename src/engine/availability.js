@@ -57,8 +57,8 @@ export function isOnByeThisWeek(state, player) {
  * The one question the deal and both schemes ask, so they cannot drift: a commissioner's
  * status still decides first - OUT, IR and a hand-set BYE all keep a player out, exactly as
  * they always have - the schedule second, and since OQ-53 (Scott, 2026-12-20) the injury
- * report third: Out or Doubtful coming into the week, with the injury news agreeing, keeps
- * him off rosters. See `heldOutByInjury` in src/engine/injuries.js.
+ * report third: an OUT or DOUBT pill - his latest tag, official or news, whichever is
+ * newer - keeps him off rosters. See `injuryTag` in src/engine/injuries.js.
  *
  * `{ injuries: false }` asks without the third part. Only the deal uses it, and only when
  * holding the injured out would leave too few at a position to deal at all.
