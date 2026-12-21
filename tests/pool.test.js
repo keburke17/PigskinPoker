@@ -358,7 +358,9 @@ describe("reading roster status through a bye week", () => {
     expect(status.week).toBe(6);
     expect(statusOf(player("A.J. Brown", "WR", "00-0035676"), status)).toBe("Active");
     expect(statusOf(player("Omar Cooper Jr.", "WR", "00-0041511"), status)).toBe("Active");
-    expect(statusOf(player("David Montgomery", "RB", "00-0035685"), status)).toBe("OUT");
+    /* Inactive for week 6's game only. Since OQ-53 (2026-12-20) that is not OUT for the
+     * next week - the injury pill decides whether a hurt player is dealt. */
+    expect(statusOf(player("David Montgomery", "RB", "00-0035685"), status)).toBe("Active");
   });
 
   it("still reads a team on its bye from the week before", async () => {

@@ -140,6 +140,22 @@ Two things follow, and both are deliberate:
   would be far worse than the problem. Same principle as the lineup lock: never act on a
   guess.
 
+**A player wearing an OUT or DOUBT tag when rosters are dealt is not dealt either**
+(Scott's ruling, 2026-12-20, OQ-53). Each player wears one tag - his latest, from
+whichever source spoke most recently: the NFL's official injury report or the injury news.
+It is carried forward until something newer replaces it, so on a Tuesday a player still
+wears last week's official tag unless the news has since said otherwise. QUES or no tag is
+dealt; coaches never wear one. Steals and redraws follow the same rule. A player who was
+merely inactive for last week's game is not held out for that alone. If holding the
+injured out would leave too few at a position to deal at all, they go back in at that
+position for that deal. A player hurt Sunday or Monday night with no news by Tuesday
+morning is dealt.
+
+**The deal goes on what is known when it runs**, and the Rules tab says so in those words
+(Scott, 2026-12-20): a player Questionable at the deal and ruled out later stays on the
+roster he was dealt to, and a player left out who is cleared later stays out for the week.
+Steals and redraws read the tags as they stand when schemes are processed.
+
 **Each NFL team's top healthy RB and WR is three times as likely to be dealt** as anyone
 else at his position (Scott's ruling, 2026-10-26, OQ-32; twice until 2026-11-12, OQ-38). "Top healthy" is the best depth-chart rank
 among the players who can be dealt that week, so when a team's RB1 is out his RB2 gets the

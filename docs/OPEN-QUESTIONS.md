@@ -2119,7 +2119,7 @@ from it. In particular it never touches `players.status`, which is what the deal
 player listed Questionable or Out on the injury report is still dealt exactly as before.
 `tests/injuries.test.js` and `tests/server.test.js` both assert it.
 
-**Parked, not decided: keeping injured players out of the deal.** Scott asked whether a
+**Parked, not decided: keeping injured players out of the deal.** *(Decided 2026-12-20 - see OQ-53: Out or Doubtful are not dealt unless the injury news says they are coming back.)* Scott asked whether a
 player already Out or Doubtful would be kept off rosters. Today he is not - the deal only
 skips players off the active roster (IR, practice squad, cut). Doing it would be a rules
 change, and it has a timing problem worth knowing before anyone builds it: rosters are
@@ -3728,3 +3728,62 @@ no migration, and like every schedule read there it fails open: a schedule that 
 read does not close anything, and the clock still deals nothing past Week 18. `now` is
 never taken from the browser on the invite route. Tests in `tests/server.test.js`, in the
 cut-off block.
+
+### OQ-53. Should Out and Doubtful players be dealt? **[ANSWERED 2026-12-20 by Scott: no - one pill per player, and the deal follows it; built the same day. MAY NEED REVERTING - see the note to Kyle at the end]**
+
+**How it came up.** Parked in OQ-29 (2026-10-17), when the injury report was display only
+at Scott's request. On 2026-12-20 he asked that Doubtful players not be dealt, and then
+brought two live cases from week 15:
+
+- **Jahmyr Gibbs** sat on the Free Agents OUT tab all of week 15 while playing. The NFL had
+  him **Questionable** in week 14 and he was **inactive** for that game. The OUT did not
+  come from the injury report at all: the Tuesday pool refresh read the weekly ROSTER
+  file, whose newest week at a Tuesday deal is last week, and mapped INA (game-day
+  inactive) to OUT for the whole next week. In weeks 5-14 of 2026, 172 of 521 inactive
+  skill players dressed the very next week.
+- **Ollie Gordon** was Doubtful in week 14, inactive in 14 and 15, and showed on the OUT
+  tab with a QUES pill - the OUT from the roster file, the QUES from the injury report.
+
+**What the sources know on Tuesday.** The official report hands out game tags (QUES / DOUBT
+/ OUT) only on Friday or Saturday; Wednesday and Thursday it lists practice only. The
+injury news (balldontlie) updates any day but is sometimes wrong. The data agreed with
+Scott's sense that the official tag alone is a poor guide: of 150 skill players officially
+Out one week, 61 dressed the next.
+
+**Answered 2026-12-20 by Scott**, after asking how ESPN, Yahoo and Sleeper do it: "yes i say
+lets build it that way". Those platforms carry one status per player until it is updated,
+from news feeds that run all week, with no "last week" label.
+
+**What it does.**
+
+1. **One pill per player** - `injuryTag` in `src/engine/injuries.js`. His latest tag, from
+   whichever source spoke most recently: the official report (carried from last week's
+   until this week's gives one; kept through Wednesday and Thursday while he is on this
+   week's report untagged; cleared by this week's final report with no tag, or once this
+   week's report starts without him) or the injury news (Out / IR / PUP / suspended ->
+   OUT, Doubtful -> DOUBT, Questionable / day-to-day / probable -> QUES; ignored when more
+   than 14 days older than the week's first kickoff). Only last week's official tag is
+   carried, never older. Shown on every row, the Roster Grid, the opened notepad (which
+   now says which source set it) and the player sheet, which gained an injury section.
+2. **The deal follows the pill.** OUT or DOUBT when rosters are dealt - not dealt, stolen
+   or redrawn. QUES or none - dealt. Through `isPlayerAvailable`, so the deal, both
+   schemes and the free-agent list agree. A held-out free agent is listed on the Free
+   Agents OUT tab marked NOT DEALT; the admin console's "in the deal" counts ask the same.
+3. **Game-day inactive is no longer OUT** (`ROSTER_STATUS.INA`, `server/feed/nflverse.js`).
+   IR, practice squad and cut still are.
+4. **The safety net**: a position too thin to deal without the held-out players gets them
+   back for that deal (`dealRosters`). Scott: the deal must never fail for lack of players.
+
+**What it cannot see.** A player hurt Sunday or Monday with no news by Tuesday morning is
+dealt; a steal or redraw handles him, as before. Not built, for later: a held-out starter's
+backup taking his slot in the pool (raised the same day, left for after the season because
+it changes how the pool is built), and Sleeper as a third source (Scott: not now).
+
+**Note to Kyle - this may need reverting.** Scott asked for it in so many words: "make a
+note to kyle that we may have to revert back to before this. because this is still
+something that may need to be worked on." Two things in it reverse earlier decisions: the
+NEWS now sets the pill and so the deal (kept off the pill since 2026-12-07 because it is
+sometimes wrong), and INA is Active rather than OUT. To go back, revert the OQ-53 commits
+on `scott/deal-skips-injured`; no migration was added, so nothing in the database needs
+undoing. If he decides the Tuesday deal is the root of it, moving the deal and the scheme
+deadline a day or two later next season is the bridge he named.

@@ -9,7 +9,7 @@
  */
 
 import { useState } from "react";
-import { CP, POSITIONS } from "../engine/index.js";
+import { CP, POSITIONS, isPlayerAvailable } from "../engine/index.js";
 
 /* Folded and open, for each position's header (CP, not a literal: the source is ASCII). */
 const FOLDED = CP(0x25B8);
@@ -109,8 +109,10 @@ export function PlayerPoolEditor({ state, onAddPlayer, onSetStatus, onDeletePlay
     const all = state.playerPool.filter((p) => p.position === pos);
     const byName = (a, b) => a.name.localeCompare(b.name);
     acc[pos] = {
-      dealable: all.filter((p) => !p.retired && p.status === "Active").sort(byName),
-      sidelined: all.filter((p) => !p.retired && p.status !== "Active").sort(byName),
+      /* "In the deal" asks the deal's own question since OQ-53 (2026-12-20), so a bye or
+       * an OUT / DOUBT injury pill counts as sidelined rather than in the deal. */
+      dealable: all.filter((p) => !p.retired && isPlayerAvailable(state, p)).sort(byName),
+      sidelined: all.filter((p) => !p.retired && !isPlayerAvailable(state, p)).sort(byName),
       retired: all.filter((p) => p.retired).sort(byName),
     };
     acc[pos].found = q ? all.filter((p) => matches(p, q)).length : 0;

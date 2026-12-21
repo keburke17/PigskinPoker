@@ -15,15 +15,17 @@
  * THE NEWS LINE (Kyle, 2026-12-07, for Scott). Inside the notepad, under the official
  * report, a section marked UNOFFICIAL with the injury news from balldontlie's ALL-STAR
  * list - the provider's status, its note and when it was dated. It is often days ahead
- * of the NFL's designation and sometimes wrong, so it never drives the pill: a player who
- * is only on the news gets the notepad (and its gold dot) and no pill.
+ * of the NFL's designation and sometimes wrong.
  *
- * DISPLAY ONLY. Nothing here reaches the deal, schemes or scoring - see
- * src/engine/injuries.js.
+ * ONE PILL, FROM THE NEWEST SOURCE (OQ-53, Scott 2026-12-20). The pill is `injuryTag`:
+ * the player's latest tag, official or news, whichever spoke last, carried until
+ * something newer replaces it and never labelled "last week". It is the same answer the
+ * deal reads - an OUT or DOUBT pill on Tuesday means he is not dealt - so the pill a
+ * manager sees is the reason. The notepad says which source set it.
  */
 
 import { useState } from "react";
-import { PRACTICE_KEY, playerInjury, playerNews } from "../engine/index.js";
+import { PRACTICE_KEY, injuryTag, playerInjury, playerNews } from "../engine/index.js";
 
 /* Per-viewer memory of which reports you have opened - a convenience, not state anybody
  * else needs, so it lives in this browser and nowhere else. Every access is guarded: a
@@ -80,7 +82,8 @@ export function useInjuryNotes(state, player) {
   const [open, setOpen] = useState(false);
   const info = playerInjury(state, player);
   const news = playerNews(state, player);
-  if (!info && !news) return { tag: null, report: null };
+  const pill = injuryTag(state, player);
+  if (!info && !news && !pill) return { tag: null, report: null };
 
   const leagueId = (state._meta && state._meta.leagueId) || "";
   /* Two "seen" marks, because the two halves change on their own clocks: the report by
@@ -100,11 +103,7 @@ export function useInjuryNotes(state, player) {
 
   const tag = (
     <>
-      {info && info.pill ? (
-        <span className={"pp-inj-pill pp-inj-" + info.pill.toLowerCase()} title={info.status + (info.lastWeek ? " (last week)" : "")}>
-          {info.pill}
-        </span>
-      ) : null}
+      <InjuryPill tag={pill} />
       <button
         type="button"
         className={"pp-inj-pad" + (open ? " open" : "")}
@@ -119,8 +118,50 @@ export function useInjuryNotes(state, player) {
     </>
   );
 
-  const report = open ? <InjuryReport info={info} news={news} /> : null;
+  const report = open ? <InjuryReport info={info} news={news} pill={pill} /> : null;
   return { tag, report };
+}
+
+/** The pill alone - for rows that show no notepad (the Roster Grid). */
+export function InjuryPill({ tag }) {
+  if (!tag) return null;
+  return (
+    <span className={"pp-inj-pill pp-inj-" + tag.pill.toLowerCase()} title={tag.status + (tag.source === "news" ? " (injury news)" : " (NFL injury report)")}>
+      {tag.pill}
+    </span>
+  );
+}
+
+/**
+ * Everything known about a player's injury, always open - the player sheet's section
+ * (Scott, 2026-12-20: the sheet "should also have injury information in there as well as
+ * the notepad"). Nothing at all when he is on no report and no news.
+ */
+export function InjuryPanel({ state, player }) {
+  const info = playerInjury(state, player);
+  const news = playerNews(state, player);
+  const pill = injuryTag(state, player);
+  if (!info && !news && !pill) return null;
+  return (
+    <div className="pp-inj-panel">
+      <div className="pp-inj-panel-head">
+        <span className="pp-inj-label">Injury</span>
+        <InjuryPill tag={pill} />
+      </div>
+      <InjuryReport info={info} news={news} pill={pill} />
+    </div>
+  );
+}
+
+/* Which source set the pill, so a manager can always check it. */
+function PillSource({ pill }) {
+  if (!pill) return null;
+  return (
+    <div className="pp-inj-source">
+      {pill.pill} {pill.source === "news" ? "- from the injury news, the newest word on him" : "- from the NFL injury report"}
+      {pill.status === "Out" || pill.status === "Doubtful" ? " - not dealt while it stands" : ""}
+    </div>
+  );
 }
 
 function reportWhen(info) {
@@ -156,19 +197,21 @@ function NewsNote({ news }) {
   );
 }
 
-function InjuryReport({ info, news }) {
+function InjuryReport({ info, news, pill }) {
   if (!info) {
     return (
       <div className="pp-inj-report">
+        <PillSource pill={pill} />
         <div className="pp-inj-head">
           <span className="pp-inj-when">Not on the NFL's injury report</span>
         </div>
-        <NewsNote news={news} />
+        {news ? <NewsNote news={news} /> : null}
       </div>
     );
   }
   return (
     <div className="pp-inj-report">
+      <PillSource pill={pill} />
       <div className="pp-inj-head">
         <span className="pp-inj-what">{info.injury || "Injury not given"}</span>
         <span className="pp-inj-when">{reportWhen(info)}</span>

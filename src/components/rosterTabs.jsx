@@ -19,7 +19,8 @@ import {
   isPlayerAvailable,
   playerSeasonAverage,
   playerWeekLine,
-  playerInjury,
+  heldOutByInjury,
+  injuryTag,
   playerWeekPoints,
   shortPlayerName,
   teamPeriodScore,
@@ -27,7 +28,7 @@ import {
 import { EmptyState, PositionCard, statLineText } from "./atoms.jsx";
 import { PlayerIdLine, PlayerName, PointsColumn, TeamRosterBlock, liveGameText, slotMetaLine } from "./roster.jsx";
 import { usePlayerChatter } from "./chat.jsx";
-import { useInjuryNotes } from "./injury.jsx";
+import { InjuryPill, useInjuryNotes } from "./injury.jsx";
 import { TxLines } from "./activity.jsx";
 import { isPastWeek } from "./pastWeek.js";
 import { moveChip, weekMoves } from "./weekMoves.js";
@@ -162,7 +163,7 @@ function GridCell({ state, team, slot, pid, bench, showStats, filter, isMine, mo
   const dim = filter !== "ALL" && !hit;
   const cls = "pp-grid-cell" + (isMine ? " pp-grid-mine" : "") + (hit ? " pp-grid-hit" : "") + (dim ? " pp-grid-dim" : "");
   if (!player) return <td className={cls}><span className="pp-grid-empty">-</span></td>;
-  const injury = playerInjury(state, player);
+  const injury = injuryTag(state, player);
   const pts = gridPoints(state, team, slot, player, bench, showStats);
   const tag = gridMoveTag(move, player);
   /* OQ-42: a live, unofficial number - starter or bench - says LIVE, like the Full Rosters row. */
@@ -176,9 +177,7 @@ function GridCell({ state, team, slot, pid, bench, showStats, filter, isMine, mo
           <span className="pp-player-tap" role="button" tabIndex={0} onClick={openSheet}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") openSheet(e); }}>{shortPlayerName(player.name)}</span>
         ) : <span>{shortPlayerName(player.name)}</span>}
-        {injury && injury.pill ? (
-          <span className={"pp-inj-pill pp-inj-" + injury.pill.toLowerCase()} title={injury.status}>{injury.pill}</span>
-        ) : null}
+        <InjuryPill tag={injury} />
       </div>
       <PlayerIdLine player={player} state={state} />
       {tag ? <span className={"pp-tx-tag pp-grid-tag " + tag.cls}>{tag.label}</span> : null}
@@ -296,8 +295,16 @@ export function FreeAgentsTab({ state }) {
      * finally answers "who is unavailable this week" rather than "who did somebody
      * remember to flag". */
     list = pool.filter((p) => p.status === "BYE" || isOnByeThisWeek(state, p));
-  } else if (tab === "IR" || tab === "OUT") {
+  } else if (tab === "IR") {
     list = pool.filter((p) => p.status === tab);
+  } else if (tab === "OUT") {
+    /* OQ-53 (Scott, 2026-12-20): a free agent the injury pill keeps out of the deal is
+     * listed here too, so nobody wonders where he went. A player on a bye stays on BYE. */
+    list = pool.filter(
+      (p) =>
+        p.status === "OUT" ||
+        (p.status === "Active" && !rostered.has(p.id) && !isOnByeThisWeek(state, p) && heldOutByInjury(state, p))
+    );
   } else {
     /* A player on a bye is NOT a free agent at his position, because no redraw or steal can
      * reach him. Listing him here would be the screen offering something the rules refuse. */
@@ -346,7 +353,14 @@ function FreeAgentRow({ state, p }) {
   /* A player the SCHEDULE has sitting out is still "Active" - nothing wrote a status on
    * him - so he would otherwise appear in the BYE list with no tag, looking like an
    * ordinary free agent who had wandered in. */
-  const status = p.status !== "Active" ? p.status : isOnByeThisWeek(state, p) ? "BYE" : null;
+  const status =
+    p.status !== "Active"
+      ? p.status
+      : isOnByeThisWeek(state, p)
+        ? "BYE"
+        : heldOutByInjury(state, p) // OQ-53: his OUT or DOUBT pill keeps him out of the deal
+          ? "NOT DEALT"
+          : null;
   return (
     <div className="pp-roster-slot">
       <PositionCard slot={p.position} position={p.position} />

@@ -2576,3 +2576,13 @@ the bracket went live.
   (no typing; admins still can). `createLeague` takes `scoring` for both poker games,
   checked by the same `cleanScoring` as `setScoring`. The scoring boxes are one component,
   `src/components/scoringFields.jsx`, shared by the create screen and the Commish tab.
+
+## One injury pill, and the deal follows it (2026-12-20, OQ-53)
+
+A rules change. `isPlayerAvailable` now also asks `heldOutByInjury`: an OUT or DOUBT pill,
+where the pill (`injuryTag`) is the player's newest tag from the official report or the
+injury news. It covers the deal, steals, redraws and the free-agent list. The pool refresh
+no longer maps INA (game-day inactive) to OUT. `dealRosters` puts the injured back in at a
+position too thin to deal without them. The artifact never read an injury report, and
+parity states carry none, so `tests/parity.test.js` did not move. Scott asked that Kyle
+be told it may need reverting - OQ-53.

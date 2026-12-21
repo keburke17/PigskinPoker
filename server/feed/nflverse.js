@@ -105,7 +105,15 @@ export const POOL_DEPTH = { QB: 1, RB: 2, WR: 2, TE: 1 };
  *
  * Anything unrecognised maps to Active on purpose. A status nflverse adds later must not
  * silently bench a starter - a player wrongly OUT is a hole in the deal, and a player
- * wrongly Active is a bad week the commissioner can see and fix. */
+ * wrongly Active is a bad week the commissioner can see and fix.
+ *
+ * INA IS ACTIVE SINCE 2026-12-20 (OQ-53, Scott). INA is GAME-DAY INACTIVE: he was on the
+ * team and did not dress for that one game. It used to be OUT, and since the newest week
+ * in the file at a Tuesday deal is LAST week's, a player who sat out one game was kept
+ * out of the next whole week. Jahmyr Gibbs, inactive in week 14 and playing in week 15,
+ * sat on the OUT tab all of week 15; in weeks 5-14 of 2026, 172 of 521 inactive skill
+ * players dressed the very next week. Whether a hurt player is dealt is now the injury
+ * pill's question (`injuryTag`, src/engine/injuries.js), not this file's. */
 export const ROSTER_STATUS = {
   ACT: "Active",
   RES: "IR",
@@ -113,7 +121,7 @@ export const ROSTER_STATUS = {
   CUT: "OUT",
   RET: "OUT",
   EXE: "OUT",
-  INA: "OUT",
+  INA: "Active",
   TRD: "OUT",
   TRC: "OUT",
 };
