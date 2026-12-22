@@ -33,6 +33,11 @@ describe("parsePath", () => {
     expect(parsePath("/l/abc/not-a-tab").tab).toBe(DEFAULT_TAB);
   });
 
+  it("reads Beat the Champ, the homepage's quick game, and builds it back", () => {
+    expect(parsePath("/beat-the-champ")).toEqual({ name: "champ" });
+    expect(buildPath({ name: "champ" })).toBe("/beat-the-champ");
+  });
+
   it("reads the site-admin screen, which is not inside a league", () => {
     /* /admin edits `player_pool`, which every league is copied from - so hanging it off
      * a league id would be a lie about what it changes (issue #40). Anyone may type the

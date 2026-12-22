@@ -73,6 +73,14 @@ describe("the client bundle", () => {
     expect(realish).toEqual([]);
   });
 
+  it("keeps Beat the Champ's 700KB of games out of the main file", () => {
+    // Fetched when somebody presses PLAY (src/components/beatChamp.jsx). A plain import
+    // would put it on every homepage visit.
+    const holding = fs.readdirSync(DIST).filter((f) => f.endsWith(".js") && fs.readFileSync(path.join(DIST, f), "utf8").includes("Steve Beuerlein"));
+    expect(holding.length).toBe(1);
+    expect(holding[0]).toMatch(/^games-/);
+  });
+
   it("src/ contains no import of the server directory", () => {
     const offenders = [];
     const walk = (dir) => {

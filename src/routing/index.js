@@ -13,7 +13,9 @@
  *   /admin                   the site admins' console - NOT inside a league (issue #40):
  *                            /admin/problems, /admin/coaches, /admin/l/<leagueId>
  *
- * That is five shapes and no nesting. `/admin` sits outside `/l/` deliberately: the head
+ *   /beat-the-champ          the homepage's quick game - no sign-in, no league
+ *
+ * That is six shapes and no nesting. `/admin` sits outside `/l/` deliberately: the head
  * coaches are one list shared by every league, so hanging it off a league id would be a
  * lie about what it edits. It is a route rather than a tab for the same reason, even
  * though the app draws a nav pill for it. A router that also does data loading, lazy routes
@@ -59,6 +61,8 @@ export function parsePath(pathname) {
     return { name: "admin" };
   }
 
+  if (parts[0] === "beat-the-champ") return { name: "champ" };
+
   if (parts[0] === "join") {
     // The code may legitimately be absent - /join is still the redeem screen, just with
     // an empty box.
@@ -84,6 +88,7 @@ export function buildPath(route) {
     if (route.section === "problems" || route.section === "coaches" || route.section === "overview" || route.section === "people" || route.section === "feedback" || route.section === "copies" || route.section === "chat" || route.section === "usage" || route.section === "traffic") return "/admin/" + route.section;
     return "/admin";
   }
+  if (route.name === "champ") return "/beat-the-champ";
   if (route.name === "join") return route.code ? "/join/" + encodeURIComponent(route.code) : "/join";
   if (route.name === "league") {
     const tab = route.tab && route.tab !== DEFAULT_TAB ? "/" + route.tab : "";

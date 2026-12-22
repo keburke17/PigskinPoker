@@ -22,6 +22,7 @@ import { viewLeagueId } from "./storage/types.js";
 import { useRoute } from "./routing/useRoute.js";
 import { DEFAULT_TAB } from "./routing/index.js";
 import { LandingScreen } from "./components/LandingScreen.jsx";
+import { BeatTheChamp } from "./components/beatChamp.jsx";
 import { FeedbackButton } from "./components/feedback.jsx";
 import { previewVisitorId } from "./storage/previews.js";
 import { pageOfRoute, sourceOf } from "./storage/traffic.js";
@@ -111,7 +112,8 @@ export default function App() {
   /* An old copy of the site kept by a phone reloads itself onto the new one when it
    * comes back into view - but never with a save still on its way (Scott, 2026-11-05,
    * "I still see Log Out until I refresh"). src/hooks/useFreshVersion.js. */
-  useFreshVersion(() => saveState.status !== "saving" && saveState.status !== "error");
+  /* Nor in the middle of a Beat the Champ game, which lives only on the page. */
+  useFreshVersion(() => saveState.status !== "saving" && saveState.status !== "error" && route.name !== "champ");
 
   /* OQ-37: a Last Digit game's NFL scores, read only inside one and only once somebody is
    * signed in to it. Up here with the other hooks because the render below returns early. */
@@ -634,6 +636,12 @@ export default function App() {
     );
   }
 
+  /* BEAT THE CHAMP (Scott, 2026-12-22): the homepage's quick game. Nobody has to sign in,
+   * so it comes before every sign-in and name question. */
+  if (route.name === "champ") {
+    return <BeatTheChamp onHome={() => go({ name: "landing" })} />;
+  }
+
   /* My Account, from the initials on the homepage or from Settings inside a league. */
   const myAccountSheet = accountOpen && account ? (
     <MyAccount
@@ -701,6 +709,7 @@ export default function App() {
           adminFeedback={adminFeedback}
           onOpenAdmin={() => go({ name: "admin" })}
           /* The game previews (Scott, 2026-12-20): every open counted, signed out too. */
+          onPlayChamp={() => go({ name: "champ" })}
           onPreviewOpened={store.previewOpened ? (game) => { store.previewOpened(game, previewVisitorId()); } : null}
           /* "Notify me when it opens" on a closed game (2026-12-20). */
           onNotifyMe={account && profile ? () => saveMyProfile({ newsEmails: true }) : null}

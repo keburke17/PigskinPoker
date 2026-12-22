@@ -23,6 +23,7 @@ import { ScoringFields, scoringToSave } from "./scoringFields.jsx";
 import { StandingsLadderPicker, ladderPayload, ladderProblem } from "./standingsLadder.jsx";
 import { PlayoffPicker, startingFormat } from "./playoffPicker.jsx";
 import { GamePreview } from "./gamePreview.jsx";
+import { ChampCard } from "./beatChamp.jsx";
 import { CP } from "../engine/constants.js";
 import { ChevronIcon, GAMES, GameIcon, TitleBall, accentForGame, badgeTone, iconForGame } from "./games.jsx";
 import { gameName, leagueStatus, leagueSubtitle } from "./homeStatus.js";
@@ -52,6 +53,7 @@ export function LandingScreen({
   feedback = null,
   onOpenAdmin,
   onPreviewOpened = null,
+  onPlayChamp = null,
   onNotifyMe = null,
   loadStartWeeks,
   loadRenewal = null,
@@ -285,6 +287,10 @@ export function LandingScreen({
             </button>
           </section>
         )}
+
+        {/* BEAT THE CHAMP (Scott, 2026-12-22): something to play with no league and no
+          * sign-in. First thing a visitor sees; under your own leagues once you have some. */}
+        {!mode && onPlayChamp ? <ChampCard onPlay={onPlayChamp} /> : null}
 
         {!signedIn && !mode && (
           <div className="pp-card">
