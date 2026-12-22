@@ -643,6 +643,8 @@ export function createSupabaseStore(config) {
     finishChampHand: (handId, moves) => callOpen("finishChampHand", { handId, moves }, 10000),
     setChampName: (name) => callOpen("setChampName", { name }, 10000),
     claimChampHands: (handIds) => callOpen("claimChampHands", { handIds }, 10000),
+    adminChampNames: (query = "") => callWithAccount("adminChampNames", { query }),
+    adminRemoveChampName: (name, allow = false) => callWithAccount("adminRemoveChampName", { name, allow }),
     adminTraffic: () => callWithAccount("adminTraffic", {}),
     adminFeedback: (show = "new") => callWithAccount("adminFeedback", { show }),
     adminSavedCopies: (query = "") => callWithAccount("adminSavedCopies", { query }),

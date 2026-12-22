@@ -25,7 +25,7 @@ import { TitleBall } from "./games.jsx";
 import { ChatReportsPanel } from "./chat.jsx";
 import { UsagePanel } from "./adminUsage.jsx";
 import { TrafficPanel } from "./adminTraffic.jsx";
-import { AdminLeague, FeedbackPanel, LeaguesPanel, SavedCopiesPanel, OverviewPanel, PeoplePanel, ProblemsPanel } from "./adminConsole.jsx";
+import { AdminLeague, FeedbackPanel, LeaguesPanel, SavedCopiesPanel, UsernamesPanel, OverviewPanel, PeoplePanel, ProblemsPanel } from "./adminConsole.jsx";
 
 function CoachRow({ row, onSave, busy }) {
   const [editing, setEditing] = useState(false);
@@ -152,6 +152,8 @@ const SECTIONS = [
   { key: "feedback", label: "Feedback" },
   /* OQ-49: chat messages a member reported. */
   { key: "chat", label: "Chat Reports" },
+  /* 2026-12-22: Beat the Champ's leaderboard names. */
+  { key: "usernames", label: "Usernames" },
   { key: "problems", label: "Problems" },
   { key: "copies", label: "Saved Copies" },
   { key: "coaches", label: "Head Coaches" },
@@ -292,6 +294,8 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
             <FeedbackPanel store={store} onOpen={openLeague} onCount={setFeedbackNow} />
           ) : section === "chat" && store ? (
             <ChatReportsPanel store={store} onOpen={openLeague} onCount={setChatNow} />
+          ) : section === "usernames" && store ? (
+            <UsernamesPanel store={store} />
           ) : section === "copies" && store ? (
             <SavedCopiesPanel store={store} onOpen={openLeague} />
           ) : section === "problems" && store ? (

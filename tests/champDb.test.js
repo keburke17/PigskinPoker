@@ -29,8 +29,8 @@ async function setup() {
   if (!env.url || !env.secret) { skipReason = "local Supabase env incomplete"; return; }
   db = createClient(env.url, env.secret, { auth: { persistSession: false } });
   anon = createClient(env.url, env.publishable, { auth: { persistSession: false } });
-  const { error } = await db.from("champ_all_time").select("user_id").limit(1);
-  if (error) { skipReason = "the champ_all_time table is missing - run `npm run dev` or `npm run db:reset`"; return; }
+  const { error } = await db.from("champ_removed_names").select("name").limit(1);
+  if (error) { skipReason = "the champ_removed_names table is missing - run `npm run dev` or `npm run db:reset`"; return; }
   available = true;
 }
 await setup();
@@ -59,11 +59,13 @@ async function person(first, last, named = true) {
 async function clear() {
   await db.from("champ_hands").delete().not("id", "is", null);
   await db.from("champ_daily").delete().not("user_id", "is", null);
+  await db.from("champ_removed_names").delete().not("name", "is", null);
   for (const t of ["champ_bests", "champ_all_time", "champ_names"]) await db.from(t).delete().not("user_id", "is", null);
 }
 afterAll(async () => {
   if (!available) return;
   await clear();
+  await db.from("site_admins").delete().eq("email", "champ-admin@example.test");
   await Promise.all(createdUserIds.map((id) => db.auth.admin.deleteUser(id).catch(() => {})));
 });
 
@@ -291,6 +293,32 @@ gate()("Beat the Champ: the leaderboard", () => {
     expect((await board(null, { top: 1 })).allTime).toEqual([]);
   });
 
+  it("a site admin takes a username down for good, keeps the scores, and can allow it again; nobody else can", async () => {
+    const [mike, boss] = [await person("Mike", "Rogers"), await person("Admin", "Person", false)];
+    await db.from("site_admins").upsert({ email: "champ-admin@example.test", note: "test" }, { onConflict: "email" });
+    const h = await dealt();
+    await finish(h, mike);
+    const list = (who, query) => champ.adminChampNames(db, { accountToken: who?.token, query });
+    const remove = (who, name, allow) => champ.adminRemoveChampName(db, { accountToken: who?.token, name, allow });
+    for (const who of [mike, null]) {
+      expect((await list(who)).status).toBe(403);
+      expect((await remove(who, "MikeRogers")).status).toBe(403);
+    }
+    expect((await list(boss, "rog")).body.names).toEqual([expect.objectContaining({ name: "MikeRogers", score: h.score })]);
+    expect((await list(boss, "M_ke")).body.names).toEqual([]);
+
+    expect((await remove(boss, "MikeRogers")).status).toBe(200);
+    expect(await board(mike)).toMatchObject({ today: [], allTime: [], name: null, waiting: h.score, best: { score: h.score } });
+    expect((await list(boss)).body).toMatchObject({ names: [], removed: [{ name: "MikeRogers", by: "champ-admin@example.test" }] });
+    const pick = (name) => champ.setChampName(db, { accountToken: mike.token, name });
+    expect((await pick("mike_rogers")).status).toBe(400);
+    expect((await pick("Big Mike")).status).toBe(200);
+    expect((await board()).today.map((r) => [r.name, r.score])).toEqual([["Big Mike", h.score]]);
+
+    expect((await remove(boss, "MikeRogers", true)).status).toBe(200);
+    expect((await pick("MikeRogers")).status).toBe(200);
+  });
+
   it("clears hands a month old and leaves the board and the best alone", async () => {
     const mike = await person("Mike", "Rogers");
     await finish(await dealt(), mike);
@@ -304,7 +332,7 @@ gate()("Beat the Champ: the leaderboard", () => {
     const mike = await person("Mike", "Rogers");
     await finish(await dealt(), mike);
     for (const c of [anon, mike.client]) {
-      for (const t of ["champ_hands", "champ_daily", "champ_bests", "champ_names", "champ_all_time", "champ_daily_named", "champ_all_time_named"]) {
+      for (const t of ["champ_hands", "champ_daily", "champ_bests", "champ_names", "champ_all_time", "champ_removed_names", "champ_daily_named", "champ_all_time_named"]) {
         const { data: rows, error } = await c.from(t).select("*");
         expect(error ? 0 : rows.length).toBe(0);
       }

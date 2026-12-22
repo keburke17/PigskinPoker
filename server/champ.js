@@ -19,13 +19,13 @@
  * one - so the first time, picking it is the posting.
  */
 
-import { verifyAccount } from "./auth.js";
+import { AUTH_ERRORS, verifyAccount, verifySiteAdmin } from "./auth.js";
 import data from "../src/champ/games.js";
 import { buildPool, deal, gameFromIds, redraw, replay, steal } from "../src/champ/engine.js";
 import { ALL_TIME_SIZE, BOARD_SIZE, dayBefore, lineupOf } from "../src/champ/board.js";
 import { dayOf } from "../src/storage/traffic.js";
 import { VISITOR_RE } from "../src/storage/previews.js";
-import { checkUsername } from "../src/champ/username.js";
+import { checkUsername, usernameKey } from "../src/champ/username.js";
 
 const fail = (status, error) => ({ status, body: { ok: false, error } });
 const good = (body = {}) => ({ status: 200, body: { ok: true, ...body } });
@@ -219,11 +219,58 @@ export async function setChampName(db, { accountToken, name, now = Date.now() })
   if (!user) return fail(401, "Sign in first.");
   const ok = checkUsername(name);
   if (ok.error) return fail(400, ok.error);
+  const removed = await db.from("champ_removed_names").select("name_key").eq("name_key", ok.key).maybeSingle();
+  if (removed.error) return fail(500, removed.error.message);
+  if (removed.data) return fail(400, "That one is not available. Try another.");
   const { error } = await db.from("champ_names").upsert(
     { user_id: user.id, name: ok.name, name_key: ok.key, updated_at: new Date(now).toISOString() }, { onConflict: "user_id" });
   if (error?.code === "23505") return fail(409, "Somebody already has that one. Try another.");
   if (error) return fail(500, error.message);
   return good({ name: ok.name });
+}
+
+/* ---------------------------------------------------------------------------
+ * The admin console's Usernames tab (Scott, 2026-12-22), for the one the word list misses.
+ * ------------------------------------------------------------------------- */
+const refuse = () => fail(AUTH_ERRORS.notSiteAdmin.status, AUTH_ERRORS.notSiteAdmin.error);
+const ADMIN_LIST = 200;
+
+/** Every name on a board, best score first, and the ones removed. */
+export async function adminChampNames(db, { accountToken, query = "" }) {
+  if (!(await verifySiteAdmin(db, accountToken))) return refuse();
+  /* Only what a username can hold; `_` would otherwise match any letter. */
+  const asked = String(query ?? "").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/_/g, "\\_");
+  let q = db.from("champ_all_time_named").select("name, score, scored_at", { count: "exact" });
+  if (asked) q = q.ilike("name", "%" + asked + "%");
+  const [names, removed] = await Promise.all([
+    q.order("score", { ascending: false }).order("scored_at").limit(ADMIN_LIST),
+    db.from("champ_removed_names").select("name, removed_by, removed_at").order("removed_at", { ascending: false }).limit(ADMIN_LIST),
+  ]);
+  const error = names.error ?? removed.error;
+  if (error) return fail(500, error.message);
+  return good({
+    total: names.count ?? names.data.length,
+    names: names.data.map((r) => ({ name: r.name, score: Number(r.score), at: r.scored_at })),
+    removed: removed.data.map((r) => ({ name: r.name, by: r.removed_by, at: r.removed_at })),
+  });
+}
+
+/** Take a name off every board and keep it from being picked - or, `allow`, let it be. */
+export async function adminRemoveChampName(db, { accountToken, name, allow = false, now = Date.now() }) {
+  const admin = await verifySiteAdmin(db, accountToken);
+  if (!admin) return refuse();
+  const key = usernameKey(String(name ?? ""));
+  if (!key) return fail(400, "Which username?");
+  if (allow) {
+    const { error } = await db.from("champ_removed_names").delete().eq("name_key", key);
+    return error ? fail(500, error.message) : good();
+  }
+  /* Kept from being picked first, so its owner cannot take it back in between. */
+  const block = await db.from("champ_removed_names").upsert(
+    { name_key: key, name: String(name), removed_by: admin.email ?? null, removed_at: new Date(now).toISOString() }, { onConflict: "name_key" });
+  if (block.error) return fail(500, block.error.message);
+  const { error } = await db.from("champ_names").delete().eq("name_key", key);
+  return error ? fail(500, error.message) : good();
 }
 
 /**

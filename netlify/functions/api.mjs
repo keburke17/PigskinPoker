@@ -89,7 +89,7 @@ const ROUTES = {
   /* The site's traffic (Scott, 2026-12-20). pageViewed is the other route with no sign-in:
    * the homepage's visitors mostly have no account. One row to a server-only counter. */
   pageViewed: (db, p) => traffic.logPageView(db, { page: p.page, leagueId: p.leagueId, visitor: p.visitor, source: p.source, accountToken: p.accountToken }),
-  /* Beat the Champ (Scott, 2026-12-22). All but the last two work with no sign-in, like the two
+  /* Beat the Champ (Scott, 2026-12-22). All but setChampName and claimChampHands work with no sign-in, like the two
    * counters above: most people who play have no account. They write one row to a
    * server-only table, and none of them accepts a score - server/champ.js deals, draws and
    * scores. `now` and `rng` are never taken from the browser. */
@@ -99,6 +99,8 @@ const ROUTES = {
   finishChampHand: (db, p) => champ.finishChampHand(db, { handId: p.handId, moves: p.moves, accountToken: p.accountToken }),
   setChampName: (db, p) => champ.setChampName(db, { accountToken: p.accountToken, name: p.name }),
   claimChampHands: (db, p) => champ.claimChampHands(db, { accountToken: p.accountToken, handIds: p.handIds }),
+  adminChampNames: (db, p) => champ.adminChampNames(db, { accountToken: p.accountToken, query: p.query }),
+  adminRemoveChampName: (db, p) => champ.adminRemoveChampName(db, { accountToken: p.accountToken, name: p.name, allow: p.allow === true }),
   adminTraffic: (db, p) => traffic.adminTraffic(db, { accountToken: p.accountToken }),
   adminFeedback: (db, p) => feedback.adminFeedback(db, { accountToken: p.accountToken, show: p.show }),
   adminSavedCopies: (db, p) => safetyNet.adminSavedCopies(db, { accountToken: p.accountToken, query: p.query }),
