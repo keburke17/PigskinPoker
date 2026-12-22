@@ -2,6 +2,7 @@
  * Pure, and without the games, so the homepage can use it for nothing. */
 
 export const BOARD_SIZE = 100;
+export const ALL_TIME_SIZE = 10;
 
 /** Five starters as the board keeps them: names, not places in a list that may change. */
 export const lineupOf = (five) => five.map((c) => ({ n: c.name, y: c.season, pts: c.pts }));

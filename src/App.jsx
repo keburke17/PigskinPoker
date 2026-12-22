@@ -688,9 +688,8 @@ export default function App() {
   /* BEAT THE CHAMP (Scott, 2026-12-22): the homepage's quick game. Nobody has to sign in,
    * so it comes before the homepage's own questions. */
   if (route.name === "champ") {
-    /* A name goes on the leaderboard, so somebody just signed in is asked theirs first -
-     * the same first screen as everywhere else. */
-    if (needName) return <div className={"pp-root" + HOME_THEME}>{nameScreen()}</div>;
+    /* Not even who you are: the board has usernames of its own, and the homepage asks a
+     * new account its name when they get there. */
     return (
       <BeatTheChamp
         store={store}

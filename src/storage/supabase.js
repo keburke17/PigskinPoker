@@ -641,6 +641,7 @@ export function createSupabaseStore(config) {
     dealChampHand: (hand) => callOpen("dealChampHand", hand, 2500),
     redrawChampCard: (move) => callOpen("redrawChampCard", move),
     finishChampHand: (handId, moves) => callOpen("finishChampHand", { handId, moves }, 10000),
+    setChampName: (name) => callOpen("setChampName", { name }, 10000),
     claimChampHands: (handIds) => callOpen("claimChampHands", { handIds }, 10000),
     adminTraffic: () => callWithAccount("adminTraffic", {}),
     adminFeedback: (show = "new") => callWithAccount("adminFeedback", { show }),

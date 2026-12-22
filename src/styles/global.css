@@ -2378,3 +2378,8 @@ body:has(> #root > .btc){ margin:0; background:#0a0b0d; }
 .btc-sign .btc-bad{ margin:8px 0 0; color:var(--btc-red); }
 .btc-sign .btc-btn{ width:100%; margin-top:10px; }
 .btc [hidden]{ display:none; }
+.btc-tabs{ display:flex; gap:4px; margin-top:14px; padding:4px; background:var(--btc-s); border-radius:10px; }
+.btc-tabs button{ flex:1; min-height:44px; font:600 16px/1 inherit; font-family:inherit; color:var(--btc-dim); background:none; border:0; border-radius:8px; cursor:pointer; }
+.btc-tabs button[aria-pressed="true"]{ color:var(--btc-ink); background:#26282d; }
+.btc-tabs button:focus-visible{ outline:3px solid var(--btc-g); outline-offset:1px; }
+.btc-sub b{ color:var(--btc-ink); }

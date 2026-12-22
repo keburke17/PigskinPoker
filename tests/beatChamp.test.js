@@ -18,6 +18,7 @@ import {
   saveWaitingHands,
 } from "../src/storage/champRecord.js";
 import { dayBefore, lineupWords, untilReset } from "../src/champ/board.js";
+import { checkUsername, usernameKey } from "../src/champ/username.js";
 import { TrophyCase } from "../src/components/offseason.jsx";
 import { BeatTheChamp, ChampCard, boardWords, champBestLine } from "../src/components/beatChamp.jsx";
 import { LandingScreen } from "../src/components/LandingScreen.jsx";
@@ -329,5 +330,29 @@ describe("the leaderboard's half of the rules", () => {
     const draw = (champ) => renderToStaticMarkup(React.createElement(TrophyCase, { trophies: [], stats: null, champ }));
     expect(draw({ score: 118, win: true, lineup: [{ n: "Josh Allen", y: 2024, pts: 30 }] })).toContain("Personal best: 118.0");
     expect(draw(null)).not.toContain("Personal best");
+  });
+});
+
+describe("usernames on the leaderboard", () => {
+  const ok = (n) => !checkUsername(n).error;
+
+  it("takes ordinary names, including ones with a rude word's letters in them", () => {
+    const fine = ["SteveSmith89", "Big Mike", "TD_Machine", "Hancock", "Bass Player", "Dickerson29", "Vandyke", "Peacock", "Titans4Life",
+      "Mississippi", "Class of 99", "Nigel", "Night Owl", "Essex", "Shell", "Scrappy", "Raccoon", "Josh Ito", "Cumberland", "Grape Ape",
+      "Assassin", "Analyst", "Hoosier", "49ers Fan", "Fagan", "Spicy Wings", "Cocktail", "Dolphins", "A1 Sauce", "Swank", "Therapist1"];
+    expect(fine.filter((n) => !ok(n))).toEqual([]);
+  });
+
+  it("refuses swearing and slurs, whole, buried, spaced out, stretched or in numbers", () => {
+    const enc = ["ZnVjaw", "RnVja0Zhbg", "ZnV1dXVjaw", "Zl91X2Nfaw", "Zl91IGNr", "c2gxdA", "U0gxVEhlYWQ", "YjF0Y2g", "QmlnQXNzQm9i", "YTU1aG9sZQ", "YSBz IHM",
+      "RGljayBQaWM", "bjFnZ2E", "TklHR0E5OQ", "QmlnRmFnQm9i", "ZmE5OTB0", "UmV0YXJkMQ", "czF1dA", "RGFtbiBTb24", "S0tLIEZhbg", "UHVzc3lDYXQ", "aGl0bGVyODg", "VGl0cyBNY0dlZQ"];
+    const rude = enc.map((s) => Buffer.from(s, "base64").toString("utf8"));
+    expect(rude.filter(ok)).toEqual([]);
+  });
+
+  it("holds the length, the characters and the names that would pass for ours", () => {
+    for (const n of ["", "ab", "a_-", "123456", "sixteen letters!", "abcdefghijklmnop", "hi@there.com", "<b>bob</b>", "The Champ", "Admin", "Week2Week", null]) expect(ok(n)).toBe(false);
+    expect(checkUsername("  Big   Mike ")).toEqual({ name: "Big Mike", key: "bigmike" });
+    expect(usernameKey("Steve_99")).toBe(usernameKey("steve 99"));
   });
 });

@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CP } from "../engine/constants.js";
 import { lineupWords, untilReset } from "../champ/board.js";
+import { USERNAME_MAX, USERNAME_MIN, checkUsername } from "../champ/username.js";
 import { CrestLogo } from "./games.jsx";
 import {
   POSITIONS, SLOTS, STARTERS, STEP,
@@ -213,10 +214,61 @@ function Rules({ onClose }) {
 
 /* ----------------------------------------------------------------- the leaderboard -- */
 
+const boardDate = (day) => new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+function Rows({ rows, dated = false }) {
+  return (
+    <ol className="btc-board">
+      {rows.map((r) => (
+        <li key={r.place} className={r.me ? "me" : ""}>
+          <i>{r.place}</i>
+          <span>
+            <b>{r.name}</b>{r.me ? " (you)" : ""}{r.sweep ? <em> Clean sweep</em> : null}
+            <small>{lineupWords(r.lineup)}{dated && r.day ? <><br />{boardDate(r.day)}</> : null}</small>
+          </span>
+          <strong>{pts(r.score)}</strong>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/* Pick a username, or change it (Scott, 2026-12-22): "Steve S." could be anybody. */
+function UsernameForm({ store, waiting, current = "", onDone, onClose = null }) {
+  const [name, setName] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const save = async (e) => {
+    e.preventDefault();
+    const ok = checkUsername(name);
+    if (ok.error) { setError(ok.error); return; }
+    setBusy(true);
+    setError(null);
+    const r = await store.setChampName(ok.name);
+    setBusy(false);
+    if (r?.ok) onDone();
+    else setError(r?.reason === "network" ? "That did not go through. Try again." : r?.message || "Try another.");
+  };
+  return (
+    <form className="btc-sign" onSubmit={save}>
+      <h2>{current ? "Change your username" : "Pick a username to post " + pts(waiting)}</h2>
+      <p>{current ? "Your scores move to the new one." : "It is how you show on the leaderboard, and yours alone."} Letters and numbers, {USERNAME_MIN} to {USERNAME_MAX} characters.</p>
+      <label htmlFor="btc-username">Username</label>
+      <input id="btc-username" type="text" autoComplete="off" autoCapitalize="off" spellCheck="false" maxLength={USERNAME_MAX} value={name}
+        onChange={(e) => { setName(e.target.value); setError(null); }} />
+      {error ? <p className="btc-bad" role="alert">{error}</p> : null}
+      <button type="submit" className="btc-btn btc-go" disabled={!name.trim() || busy}>{busy ? "Saving..." : current ? "Save" : "Post my score"}</button>
+      {onClose ? <button type="button" className="btc-btn" onClick={onClose}>Cancel</button> : null}
+    </form>
+  );
+}
+
 function Board({ store, signedIn, onHome, onPlay }) {
   const [board, setBoard] = useState(null);
   const [failed, setFailed] = useState(false);
   const [left, setLeft] = useState(() => untilReset());
+  const [allTime, setAllTime] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const load = useCallback(() => {
     setFailed(false);
     Promise.resolve(store.champBoard?.(100)).then((r) => { if (r?.ok) setBoard(r); else setFailed(true); });
@@ -232,38 +284,40 @@ function Board({ store, signedIn, onHome, onPlay }) {
     return () => clearInterval(t);
   }, [load]);
 
-  const { today = [], yesterday = [], me = null } = board ?? {};
+  const { today = [], yesterday = [], allTime: ever = [], name = null, waiting = null } = board ?? {};
+  const mine = allTime ? board?.ever : board?.me;
+  const rows = allTime ? ever : today;
   return (
     <>
       <main className="btc-main">
-        <Header onHome={onHome} title="Today's leaderboard" />
-        <p className="btc-sub">Best winning roster today, top 100. Resets in {left}, at midnight Eastern.</p>
-        {yesterday.length ? (
+        <Header onHome={onHome} title="Leaderboard" />
+        {waiting != null ? <UsernameForm store={store} waiting={waiting} onDone={load} /> : null}
+        {renaming ? <UsernameForm store={store} current={name} onDone={() => { setRenaming(false); load(); }} onClose={() => setRenaming(false)} /> : null}
+        <div className="btc-tabs">
+          <button type="button" aria-pressed={!allTime} onClick={() => setAllTime(false)}>Today</button>
+          <button type="button" aria-pressed={allTime} onClick={() => setAllTime(true)}>All time</button>
+        </div>
+        <p className="btc-sub">{allTime
+          ? "The ten best winning scores ever. A spot is yours until somebody beats it."
+          : "Best winning roster today, top 100. Resets in " + left + ", at midnight Eastern."}</p>
+        {!allTime && yesterday.length ? (
           <section className="btc-yesterday" aria-label="Yesterday's top three">
             <h2>Yesterday's top three</h2>
             <ol>
               {yesterday.map((r) => (
-                <li key={r.place}><i>{r.place}</i><b>{r.me ? "You" : r.name}</b><strong>{pts(r.score)}</strong></li>
+                <li key={r.place}><i>{r.place}</i><b>{r.name}{r.me ? " (you)" : ""}</b><strong>{pts(r.score)}</strong></li>
               ))}
             </ol>
           </section>
         ) : null}
-        {me ? <p className="btc-mine">You are number {me.place} today.</p> : null}
+        {mine ? <p className="btc-mine">You are number {mine.place} {allTime ? "all time" : "today"}, with {pts(mine.score)}.</p> : null}
         {failed ? (
           <div className="btc-wait" role="alert"><p>The leaderboard did not load.</p><button type="button" className="btc-btn" onClick={load}>Try again</button></div>
         ) : !board ? <p className="btc-wait" role="status">Loading...</p>
-          : !today.length ? <p className="btc-wait">Nobody has beaten the Champ yet today. Be the first.</p> : (
-            <ol className="btc-board">
-              {today.map((r) => (
-                <li key={r.place} className={r.me ? "me" : ""}>
-                  <i>{r.place}</i>
-                  <span><b>{r.me ? "You" : r.name}</b>{r.sweep ? <em> Clean sweep</em> : null}<small>{lineupWords(r.lineup)}</small></span>
-                  <strong>{pts(r.score)}</strong>
-                </li>
-              ))}
-            </ol>
-          )}
-        {board && !me ? <p className="btc-sub">Beat the Champ to get on it{signedIn ? "" : ", then sign in to post your score"}. Your best win of the day counts.</p> : null}
+          : !rows.length ? <p className="btc-wait">{allTime ? "Nobody is on it yet." : "Nobody has beaten the Champ yet today."} Be the first.</p>
+            : <Rows rows={rows} dated={allTime} />}
+        {board && !mine && waiting == null ? <p className="btc-sub">Beat the Champ to get on it{signedIn ? "" : ", then sign in to post your score"}. Your best win counts.</p> : null}
+        {name && !renaming ? <p className="btc-sub">You post as <b>{name}</b>. <button type="button" className="btc-link" onClick={() => { setRenaming(true); window.scrollTo(0, 0); }}>Change</button></p> : null}
       </main>
       <div className="btc-bar"><div>
         <button type="button" className="btc-btn" onClick={onHome}>Home</button>
@@ -294,10 +348,10 @@ function PostScore({ hand, onSignIn, onHome, onClose }) {
       <div className="btc-sign">
         <h2>{state === "sent" ? "Check your email" : "Sign in to post " + pts(hand.mine)}</h2>
         {state === "sent" ? (
-          <p>We sent a link to <b>{email}</b>. Open it and your score goes on the leaderboard.</p>
+          <p>We sent a link to <b>{email}</b>. Open it, pick a username, and your score goes on the leaderboard.</p>
         ) : (
           <form onSubmit={send}>
-            <p>Type your email and tap the link we send. No password. New here? The same link makes your account. Your name shows as first name and last initial.</p>
+            <p>Type your email and tap the link we send. No password. New here? The same link makes your account. You pick a username next.</p>
             <label htmlFor="btc-email">Email</label>
             <input id="btc-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
             {error ? <p className="btc-bad" role="alert">{error}</p> : null}
@@ -321,7 +375,7 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
   const [handId, setHandId] = useState(null);
   const [moves, setMoves] = useState(NO_MOVES);
   const [busy, setBusy] = useState(false);
-  /* What became of the score: null | "sending" | "failed" | { win, me }. */
+  /* What became of the score: null | "sending" | "failed" | { win, me, name }. */
   const [sent, setSent] = useState(null);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -384,7 +438,7 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
     setSent("sending");
     const r = await store.finishChampHand(id, played);
     if (r?.ok && !signedIn) saveWaitingHands(keepWaiting(readWaitingHands(), { id, mine: result.mine, win: result.win, day: dayOf(new Date().toISOString()) }));
-    if (alive.current) setSent(r?.ok ? { win: r.win, me: r.me ?? null } : "failed");
+    if (alive.current) setSent(r?.ok ? { win: r.win, me: r.me ?? null, name: r.name ?? null } : "failed");
   };
   const finish = () => {
     const next = lockIn(game);
@@ -479,13 +533,14 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
       </>
     );
     if (over) say[1] += boardWords({ sent, result: r, signedIn, handId, boardUp });
-    const post = r.win && handId && !signedIn && sent?.win && onPost;
+    /* Signed out it asks for an email; signed in with no username yet, for that. */
+    const post = r.win && handId && sent?.win && (signedIn ? !sent.name && onBoard : onPost);
     const second = !boardUp || !onBoard ? <button type="button" className="btc-btn" onClick={onHome}>Home</button>
       : r.win && sent === "failed" ? <button type="button" className="btc-btn" onClick={() => send(handId, { ...moves, lineup: r.you.map((c) => c.id) }, r)}>Send score again</button>
         : <button type="button" className="btc-btn" onClick={onBoard}>Leaderboard</button>;
     buttons = over
       ? post
-        ? <><button type="button" className="btc-btn" onClick={again}>Play again</button><button type="button" className="btc-btn btc-go" onClick={() => onPost({ id: handId, mine: r.mine })}>Post my score</button></>
+        ? <><button type="button" className="btc-btn" onClick={again}>Play again</button><button type="button" className="btc-btn btc-go" onClick={() => (signedIn ? onBoard() : onPost({ id: handId, mine: r.mine }))}>Post my score</button></>
         : <>{second}<button type="button" className="btc-btn btc-go" onClick={again}>Play again</button></>
       : <button type="button" className="btc-btn" disabled>Scoring...</button>;
   }

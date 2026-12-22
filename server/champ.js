@@ -13,16 +13,19 @@
  * Dealing, redrawing and finishing need NO sign-in - most players have no account. A
  * finished hand goes on the board when it has an owner: at once if they are signed in,
  * otherwise when they sign in and claim it (`claimChampHands`).
+ *
+ * A USERNAME IS WHAT PUTS YOU ON A BOARD (Scott, 2026-12-22). A win is kept for its owner
+ * either way, but the boards show, and count places among, only people who have picked
+ * one - so the first time, picking it is the posting.
  */
 
 import { verifyAccount } from "./auth.js";
 import data from "../src/champ/games.js";
 import { buildPool, deal, gameFromIds, redraw, replay, steal } from "../src/champ/engine.js";
-import { BOARD_SIZE, dayBefore, lineupOf } from "../src/champ/board.js";
+import { ALL_TIME_SIZE, BOARD_SIZE, dayBefore, lineupOf } from "../src/champ/board.js";
 import { dayOf } from "../src/storage/traffic.js";
 import { VISITOR_RE } from "../src/storage/previews.js";
-import { shortName } from "../src/storage/profile.js";
-import { hasBlockedWord } from "../src/chat/filter.js";
+import { checkUsername } from "../src/champ/username.js";
 
 const fail = (status, error) => ({ status, body: { ok: false, error } });
 const good = (body = {}) => ({ status: 200, body: { ok: true, ...body } });
@@ -134,13 +137,13 @@ export async function finishChampHand(db, { handId, moves, accountToken = null, 
     }
   }
 
-  let me = null;
+  let me = null, name = null;
   if (user) {
     const error = await own(db, hand, user.id);
     if (error) return fail(500, error.message);
-    me = await placeOf(db, dayOf(new Date(now).toISOString()), user.id);
+    [me, name] = await Promise.all([placeOf(db, dayOf(new Date(now).toISOString()), user.id), champNameOf(db, user.id)]);
   }
-  return good({ score: Number(hand.score), win: hand.win, me });
+  return good({ score: Number(hand.score), win: hand.win, me, name });
 }
 
 /**
@@ -163,7 +166,7 @@ export async function claimChampHands(db, { accountToken, handIds, now = Date.no
 }
 
 /* Give a finished hand to a person and count it: their best ever, and - a win - their
- * best of that day. Safe to run twice. Returns an error or null. */
+ * best of that day and their all-time entry. Safe to run twice. Returns an error or null. */
 async function own(db, hand, userId) {
   if (hand.user_id && hand.user_id !== userId) return null;
   if (!hand.user_id) {
@@ -173,8 +176,11 @@ async function own(db, hand, userId) {
     if (!rows?.length) return null;
   }
   const row = { score: Number(hand.score), lineup: hand.lineup, scored_at: hand.finished_at };
-  return (await raise(db, "champ_bests", { user_id: userId }, { ...row, win: hand.win }))
-    ?? (hand.win ? await raise(db, "champ_daily", { day: hand.day, user_id: userId }, { ...row, sweep: hand.sweep }) : null);
+  const best = await raise(db, "champ_bests", { user_id: userId }, { ...row, win: hand.win });
+  if (best || !hand.win) return best;
+  const won = { ...row, sweep: hand.sweep };
+  return (await raise(db, "champ_daily", { day: hand.day, user_id: userId }, won))
+    ?? raise(db, "champ_all_time", { user_id: userId }, won);
 }
 
 /* Keep the higher score. Two steps, each safe against another hand finishing at the same
@@ -187,11 +193,13 @@ async function raise(db, table, key, row) {
 }
 
 /* One person's place on a day's board: everybody higher, and anybody level who got there
- * first. Null when they are not on it. */
+ * first. Null when they are not on it. No day means the all-time board. */
 async function placeOf(db, day, userId) {
-  const { data: row } = await db.from("champ_daily").select("score, scored_at, sweep").eq("day", day).eq("user_id", userId).maybeSingle();
+  const of = (q) => (day ? q.eq("day", day) : q);
+  const board = day ? "champ_daily_named" : "champ_all_time_named";
+  const { data: row } = await of(db.from(board).select("score, scored_at, sweep").eq("user_id", userId)).maybeSingle();
   if (!row) return null;
-  const count = () => db.from("champ_daily").select("user_id", { count: "exact", head: true }).eq("day", day);
+  const count = () => of(db.from(board).select("user_id", { count: "exact", head: true }));
   const [above, level] = await Promise.all([
     count().gt("score", row.score),
     count().eq("score", row.score).lt("scored_at", row.scored_at),
@@ -199,36 +207,65 @@ async function placeOf(db, day, userId) {
   return { place: 1 + (above.count ?? 0) + (level.count ?? 0), score: Number(row.score), sweep: row.sweep };
 }
 
+/** Somebody's username, or null. */
+async function champNameOf(db, userId) {
+  const { data: row } = await db.from("champ_names").select("name").eq("user_id", userId).maybeSingle();
+  return row?.name ?? null;
+}
+
+/** Pick a username, or change it. Every score they have goes with it. */
+export async function setChampName(db, { accountToken, name, now = Date.now() }) {
+  const user = await verifyAccount(db, accountToken);
+  if (!user) return fail(401, "Sign in first.");
+  const ok = checkUsername(name);
+  if (ok.error) return fail(400, ok.error);
+  const { error } = await db.from("champ_names").upsert(
+    { user_id: user.id, name: ok.name, name_key: ok.key, updated_at: new Date(now).toISOString() }, { onConflict: "user_id" });
+  if (error?.code === "23505") return fail(409, "Somebody already has that one. Try another.");
+  if (error) return fail(500, error.message);
+  return good({ name: ok.name });
+}
+
 /**
- * The board: today's best, yesterday's 1-2-3, and - signed in - your place and your best
- * ever. Open to everybody. Names are "First L.", as everywhere, and one that would be
- * refused in chat is not shown, because this is the one list of names strangers see.
+ * The boards: today's best, yesterday's 1-2-3, the all-time top ten, and - signed in -
+ * your places, your best ever, and `waiting`, the win (today's, or else their
+ * best) that has no username to go up under yet. Open to everybody; usernames are all it says about anyone. Asking for
+ * only the leader (the homepage card) skips the all-time list.
  */
 export async function champBoard(db, { accountToken = null, top = BOARD_SIZE, now = Date.now() }) {
   const day = dayOf(new Date(now).toISOString());
   const n = Math.min(Math.max(Number.isInteger(top) ? top : BOARD_SIZE, 1), BOARD_SIZE);
-  const read = (d, limit) => db.from("champ_daily").select("user_id, score, sweep, lineup").eq("day", d)
-    .order("score", { ascending: false }).order("scored_at").order("user_id").limit(limit);
-  const [user, today, yesterday] = await Promise.all([
+  const full = n > 1;
+  const read = (d, limit) => {
+    const q = db.from(d ? "champ_daily_named" : "champ_all_time_named").select("user_id, name, score, sweep, lineup, scored_at");
+    return (d ? q.eq("day", d) : q).order("score", { ascending: false }).order("scored_at").order("user_id").limit(limit);
+  };
+  const [user, today, yesterday, allTime] = await Promise.all([
     accountToken ? verifyAccount(db, accountToken) : null,
-    read(day, n), read(dayBefore(day), 3),
+    read(day, n), read(dayBefore(day), 3), full ? read(null, ALL_TIME_SIZE) : { data: [] },
   ]);
-  const error = today.error ?? yesterday.error;
+  const error = today.error ?? yesterday.error ?? allTime.error;
   if (error) return fail(500, error.message);
 
-  const ids = [...new Set([...today.data, ...yesterday.data].map((r) => r.user_id))];
-  const people = ids.length ? await db.from("profiles").select("user_id, first_name, last_name").in("user_id", ids) : { data: [] };
-  if (people.error) return fail(500, people.error.message);
-  const nameOf = new Map((people.data ?? []).map((p) => {
-    const name = shortName(p.first_name, p.last_name);
-    return [p.user_id, name && !hasBlockedWord(name) ? name : null];
-  }));
   const line = (r, i) => ({
-    place: i + 1, name: nameOf.get(r.user_id) ?? "New player", score: Number(r.score), sweep: r.sweep,
-    lineup: r.lineup, ...(user && r.user_id === user.id ? { me: true } : {}),
+    place: i + 1, name: r.name, score: Number(r.score), sweep: r.sweep, lineup: r.lineup,
+    ...(user && r.user_id === user.id ? { me: true } : {}),
   });
-  const [me, best] = user ? await Promise.all([placeOf(db, day, user.id), champBestOf(db, user.id)]) : [null, null];
-  return good({ day, today: today.data.map(line), yesterday: yesterday.data.map(line), me, best });
+  const mine = { me: null, ever: null, best: null, name: null, waiting: null };
+  if (user) {
+    [mine.me, mine.ever, mine.best, mine.name] = await Promise.all([
+      placeOf(db, day, user.id), full ? placeOf(db, null, user.id) : null, champBestOf(db, user.id), champNameOf(db, user.id),
+    ]);
+    if (!mine.name) {
+      const { data: row } = await db.from("champ_all_time").select("score").eq("user_id", user.id).maybeSingle();
+      const { data: won } = await db.from("champ_daily").select("score").eq("day", day).eq("user_id", user.id).maybeSingle();
+      mine.waiting = won || row ? Number((won ?? row).score) : null;
+    }
+  }
+  return good({
+    day, today: today.data.map(line), yesterday: yesterday.data.map(line),
+    allTime: allTime.data.map((r, i) => ({ ...line(r, i), day: dayOf(r.scored_at) })), ...mine,
+  });
 }
 
 /** A person's best ever, for the trophy case. Null when none, or the table is not there yet. */

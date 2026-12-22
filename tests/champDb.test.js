@@ -29,8 +29,8 @@ async function setup() {
   if (!env.url || !env.secret) { skipReason = "local Supabase env incomplete"; return; }
   db = createClient(env.url, env.secret, { auth: { persistSession: false } });
   anon = createClient(env.url, env.publishable, { auth: { persistSession: false } });
-  const { error } = await db.from("champ_hands").select("id").limit(1);
-  if (error) { skipReason = "the champ_hands table is missing - run `npm run dev` or `npm run db:reset`"; return; }
+  const { error } = await db.from("champ_all_time").select("user_id").limit(1);
+  if (error) { skipReason = "the champ_all_time table is missing - run `npm run dev` or `npm run db:reset`"; return; }
   available = true;
 }
 await setup();
@@ -38,7 +38,8 @@ if (!available) console.warn("\n[champDb.test.js] SKIPPED: " + skipReason + "\n 
 const gate = () => (available ? describe : describe.skip);
 
 const accounts = new Map();
-async function person(first, last) {
+/* Somebody with an account and - unless told not to - a username, "MikeRogers". */
+async function person(first, last, named = true) {
   const email = "champ-" + first.toLowerCase() + "@example.test";
   if (!accounts.has(email)) {
     const { data: made } = await db.auth.admin.createUser({ email, password: "test-password-123", email_confirm: true });
@@ -51,13 +52,14 @@ async function person(first, last) {
   const who = accounts.get(email);
   const { error } = await db.from("profiles").upsert({ user_id: who.id, first_name: first, last_name: last }, { onConflict: "user_id" });
   if (error) throw new Error(error.message);
+  if (named) expect((await champ.setChampName(db, { accountToken: who.token, name: first + last })).status).toBe(200);
   return who;
 }
 
 async function clear() {
   await db.from("champ_hands").delete().not("id", "is", null);
   await db.from("champ_daily").delete().not("user_id", "is", null);
-  await db.from("champ_bests").delete().not("user_id", "is", null);
+  for (const t of ["champ_bests", "champ_all_time", "champ_names"]) await db.from(t).delete().not("user_id", "is", null);
 }
 afterAll(async () => {
   if (!available) return;
@@ -101,10 +103,10 @@ gate()("Beat the Champ: the server deals and scores", () => {
     const mike = await person("Mike", "Rogers");
     const h = await dealt();
     const r = await finish(h, mike);
-    expect(r.body).toEqual({ ok: true, score: h.score, win: true, me: { place: 1, score: h.score, sweep: true } });
+    expect(r.body).toEqual({ ok: true, score: h.score, win: true, me: { place: 1, score: h.score, sweep: true }, name: "MikeRogers" });
     const b = await board(mike);
     expect(b.day).toBe("2026-12-22");
-    expect(b.today).toEqual([expect.objectContaining({ place: 1, name: "Mike R.", score: h.score, sweep: true, me: true })]);
+    expect(b.today).toEqual([expect.objectContaining({ place: 1, name: "MikeRogers", score: h.score, sweep: true, me: true })]);
     expect(b.today[0].lineup).toHaveLength(5);
     expect(b.best).toMatchObject({ score: h.score, win: true });
     // Nothing on the public board says who anybody is.
@@ -195,7 +197,7 @@ gate()("Beat the Champ: the leaderboard", () => {
     expect((await claim(mike)).body.me).toEqual({ place: 1, score: h.score, sweep: true });
     expect((await claim(dana)).body.me).toBeNull();
     expect((await claim(mike)).status).toBe(200);
-    expect((await board()).today.map((r) => r.name)).toEqual(["Mike R."]);
+    expect((await board()).today.map((r) => r.name)).toEqual(["MikeRogers"]);
   });
 
   it("keeps each person's best win of the day, and their best ever win or lose", async () => {
@@ -216,6 +218,7 @@ gate()("Beat the Champ: the leaderboard", () => {
     const after = await board(mike);
     expect(after.best).toMatchObject({ score: 199.5, win: false });
     expect(after.today[0].score).toBe(Math.max(...scores));
+    expect(after.allTime[0].score).toBe(Math.max(...scores)); // a loss never makes either board
   });
 
   it("ranks by score, the first to reach a level score ahead, and finds a place outside the ones shown", async () => {
@@ -225,7 +228,7 @@ gate()("Beat the Champ: the leaderboard", () => {
     await db.from("champ_daily").insert([[90, 0], [110.5, 5], [110.5, 1], [131.2, 9]].map(([score, m], i) => (
       { day: "2026-12-22", user_id: people[i].id, score, lineup, scored_at: at(m) })));
     const b = await board(people[0], { top: 3 });
-    expect(b.today.map((r) => [r.place, r.name])).toEqual([[1, "Dee T."], [2, "Cal E."], [3, "Bob L."]]);
+    expect(b.today.map((r) => [r.place, r.name])).toEqual([[1, "DeeTop"], [2, "CalEarly"], [3, "BobLate"]]);
     expect(b.me).toEqual({ place: 4, score: 90, sweep: false });
     expect((await board(people[1])).me.place).toBe(3);
   });
@@ -239,16 +242,53 @@ gate()("Beat the Champ: the leaderboard", () => {
     expect((await board(null, { now: late })).today).toHaveLength(1);
     const next = await board(mike, { now: late + 2 * 60000 });
     expect(next).toMatchObject({ day: "2026-12-23", today: [], me: null });
-    expect(next.yesterday.map((r) => [r.place, r.name, r.score])).toEqual([[1, "Mike R.", h.score]]);
+    expect(next.yesterday.map((r) => [r.place, r.name, r.score])).toEqual([[1, "MikeRogers", h.score]]);
     expect(next.best.score).toBe(h.score);
   });
 
-  it("never shows a name the chat would refuse, and has a word for no name", async () => {
-    const rude = await person("Rude", "X");
-    const slur = Buffer.from("ZmFn", "base64").toString("utf8");
-    await db.from("profiles").update({ first_name: slur }).eq("user_id", rude.id);
-    await finish(await dealt(), rude);
-    expect((await board()).today[0].name).toBe("New player");
+  it("keeps a win off the boards until its owner picks a username, then posts it", async () => {
+    const [ann, sam] = [await person("Ann", "Low"), await person("Sam", "Quiet", false)];
+    const h = await dealt();
+    expect((await finish(h, sam)).body).toMatchObject({ win: true, me: null, name: null });
+    // Unseen, and not counted ahead of anybody.
+    await db.from("champ_daily").insert({ day: "2026-12-22", user_id: ann.id, score: 1, lineup: [], scored_at: new Date(NOON).toISOString() });
+    expect((await board(ann)).me.place).toBe(1);
+    expect(await board(sam)).toMatchObject({ name: null, waiting: h.score, me: null });
+    expect((await champ.setChampName(db, { accountToken: sam.token, name: "Quiet Sam" })).body).toEqual({ ok: true, name: "Quiet Sam" });
+    const b = await board(sam);
+    expect(b).toMatchObject({ name: "Quiet Sam", waiting: null, me: { place: 1 }, ever: { place: 1, score: h.score } });
+    expect(b.today.map((r) => r.name)).toEqual(["Quiet Sam", "AnnLow"]);
+  });
+
+  it("gives a username to one person, however it is typed, and lets them change it", async () => {
+    const [mike, sam] = [await person("Mike", "Rogers"), await person("Sam", "Quiet", false)];
+    const set = (who, name) => champ.setChampName(db, { accountToken: who?.token ?? "forged", name });
+    for (const taken of ["mikerogers", "Mike_Rogers", "MIKE-ROGERS"]) expect((await set(sam, taken)).status).toBe(409);
+    expect((await set(sam, "Shithead")).status).toBe(400);
+    expect((await set(null, "Someone")).status).toBe(401);
+    expect((await set(mike, "Mike Rogers")).status).toBe(200); // his own, respelled
+    expect((await set(mike, "Big Mike")).status).toBe(200);
+    expect((await set(sam, "mikerogers")).status).toBe(200); // free again
+  });
+
+  it("keeps the ten best wins ever past midnight, one a person, the first to a score staying ahead", async () => {
+    const mike = await person("Mike", "Rogers");
+    const h = await dealt();
+    await finish(h, mike);
+    const later = await board(mike, { now: NOON + 9 * 24 * HOUR });
+    expect(later).toMatchObject({ today: [], me: null, ever: { place: 1, score: h.score } });
+    expect(later.allTime).toEqual([expect.objectContaining({ place: 1, name: "MikeRogers", score: h.score, me: true, day: "2026-12-22" })]);
+
+    const people = [];
+    for (let i = 0; i < 11; i++) people.push(await person("P" + i, "Player"));
+    const row = (i, score, m) => ({ user_id: people[i].id, score, lineup: [], scored_at: new Date(NOON + m * 60000).toISOString() });
+    await db.from("champ_all_time").insert([...people.keys()].map((i) => row(i, i < 2 ? 210 : 200 - i, i === 0 ? 5 : 1)));
+    const b = await board(mike);
+    expect(b.allTime).toHaveLength(10);
+    expect(b.allTime.slice(0, 3).map((r) => r.name)).toEqual(["P1Player", "P0Player", "P2Player"]);
+    expect(b.ever).toMatchObject({ place: 12, score: h.score });
+    // The homepage card asks for the leader only.
+    expect((await board(null, { top: 1 })).allTime).toEqual([]);
   });
 
   it("clears hands a month old and leaves the board and the best alone", async () => {
@@ -264,7 +304,7 @@ gate()("Beat the Champ: the leaderboard", () => {
     const mike = await person("Mike", "Rogers");
     await finish(await dealt(), mike);
     for (const c of [anon, mike.client]) {
-      for (const t of ["champ_hands", "champ_daily", "champ_bests"]) {
+      for (const t of ["champ_hands", "champ_daily", "champ_bests", "champ_names", "champ_all_time", "champ_daily_named", "champ_all_time_named"]) {
         const { data: rows, error } = await c.from(t).select("*");
         expect(error ? 0 : rows.length).toBe(0);
       }
