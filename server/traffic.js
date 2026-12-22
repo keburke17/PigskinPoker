@@ -33,11 +33,11 @@ export async function logPageView(db, { page, leagueId, visitor, source, account
     if ((count ?? 0) >= VIEWS_PER_HOUR) return good();
   }
 
-  const { error } = await db.from("page_views").insert({
-    ...checked.row,
-    signed_in: !!user,
-    user_id: user?.id ?? null,
-  });
+  const row = { ...checked.row, signed_in: !!user, user_id: user?.id ?? null };
+  let { error } = await db.from("page_views").insert(row);
+  /* "champ" is a newer page than the table's list, until its migration is in
+   * (20261224000000_beat_the_champ.sql): count it as "other" rather than lose it. */
+  if (error?.code === "23514" && row.page === "champ") ({ error } = await db.from("page_views").insert({ ...row, page: "other" }));
   if (error) return fail(500, error.message);
   return good();
 }
@@ -48,13 +48,15 @@ export async function adminTraffic(db, { accountToken, now = Date.now() }) {
     return fail(AUTH_ERRORS.notSiteAdmin.status, AUTH_ERRORS.notSiteAdmin.error);
   }
   const since = new Date(now - 30 * DAY).toISOString();
-  const [views, previews, users, admins, leagues, news] = await Promise.all([
+  const weekAgo = new Date(now - 7 * DAY).toISOString();
+  const [views, previews, users, admins, leagues, news, champHands] = await Promise.all([
     selectAll(() => db.from("page_views").select("id, page, league_id, visitor, signed_in, user_id, source, created_at").gte("created_at", since).order("id")),
     selectAll(() => db.from("preview_opens").select("id, game, visitor, signed_in, user_id, created_at").order("id")),
     allUsers(db),
     db.from("site_admins").select("email"),
     selectAll(() => db.from("leagues").select("id, name").order("id")),
     db.from("notification_prefs").select("user_id", { count: "exact", head: true }).eq("site_news", true),
+    db.from("champ_hands").select("id", { count: "exact", head: true }).gte("finished_at", weekAgo),
   ]);
   /* Before the migration the tables are missing: say so plainly rather than a 500. */
   const missing = [views, previews].find((r) => r.error);
@@ -70,6 +72,7 @@ export async function adminTraffic(db, { accountToken, now = Date.now() }) {
     users: users.map((u) => ({ id: u.id, created_at: u.created_at })),
     admins: adminIds,
     leagueNames,
+    champHands: champHands.error ? 0 : (champHands.count ?? 0),
     newsList: news.error ? 0 : (news.count ?? 0),
     now,
   }));

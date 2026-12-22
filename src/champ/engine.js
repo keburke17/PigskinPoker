@@ -10,7 +10,7 @@
  * It shares nothing with the league game: no scoring settings, no leagues, no players
  * table.
  *
- * games.json is 6,439 real regular-season games from nflverse. Every row was checked
+ * games.js is 6,439 real regular-season games from nflverse. Every row was checked
  * against the source, and the 119 hand-written stories against the play-by-play.
  */
 
@@ -48,7 +48,7 @@ const TEAM = {
 };
 export const teamName = (code) => TEAM[code] ?? code;
 
-/** games.json as cards, grouped so every PLAYER is equally likely, however many games he has. */
+/** games.js as cards, grouped so every PLAYER is equally likely, however many games he has. */
 export function buildPool({ stadiums, games }) {
   const cards = games.map((r, id) => ({
     id, name: r[0], pos: r[1], season: r[2], week: r[3], team: r[4], opp: r[5], home: !!r[6],
@@ -159,13 +159,20 @@ export function deal(pool, { recent = [], rng = Math.random } = {}) {
   /* The first five slots are the starters: one spare RB, WR or TE opens in the FLEX. */
   const flex = mine.splice(5 + Math.floor(rng() * 3), 1)[0];
   mine.splice(4, 0, flex);
-  return {
-    mine, champ,
-    step: STEP.STEAL,
-    seen: [...seen],
-    recent: [new Set([...mine, ...champ].map((c) => c.name)), ...recent].slice(0, RECENT_DEALS),
-    log: {},
-  };
+  return newGame(mine, champ, recent);
+}
+
+function newGame(mine, champ, recent) {
+  const names = [...mine, ...champ].map((c) => c.name);
+  return { mine, champ, step: STEP.STEAL, seen: names, recent: [new Set(names), ...recent].slice(0, RECENT_DEALS), log: {} };
+}
+
+/** A hand the server dealt, from its card ids. Null when an id is not in this pool. */
+export function gameFromIds(pool, { mine, champ, recent = [] }) {
+  const cards = (ids) => (Array.isArray(ids) ? ids.map((id) => pool.cards[id]) : []);
+  const [m, c] = [cards(mine), cards(champ)];
+  if (m.length !== 8 || c.length !== 8 || [...m, ...c].some((x) => !x)) return null;
+  return newGame(m, c, recent);
 }
 
 /* ----------------------------------------------------------------------- the moves -- */
@@ -190,12 +197,18 @@ export function redraw(game, index, pool, rng = Math.random) {
   if (index == null) return { ...game, step: STEP.BLOCK };
   const drop = game.mine[index];
   if (!drop || drop === game.log.got) return { error: "Pick one of yours." };
-  const seen = new Set(game.seen);
-  const drawn = draw(pool, drop.pos, seen, game.recent, rng);
+  return redrawTo(game, index, draw(pool, drop.pos, new Set(game.seen), game.recent, rng));
+}
+
+/** The same redraw when the new card is already known - drawn by the server. */
+export function redrawTo(game, index, drawn) {
+  if (game.step !== STEP.REDRAW) return wrongStep;
+  const drop = game.mine[index];
+  if (!drop || drop === game.log.got || !drawn || drawn.pos !== drop.pos) return { error: "Pick one of yours." };
   return {
     ...game,
     mine: game.mine.map((c) => (c === drop ? drawn : c)),
-    seen: [...seen],
+    seen: [...game.seen, drawn.name],
     step: STEP.BLOCK,
     log: { ...game.log, drop, drawn },
   };
@@ -224,6 +237,30 @@ export function swapLineup(game, a, b) {
   const mine = game.mine.slice();
   [mine[a], mine[b]] = [mine[b], mine[a]];
   return { ...game, mine };
+}
+
+/** Start these five, by card id, in slot order. */
+export function setStarters(game, ids) {
+  if (game.step !== STEP.LINEUP) return wrongStep;
+  const five = (Array.isArray(ids) ? ids : []).map((id) => game.mine.find((c) => c.id === id));
+  if (five.length !== STARTERS || new Set(five).size !== STARTERS || five.some((c, i) => !c || !fits(i, c.pos))) {
+    return { error: "That is not a lineup you can start." };
+  }
+  return { ...game, mine: [...five, ...game.mine.filter((c) => !five.includes(c))] };
+}
+
+/**
+ * Play a whole hand from the moves alone - how the SERVER scores one. The browser says
+ * what was tapped and never what it was worth.
+ * @param {object} moves  { give, take, drop, drawn, block, lineup } - places in the squad,
+ *   except `drawn` (the card the server drew) and `lineup` (five card ids)
+ */
+export function replay(game, { give, take, drop = null, drawn = null, block: blockAt, lineup }) {
+  let g = steal(game, give, take);
+  if (!g.error) g = drop == null ? redraw(g, null) : redrawTo(g, drop, drawn);
+  if (!g.error) g = block(g, blockAt);
+  if (!g.error) g = setStarters(g, lineup);
+  return g.error ? g : lockIn(g);
 }
 
 /** Lock the lineup and score it. The Champ always starts its best five. */

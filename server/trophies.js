@@ -12,6 +12,7 @@
  */
 
 import { verifyAccount, verifySession } from "./auth.js";
+import { champBestOf } from "./champ.js";
 import { shortName } from "../src/storage/profile.js";
 
 const good = (body) => ({ status: 200, body: { ok: true, ...body } });
@@ -55,7 +56,7 @@ export async function myTrophies(db, { accountToken }) {
   if (!user) return fail(401, "Sign in to see your trophy case.");
   const { trophies, error } = await finishesOf(db, user.id);
   if (error) return fail(500, error.message);
-  return good({ trophies, stats: trophyStats(trophies) });
+  return good({ trophies, stats: trophyStats(trophies), champ: await champBestOf(db, user.id) });
 }
 
 /**
@@ -88,6 +89,7 @@ export async function playerCard(db, { leagueId, token, teamId }) {
     },
     trophies,
     stats: trophyStats(trophies),
+    champ: await champBestOf(db, userId),
   });
 }
 

@@ -64,6 +64,7 @@ export function TrafficPanel({ store, onOpen }) {
             <Tile label="Homepage, 7 days" value={w.homeVisits} sub={w.homeSignedOut + " signed out, from " + w.homeSignedOutDevices + " devices"} />
             <Tile label="League opens, 7 days" value={w.leagueOpens} sub="a league opened by a member" />
             <Tile label="New accounts, 7 days" value={w.newAccounts} sub={w.previewOpens + " How it plays opens"} />
+            <Tile label="Beat the Champ, 7 days" value={w.champHands} sub={"hands played - " + w.champDevices + " devices opened it"} />
             <Tile label="Leagues-open email" value={data.newsList} sub="people on the list" />
           </div>
 

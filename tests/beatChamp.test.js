@@ -7,14 +7,19 @@
 import { afterEach, beforeEach, describe, it, expect } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import data from "../src/champ/games.json";
+import data from "../src/champ/games.js";
 import {
-  POSITIONS, STEP, bestFive, block, buildPool, canSwap, deal, lockIn, longDate, redraw, statLine, steal, sum,
-  swapLineup, teamName,
+  POSITIONS, STEP, bestFive, block, buildPool, canSwap, deal, gameFromIds, lockIn, longDate, redraw, replay, setStarters,
+  statLine, steal, sum, swapLineup, teamName,
 } from "../src/champ/engine.js";
 import { seededRng } from "../src/engine/rng.js";
-import { addResult, champRulesSeen, EMPTY_RECORD, markChampRulesSeen, readChampRecord, saveChampRecord } from "../src/storage/champRecord.js";
-import { BeatTheChamp, ChampCard, champBestLine } from "../src/components/beatChamp.jsx";
+import {
+  addResult, champRulesSeen, EMPTY_RECORD, keepWaiting, markChampRulesSeen, readChampRecord, readWaitingHands, saveChampRecord,
+  saveWaitingHands,
+} from "../src/storage/champRecord.js";
+import { dayBefore, lineupWords, untilReset } from "../src/champ/board.js";
+import { TrophyCase } from "../src/components/offseason.jsx";
+import { BeatTheChamp, ChampCard, boardWords, champBestLine } from "../src/components/beatChamp.jsx";
 import { LandingScreen } from "../src/components/LandingScreen.jsx";
 
 const pool = buildPool(data);
@@ -237,5 +242,92 @@ describe("the homepage", () => {
     const html = draw({ email: "scott@example.com" });
     expect(html.indexOf("My Leagues")).toBeLessThan(html.indexOf("Beat the Champ"));
     expect(html.indexOf("Beat the Champ")).toBeLessThan(html.indexOf("Start a Game"));
+  });
+});
+
+/* The leaderboard (server/champ.js) scores a hand by playing it again from the taps. The
+ * tables, the sign-in and the board itself are tests/champDb.test.js. */
+describe("the leaderboard's half of the rules", () => {
+  const ids = (g) => ({ mine: g.mine.map((c) => c.id), champ: g.champ.map((c) => c.id) });
+
+  it("plays a hand again from its moves and gets the same score, redraw or not", () => {
+    for (let i = 0; i < 60; i++) {
+      const rng = seededRng(5000 + i);
+      const g = hands[i];
+      let give = null, take = null;
+      g.mine.forEach((m, a) => g.champ.forEach((c, b) => { if (give == null && m.pos === c.pos) { give = a; take = b; } }));
+      const stolen = steal(g, give, take);
+      const open = (s) => s.mine.findIndex((c) => c !== stolen.log.got && c !== s.log.drew);
+      const drop = i % 2 ? open(stolen) : null;
+      const drew = redraw(stolen, drop, pool, rng);
+      const blockAt = open(drew);
+      const five = bestFive(block(drew, blockAt).mine);
+      const played = lockIn(setStarters(block(drew, blockAt), five.map((c) => c.id))).result;
+      const again = replay(gameFromIds(pool, ids(g)), {
+        give, take, drop, drawn: drop == null ? null : drew.mine[drop], block: blockAt, lineup: five.map((c) => c.id),
+      });
+      expect(again.error).toBeUndefined();
+      expect(again.result).toMatchObject({ mine: played.mine, champ: played.champ, win: played.win, sweep: played.sweep });
+    }
+  });
+
+  it("refuses moves the game would refuse", () => {
+    const g = hands[0];
+    const five = g.mine.slice(0, 5).map((c) => c.id);
+    for (const m of [{}, { give: 0, take: 99, block: 1, lineup: five }, { give: "0", take: 0, block: 1, lineup: five }]) {
+      expect(replay(g, m).error).toBeTruthy();
+    }
+    expect(gameFromIds(pool, { mine: [1, 2], champ: [3] })).toBeNull();
+    expect(gameFromIds(pool, { mine: Array(8).fill(1e9), champ: Array(8).fill(0) })).toBeNull();
+  });
+
+  it("counts down to midnight in New York and steps a day back by the calendar", () => {
+    expect(untilReset(Date.parse("2026-12-22T17:00:00Z"))).toBe("12h 0m");
+    expect(untilReset(Date.parse("2026-12-23T04:59:00Z"))).toBe("0h 1m");
+    expect(untilReset(Date.parse("2026-07-01T03:30:00Z"))).toBe("0h 30m");
+    expect(dayBefore("2027-01-01")).toBe("2026-12-31");
+    expect(dayBefore("2026-03-09")).toBe("2026-03-08");
+    expect(lineupWords([{ n: "Josh Allen", y: 2024 }, { n: "Clinton Portis", y: 2003 }])).toBe("Josh Allen '24, Clinton Portis '03");
+  });
+
+  it("keeps only the hands worth claiming: the best, and the day's best win", () => {
+    const h = (id, mine, win, day = "2026-12-22") => ({ id, mine, win, day });
+    let list = [];
+    for (const x of [h("a", 90, true), h("b", 120, false), h("c", 95, true), h("d", 80, true)]) list = keepWaiting(list, x);
+    expect(list.map((x) => x.id)).toEqual(["b", "c"]);
+    expect(keepWaiting(list, h("e", 70, true, "2026-12-23")).map((x) => x.id)).toEqual(["b", "e"]);
+  });
+
+  it("remembers them on the device, and shrugs at junk", () => {
+    const had = globalThis.localStorage;
+    const kept = new Map();
+    globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+    try {
+      expect(readWaitingHands()).toEqual([]);
+      saveWaitingHands([{ id: "a", mine: 90, win: true, day: "2026-12-22" }]);
+      expect(readWaitingHands()).toHaveLength(1);
+      kept.set("pigskin_champ_waiting_v1", '[null,{"id":4},"x"]');
+      expect(readWaitingHands()).toEqual([]);
+    } finally {
+      globalThis.localStorage = had;
+    }
+  });
+
+  it("mentions the board only after a win, and only when there is one", () => {
+    const win = { win: true, mine: 100.7 };
+    const base = { result: win, signedIn: true, handId: "h", boardUp: true, sent: { win: true, me: { place: 3, score: 100.7 } } };
+    expect(boardWords(base)).toBe(" That puts you at number 3 today.");
+    expect(boardWords({ ...base, sent: { win: true, me: { place: 2, score: 120 } } })).toBe(" Your best today is still 120.0, number 2.");
+    expect(boardWords({ ...base, sent: "failed" })).toContain("did not reach");
+    expect(boardWords({ ...base, handId: null })).toContain("could not be reached");
+    for (const none of [{ boardUp: false }, { result: { win: false, mine: 90 } }, { signedIn: false, sent: { win: true, me: null } }]) {
+      expect(boardWords({ ...base, ...none })).toBe("");
+    }
+  });
+
+  it("shows the best score ever in the trophy case, and nothing for somebody who has not played", () => {
+    const draw = (champ) => renderToStaticMarkup(React.createElement(TrophyCase, { trophies: [], stats: null, champ }));
+    expect(draw({ score: 118, win: true, lineup: [{ n: "Josh Allen", y: 2024, pts: 30 }] })).toContain("Personal best: 118.0");
+    expect(draw(null)).not.toContain("Personal best");
   });
 });

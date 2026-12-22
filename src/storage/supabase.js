@@ -69,6 +69,26 @@ export function createSupabaseStore(config) {
     accountToken = session?.access_token ?? null;
   });
 
+  /* For the few routes anybody may call, signed in or not. The session is asked for fresh:
+   * `accountToken` is still empty while the first page loads. */
+  async function callOpen(action, params, timeout = 5000) {
+    try {
+      const { data } = await sb.auth.getSession();
+      const token = data?.session?.access_token ?? null;
+      const res = await fetch(apiPath, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action, params: { ...params, ...(token ? { accountToken: token } : {}) } }),
+        signal: AbortSignal.timeout(timeout),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok && body.ok) return { ...body, ok: true };
+      return { ok: false, reason: res.status >= 500 ? "network" : "invalid", message: body.error };
+    } catch (e) {
+      return { ok: false, reason: "network", message: e?.message || "Network error" };
+    }
+  }
+
   /* For operations that identify an ACCOUNT rather than a league session: creating a
    * league, listing your leagues, redeeming an invite. The token goes in the BODY,
    * because the Authorization header means "this league session" to the server. */
@@ -615,6 +635,13 @@ export function createSupabaseStore(config) {
         });
       } catch { /* a count, not a feature */ }
     },
+    /* Beat the Champ (2026-12-22). Works signed out; the token goes along when there is
+     * one. A slow or missing server must never hold up a hand, so each call gives up. */
+    champBoard: (top) => callOpen("champBoard", { top }),
+    dealChampHand: (hand) => callOpen("dealChampHand", hand, 2500),
+    redrawChampCard: (move) => callOpen("redrawChampCard", move),
+    finishChampHand: (handId, moves) => callOpen("finishChampHand", { handId, moves }, 10000),
+    claimChampHands: (handIds) => callOpen("claimChampHands", { handIds }, 10000),
     adminTraffic: () => callWithAccount("adminTraffic", {}),
     adminFeedback: (show = "new") => callWithAccount("adminFeedback", { show }),
     adminSavedCopies: (query = "") => callWithAccount("adminSavedCopies", { query }),

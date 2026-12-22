@@ -20,7 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createStore } from "./storage/index.js";
 import { viewLeagueId } from "./storage/types.js";
 import { useRoute } from "./routing/useRoute.js";
-import { DEFAULT_TAB } from "./routing/index.js";
+import { DEFAULT_TAB, buildPath } from "./routing/index.js";
 import { LandingScreen } from "./components/LandingScreen.jsx";
 import { BeatTheChamp } from "./components/beatChamp.jsx";
 import { FeedbackButton } from "./components/feedback.jsx";
@@ -48,6 +48,7 @@ import { WelcomeOverlay } from "./components/WelcomeOverlay.jsx";
 import { isBrandNewLeague, wednesdayBanner } from "./components/guidance.js";
 import { hasBeenWelcomed, hasSeenPlayoffIntro, hasSeenRecap, markPlayoffIntroSeen, markRecapSeen, markWelcomed } from "./storage/firstRun.js";
 import { PlayoffBanner, PlayoffIntro } from "./components/playoffs.jsx";
+import { readWaitingHands, saveWaitingHands } from "./storage/champRecord.js";
 import { readColorScheme, saveColorScheme } from "./storage/colorScheme.js";
 import { hasName } from "./storage/profile.js";
 import { MyAccount, OwnerNamesProvider, WelcomeSeat, initialsOf, ownerNamesValue } from "./components/profile.jsx";
@@ -402,6 +403,25 @@ export default function App() {
   };
   const needName = !!account && !!profile && !hasName(profile);
 
+  /* Beat the Champ hands played signed OUT become this person's once they sign in: the
+   * ones this device kept, and the one the sign-in link carries in its address. */
+  const [champClaimed, setChampClaimed] = useState(0);
+  const linkHand = route.name === "champ" ? route.hand ?? null : null;
+  useEffect(() => {
+    if (!account || !store.claimChampHands) return;
+    const ids = [...new Set([linkHand, ...readWaitingHands().map((h) => h.id)].filter(Boolean))];
+    if (!ids.length) return;
+    let cancelled = false;
+    store.claimChampHands(ids).then((r) => {
+      if (!r?.ok) return; // still kept, and asked again next time
+      saveWaitingHands([]);
+      if (cancelled) return;
+      setChampClaimed((n) => n + 1);
+      if (linkHand) go({ name: "champ", view: "board" }, { replace: true });
+    });
+    return () => { cancelled = true; };
+  }, [account, store, linkHand]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /* THE SITE'S TRAFFIC (Scott, 2026-12-20): every page shown, signed out as well, for the
    * admin console's Traffic tab. Once per page per league - not per tab inside a league,
    * which screen_time already covers. Where they came from rides on the first page only.
@@ -636,12 +656,6 @@ export default function App() {
     );
   }
 
-  /* BEAT THE CHAMP (Scott, 2026-12-22): the homepage's quick game. Nobody has to sign in,
-   * so it comes before every sign-in and name question. */
-  if (route.name === "champ") {
-    return <BeatTheChamp onHome={() => go({ name: "landing" })} />;
-  }
-
   /* My Account, from the initials on the homepage or from Settings inside a league. */
   const myAccountSheet = accountOpen && account ? (
     <MyAccount
@@ -670,6 +684,26 @@ export default function App() {
       {...extra}
     />
   );
+
+  /* BEAT THE CHAMP (Scott, 2026-12-22): the homepage's quick game. Nobody has to sign in,
+   * so it comes before the homepage's own questions. */
+  if (route.name === "champ") {
+    /* A name goes on the leaderboard, so somebody just signed in is asked theirs first -
+     * the same first screen as everywhere else. */
+    if (needName) return <div className={"pp-root" + HOME_THEME}>{nameScreen()}</div>;
+    return (
+      <BeatTheChamp
+        store={store}
+        signedIn={!!account}
+        view={route.view}
+        claimed={champClaimed}
+        onHome={() => go({ name: "landing" })}
+        onPlay={() => go({ name: "champ" })}
+        onBoard={() => go({ name: "champ", view: "board" })}
+        onSignIn={(email, hand) => store.signInWithEmail(email, window.location.origin + buildPath({ name: "champ", view: "board", hand }))}
+      />
+    );
+  }
 
   if (route.name !== "league") {
     /* THE FIRST SCREEN AFTER SIGN-IN asks who you are (Scott, 2026-12-15). Not while an
@@ -710,6 +744,8 @@ export default function App() {
           onOpenAdmin={() => go({ name: "admin" })}
           /* The game previews (Scott, 2026-12-20): every open counted, signed out too. */
           onPlayChamp={() => go({ name: "champ" })}
+          onChampBoard={() => go({ name: "champ", view: "board" })}
+          loadChampBoard={store.champBoard ? () => store.champBoard(1) : null}
           onPreviewOpened={store.previewOpened ? (game) => { store.previewOpened(game, previewVisitorId()); } : null}
           /* "Notify me when it opens" on a closed game (2026-12-20). */
           onNotifyMe={account && profile ? () => saveMyProfile({ newsEmails: true }) : null}

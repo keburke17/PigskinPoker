@@ -5,18 +5,29 @@
  * 700KB of real games is its own file, fetched when somebody presses PLAY, so the
  * homepage does not carry it.
  *
+ * THE LEADERBOARD is the server's (server/champ.js). It deals each hand and scores it
+ * from the taps, so no score is ever sent. When it cannot be reached - or the database
+ * does not have the tables yet - the browser deals its own hand and the game is exactly
+ * the same, just not for the board, and nothing on screen mentions one.
+ *
  * Always Black & Green, like the homepage it opens from. Styles are `.btc-*` in
  * global.css.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CP } from "../engine/constants.js";
+import { lineupWords, untilReset } from "../champ/board.js";
 import { CrestLogo } from "./games.jsx";
 import {
   POSITIONS, SLOTS, STARTERS, STEP,
-  block, buildPool, canSwap, deal, finalWords, isMonster, lockIn, longDate, redraw, statLine,
+  block, buildPool, canSwap, deal, finalWords, gameFromIds, isMonster, lockIn, longDate, redraw, redrawTo, statLine,
   steal, sum, swapLineup, teamName, totalLine,
 } from "../champ/engine.js";
-import { addResult, champRulesSeen, markChampRulesSeen, readChampRecord, saveChampRecord } from "../storage/champRecord.js";
+import {
+  addResult, champRulesSeen, keepWaiting, markChampRulesSeen, readChampRecord, readWaitingHands, saveChampRecord, saveWaitingHands,
+} from "../storage/champRecord.js";
+import { previewVisitorId } from "../storage/previews.js";
+import { dayOf } from "../storage/traffic.js";
 
 const STEPS = ["Steal", "Redraw", "Block", "Lineup"];
 /* The scoring reveal: a beat per slot, and a longer one before the last. */
@@ -25,15 +36,26 @@ const LAST_BEAT = 1300;
 const END_BEAT = 600;
 const pts = (n) => n.toFixed(1);
 
-/** The homepage card's one line about you: null until you have played. */
-export function champBestLine(record) {
-  return record.played ? "Your best: " + pts(record.best) + ". Won " + record.won + " of " + record.played + "." : null;
+/** The homepage card's one line about you: null until you have played. The best is the
+ * higher of this device's and the account's; the wins are this device's. */
+export function champBestLine(record, accountBest = 0) {
+  const best = Math.max(record.best, accountBest);
+  if (!best) return null;
+  return "Your best: " + pts(best) + "." + (record.played ? " Won " + record.won + " of " + record.played + "." : "");
 }
 
-/** The homepage card. */
-export function ChampCard({ onPlay }) {
+/** The homepage card. `loadBoard` asks for today's leader; without an answer, no board. */
+export function ChampCard({ onPlay, onBoard = null, loadBoard = null }) {
   const [record] = useState(readChampRecord);
-  const best = champBestLine(record);
+  const [board, setBoard] = useState(null);
+  useEffect(() => {
+    if (!loadBoard) return undefined;
+    let cancelled = false;
+    Promise.resolve(loadBoard()).then((r) => { if (!cancelled && r?.ok) setBoard(r); });
+    return () => { cancelled = true; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const best = champBestLine(record, board?.best?.score);
+  const leader = board?.today?.[0];
   return (
     <section className="pp-home-section">
       <div>
@@ -46,7 +68,12 @@ export function ChampCard({ onPlay }) {
           <span className="pp-game-eyebrow">Play now</span>
           <span className="pp-game-name">Beat the Champ</span>
           <span className="pp-home-row-sub">Real players, real games since 1999, hidden points. Steal one, redraw one, block one, and outscore the Champ.</span>
+          {leader ? <span className="pp-game-great"><b>Today's best</b>{leader.me ? "You" : leader.name}, {pts(leader.score)}</span> : null}
+          {board?.me && !leader?.me ? <span className="pp-game-great">You are number {board.me.place} today, {pts(board.me.score)}.</span> : null}
           {best ? <span className="pp-game-great">{best}</span> : null}
+          {board && onBoard ? (
+            <button type="button" className="pp-pv-link" onClick={onBoard}>See the leaderboard <span aria-hidden="true">{CP(0x203a)}</span></button>
+          ) : null}
         </span>
         <button type="button" className="pp-play-btn" aria-label="Play Beat the Champ" onClick={onPlay}>PLAY</button>
       </div>
@@ -63,8 +90,18 @@ function CrownIcon() {
   );
 }
 
-/** The whole screen: fetches the games, then plays hands until you leave. */
-export function BeatTheChamp({ onHome }) {
+/**
+ * The whole screen: fetches the games, then plays hands until you leave. The leaderboard
+ * and the sign-in step are drawn over the hand, which is kept underneath.
+ *
+ * @param {object} p
+ * @param {object} p.store      the storage adapter; its five champ calls are the server's half
+ * @param {boolean} p.signedIn
+ * @param {string} p.view       "board" for the leaderboard, from the address
+ * @param {number} p.claimed    goes up when hands played signed out become yours
+ * @param {Function} p.onSignIn (email, handId) => sends the link that posts that hand
+ */
+export function BeatTheChamp({ onHome, store = {}, signedIn = false, view = null, claimed = 0, onBoard = null, onPlay = null, onSignIn = null }) {
   const [pool, setPool] = useState(null);
   const [failed, setFailed] = useState(false);
   const [rules, setRules] = useState(() => !champRulesSeen());
@@ -72,19 +109,43 @@ export function BeatTheChamp({ onHome }) {
   useEffect(() => {
     let cancelled = false;
     window.scrollTo(0, 0);
-    import("../champ/games.json")
-      .then((m) => { if (!cancelled) setPool(buildPool(m.default)); })
+    import("../champ/games.js")
+      .then((m) => { if (!cancelled) setPool({ pool: buildPool(m.default), version: m.default.version }); })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
   }, []);
+
+  /* Is there a leaderboard to talk about? One small question when the game opens. */
+  const [boardUp, setBoardUp] = useState(false);
+  const [accountBest, setAccountBest] = useState(0);
+  useEffect(() => {
+    if (!store.champBoard) return undefined;
+    let cancelled = false;
+    Promise.resolve(store.champBoard(1)).then((r) => {
+      if (cancelled || !r?.ok) return;
+      setBoardUp(true);
+      setAccountBest(r.best?.score ?? 0);
+    });
+    return () => { cancelled = true; };
+  }, [store, signedIn, claimed]);
+
+  /* The hand somebody signed out wants to post. */
+  const [posting, setPosting] = useState(null);
+  const onBoardView = view === "board";
+  const covered = onBoardView || !!posting;
 
   const closeRules = () => { markChampRulesSeen(); setRules(false); };
 
   return (
     <div className="btc">
+      {onBoardView ? <Board key={claimed + ":" + signedIn} store={store} signedIn={signedIn} onHome={onHome} onPlay={onPlay} /> : null}
+      {posting && !onBoardView ? <PostScore hand={posting} onSignIn={onSignIn} onHome={onHome} onClose={() => setPosting(null)} /> : null}
       {pool ? (
-        <Table pool={pool} onHome={onHome} onRules={() => setRules(true)} />
-      ) : (
+        <div hidden={covered}>
+          <Table pool={pool.pool} version={pool.version} store={store} signedIn={signedIn} boardUp={boardUp} accountBest={accountBest}
+            onHome={onHome} onRules={() => setRules(true)} onBoard={onBoard} onPost={setPosting} />
+        </div>
+      ) : covered ? null : (
         <main className="btc-main">
           <Header onHome={onHome} onRules={() => setRules(true)} record={null} />
           {failed ? (
@@ -97,18 +158,18 @@ export function BeatTheChamp({ onHome }) {
           ) : <p className="btc-wait" role="status">Dealing...</p>}
         </main>
       )}
-      {rules ? <Rules onClose={closeRules} /> : null}
+      {rules && !covered ? <Rules onClose={closeRules} /> : null}
     </div>
   );
 }
 
-function Header({ onHome, onRules, record }) {
+function Header({ onHome, onRules = null, record = null, title = "Beat the Champ" }) {
   return (
     <>
       <header className="btc-header">
         <button type="button" className="btc-home" onClick={onHome} aria-label="Back to the homepage"><CrestLogo size={42} /></button>
-        <h1>Beat the Champ</h1>
-        <button type="button" className="btc-link" onClick={onRules}>Rules</button>
+        <h1>{title}</h1>
+        {onRules ? <button type="button" className="btc-link" onClick={onRules}>Rules</button> : null}
       </header>
       {record?.played ? (
         <p className="btc-rec">
@@ -150,10 +211,133 @@ function Rules({ onClose }) {
   );
 }
 
+/* ----------------------------------------------------------------- the leaderboard -- */
+
+function Board({ store, signedIn, onHome, onPlay }) {
+  const [board, setBoard] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [left, setLeft] = useState(() => untilReset());
+  const load = useCallback(() => {
+    setFailed(false);
+    Promise.resolve(store.champBoard?.(100)).then((r) => { if (r?.ok) setBoard(r); else setFailed(true); });
+  }, [store]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    load();
+    /* The countdown moves by the minute, and reads the new day's board as it turns. */
+    const t = setInterval(() => {
+      setLeft(untilReset());
+      setBoard((b) => { if (b && b.day !== dayOf(new Date().toISOString())) load(); return b; });
+    }, 30 * 1000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const { today = [], yesterday = [], me = null } = board ?? {};
+  return (
+    <>
+      <main className="btc-main">
+        <Header onHome={onHome} title="Today's leaderboard" />
+        <p className="btc-sub">Best winning roster today, top 100. Resets in {left}, at midnight Eastern.</p>
+        {yesterday.length ? (
+          <section className="btc-yesterday" aria-label="Yesterday's top three">
+            <h2>Yesterday's top three</h2>
+            <ol>
+              {yesterday.map((r) => (
+                <li key={r.place}><i>{r.place}</i><b>{r.me ? "You" : r.name}</b><strong>{pts(r.score)}</strong></li>
+              ))}
+            </ol>
+          </section>
+        ) : null}
+        {me ? <p className="btc-mine">You are number {me.place} today.</p> : null}
+        {failed ? (
+          <div className="btc-wait" role="alert"><p>The leaderboard did not load.</p><button type="button" className="btc-btn" onClick={load}>Try again</button></div>
+        ) : !board ? <p className="btc-wait" role="status">Loading...</p>
+          : !today.length ? <p className="btc-wait">Nobody has beaten the Champ yet today. Be the first.</p> : (
+            <ol className="btc-board">
+              {today.map((r) => (
+                <li key={r.place} className={r.me ? "me" : ""}>
+                  <i>{r.place}</i>
+                  <span><b>{r.me ? "You" : r.name}</b>{r.sweep ? <em> Clean sweep</em> : null}<small>{lineupWords(r.lineup)}</small></span>
+                  <strong>{pts(r.score)}</strong>
+                </li>
+              ))}
+            </ol>
+          )}
+        {board && !me ? <p className="btc-sub">Beat the Champ to get on it{signedIn ? "" : ", then sign in to post your score"}. Your best win of the day counts.</p> : null}
+      </main>
+      <div className="btc-bar"><div>
+        <button type="button" className="btc-btn" onClick={onHome}>Home</button>
+        <button type="button" className="btc-btn btc-go" onClick={onPlay}>Play</button>
+      </div></div>
+    </>
+  );
+}
+
+/* Signed out with a win: the same emailed link as everywhere, carrying the hand, so it
+ * is posted even when the link opens in a different browser from the one they played in. */
+function PostScore({ hand, onSignIn, onHome, onClose }) {
+  const [email, setEmail] = useState("");
+  const [state, setState] = useState("ask");
+  const [error, setError] = useState(null);
+  const send = async (e) => {
+    e.preventDefault();
+    setState("sending");
+    setError(null);
+    const r = await onSignIn(email, hand.id);
+    if (r?.ok) setState("sent");
+    else { setState("ask"); setError(r?.message || "Could not send that link. Try again."); }
+  };
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+  return (
+    <main className="btc-main">
+      <Header onHome={onHome} title="Post your score" />
+      <div className="btc-sign">
+        <h2>{state === "sent" ? "Check your email" : "Sign in to post " + pts(hand.mine)}</h2>
+        {state === "sent" ? (
+          <p>We sent a link to <b>{email}</b>. Open it and your score goes on the leaderboard.</p>
+        ) : (
+          <form onSubmit={send}>
+            <p>Type your email and tap the link we send. No password. New here? The same link makes your account. Your name shows as first name and last initial.</p>
+            <label htmlFor="btc-email">Email</label>
+            <input id="btc-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+            {error ? <p className="btc-bad" role="alert">{error}</p> : null}
+            <button type="submit" className="btc-btn btc-go" disabled={!email.trim() || state === "sending"}>{state === "sending" ? "Sending..." : "Email me a link"}</button>
+          </form>
+        )}
+        <button type="button" className="btc-btn" onClick={onClose}>{state === "sent" ? "Back to the game" : "Not now"}</button>
+      </div>
+    </main>
+  );
+}
+
 /* ------------------------------------------------------------------------ the hand -- */
 
-function Table({ pool, onHome, onRules }) {
-  const [game, setGame] = useState(() => deal(pool));
+/* Where a tapped card sat when each move was made: all the server needs to score it. */
+const NO_MOVES = { give: null, take: null, drop: null, block: null };
+
+function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, onRules, onBoard, onPost }) {
+  /* Null while a hand is being dealt. `handId` is the server's, null when we dealt it. */
+  const [game, setGame] = useState(null);
+  const [handId, setHandId] = useState(null);
+  const [moves, setMoves] = useState(NO_MOVES);
+  const [busy, setBusy] = useState(false);
+  /* What became of the score: null | "sending" | "failed" | { win, me }. */
+  const [sent, setSent] = useState(null);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+
+  const start = async (last, lastId) => {
+    const recent = last?.recent ?? [];
+    const r = store.dealChampHand ? await store.dealChampHand({ version, after: lastId, visitor: previewVisitorId() }) : null;
+    if (!alive.current) return;
+    const dealt = r?.ok ? gameFromIds(pool, { ...r.hand, recent }) : null;
+    setHandId(dealt ? r.hand.id : null);
+    setGame(dealt ?? deal(pool, { recent }));
+    setMoves(NO_MOVES);
+    setSent(null);
+    setBusy(false);
+  };
+  useEffect(() => { start(null, null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /* `sel` is a tap on your own card, `want` a tap on the Champ's (the steal only). */
   const [sel, setSel] = useState(null);
   const [want, setWant] = useState(null);
@@ -162,7 +346,7 @@ function Table({ pool, onHome, onRules }) {
   const [record, setRecord] = useState(readChampRecord);
   const [newBest, setNewBest] = useState(false);
 
-  const done = game.step === STEP.DONE;
+  const done = game?.step === STEP.DONE;
   const over = done && shown > SLOTS.length;
 
   useEffect(() => {
@@ -182,17 +366,45 @@ function Table({ pool, onHome, onRules }) {
     setWant(null);
     window.scrollTo(0, 0);
   };
+  /* The one redraw on a ranked hand is the server's to draw. If it does not answer, the
+   * hand goes on here and stops being one for the board. */
+  const doRedraw = async () => {
+    if (!handId) { go(redraw(game, sel, pool)); return; }
+    const drop = sel;
+    setBusy(true);
+    const r = await store.redrawChampCard({ handId, give: moves.give, take: moves.take, drop });
+    if (!alive.current) return;
+    setBusy(false);
+    const next = r?.ok ? redrawTo(game, drop, pool.cards[r.drawn]) : redraw(game, drop, pool);
+    if (r?.ok) setMoves({ ...moves, drop });
+    else setHandId(null);
+    go(next);
+  };
+  const send = async (id, played, result) => {
+    setSent("sending");
+    const r = await store.finishChampHand(id, played);
+    if (r?.ok && !signedIn) saveWaitingHands(keepWaiting(readWaitingHands(), { id, mine: result.mine, win: result.win, day: dayOf(new Date().toISOString()) }));
+    if (alive.current) setSent(r?.ok ? { win: r.win, me: r.me ?? null } : "failed");
+  };
   const finish = () => {
     const next = lockIn(game);
     if (next.error) return;
+    if (handId) send(handId, { ...moves, lineup: next.result.you.map((c) => c.id) }, next.result);
     /* Saved as the lineup locks, not after the reveal - leaving early is still a loss. */
     const before = readChampRecord();
     saveChampRecord(addResult(before, next.result));
-    setNewBest(before.played > 0 && next.result.mine > before.best);
+    setNewBest(before.played > 0 && next.result.mine > Math.max(before.best, accountBest));
     setShown(0);
     go(next);
   };
-  const again = () => { setShown(0); setNewBest(false); go(deal(pool, { recent: game.recent })); };
+  const again = () => {
+    if (busy) return;
+    setShown(0);
+    setNewBest(false);
+    setGame(null);
+    window.scrollTo(0, 0);
+    start(game, handId);
+  };
 
   const tapMine = (i) => {
     if (game.step === STEP.LINEUP && sel != null && sel !== i && canSwap(game, sel, i)) {
@@ -208,6 +420,17 @@ function Table({ pool, onHome, onRules }) {
     if (sel != null && game.mine[sel].pos !== game.champ[j].pos) setSel(null);
   };
 
+  /* The higher of this device's best and the account's. */
+  const shownRecord = { ...record, best: Math.max(record.best, accountBest) };
+  if (!game) {
+    return (
+      <main className="btc-main">
+        <Header onHome={onHome} onRules={onRules} record={shownRecord} />
+        <p className="btc-wait" role="status">Dealing...</p>
+      </main>
+    );
+  }
+
   const mine = sel == null ? null : game.mine[sel];
   const theirs = want == null ? null : game.champ[want];
   let say, body, buttons;
@@ -218,7 +441,7 @@ function Table({ pool, onHome, onRules }) {
         : ["Steal one of the Champ's players", "You trade back one of yours at the same position."];
     body = <Squads game={game} sel={sel} want={want} onMine={tapMine} onChamp={tapChamp} />;
     buttons = (
-      <button type="button" className="btc-btn btc-go" disabled={!(mine && theirs)} onClick={() => go(steal(game, sel, want))}>
+      <button type="button" className="btc-btn btc-go" disabled={!(mine && theirs)} onClick={() => { setMoves({ ...moves, give: sel, take: want }); go(steal(game, sel, want)); }}>
         {mine && theirs ? "Steal " + theirs.name : theirs ? "Pick your " + theirs.pos : "Pick one of the Champ's"}
       </button>
     );
@@ -229,9 +452,10 @@ function Table({ pool, onHome, onRules }) {
     body = <Squads game={game} sel={sel} onMine={tapMine} />;
     buttons = (
       <>
-        {isRedraw ? <button type="button" className="btc-btn" onClick={() => go(redraw(game, null, pool))}>Skip</button> : null}
-        <button type="button" className="btc-btn btc-go" disabled={!mine} onClick={() => go(isRedraw ? redraw(game, sel, pool) : block(game, sel))}>
-          {mine ? (isRedraw ? "Redraw " : "Block ") + mine.name : "Pick one of yours"}
+        {isRedraw ? <button type="button" className="btc-btn" disabled={busy} onClick={() => go(redraw(game, null, pool))}>Skip</button> : null}
+        <button type="button" className="btc-btn btc-go" disabled={!mine || busy}
+          onClick={() => { if (isRedraw) doRedraw(); else { setMoves({ ...moves, block: sel }); go(block(game, sel)); } }}>
+          {busy ? "Redrawing..." : mine ? (isRedraw ? "Redraw " : "Block ") + mine.name : "Pick one of yours"}
         </button>
       </>
     );
@@ -254,15 +478,22 @@ function Table({ pool, onHome, onRules }) {
         {over ? <><Remember card={r.remember} /><Calls game={game} /></> : null}
       </>
     );
+    if (over) say[1] += boardWords({ sent, result: r, signedIn, handId, boardUp });
+    const post = r.win && handId && !signedIn && sent?.win && onPost;
+    const second = !boardUp || !onBoard ? <button type="button" className="btc-btn" onClick={onHome}>Home</button>
+      : r.win && sent === "failed" ? <button type="button" className="btc-btn" onClick={() => send(handId, { ...moves, lineup: r.you.map((c) => c.id) }, r)}>Send score again</button>
+        : <button type="button" className="btc-btn" onClick={onBoard}>Leaderboard</button>;
     buttons = over
-      ? <><button type="button" className="btc-btn" onClick={onHome}>Home</button><button type="button" className="btc-btn btc-go" onClick={again}>Play again</button></>
+      ? post
+        ? <><button type="button" className="btc-btn" onClick={again}>Play again</button><button type="button" className="btc-btn btc-go" onClick={() => onPost({ id: handId, mine: r.mine })}>Post my score</button></>
+        : <>{second}<button type="button" className="btc-btn btc-go" onClick={again}>Play again</button></>
       : <button type="button" className="btc-btn" disabled>Scoring...</button>;
   }
 
   return (
     <>
       <main className="btc-main">
-        <Header onHome={onHome} onRules={onRules} record={record} />
+        <Header onHome={onHome} onRules={onRules} record={shownRecord} />
         <ol className="btc-steps" aria-label="Steps">
           {STEPS.map((s, i) => (
             <li key={s} className={i === game.step ? "on" : i < game.step ? "done" : ""} aria-current={i === game.step ? "step" : undefined}>{s}</li>
@@ -278,6 +509,18 @@ function Table({ pool, onHome, onRules }) {
       <div className="btc-bar"><div>{buttons}</div></div>
     </>
   );
+}
+
+/* The line about the board once a hand is over - only ever about a win, and only when
+ * there is a board to be on. */
+export function boardWords({ sent, result, signedIn, handId, boardUp }) {
+  if (!result.win || !boardUp) return "";
+  if (!handId) return " The leaderboard could not be reached for this one.";
+  if (sent === "sending") return " Sending your score...";
+  if (sent === "failed") return " Your score did not reach the leaderboard.";
+  if (!signedIn || !sent?.me) return "";
+  return sent.me.score > result.mine ? " Your best today is still " + pts(sent.me.score) + ", number " + sent.me.place + "."
+    : " That puts you at number " + sent.me.place + " today.";
 }
 
 function tagFor(game, card) {

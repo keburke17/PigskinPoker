@@ -2354,3 +2354,27 @@ body:has(> #root > .btc){ margin:0; background:#0a0b0d; }
 .btc-rules-box ol{ margin:0 0 18px; padding-left:24px; font-size:17px; line-height:1.75; }
 .btc-rules-box ol b{ color:var(--btc-g); }
 .btc-rules-box .btc-btn{ width:100%; font-size:17px; }
+.btc-sub{ margin:12px 0; font-size:14px; color:var(--btc-dim); }
+.btc-yesterday{ padding:10px 14px; background:var(--btc-s); border-radius:10px; }
+.btc-yesterday ol{ margin:4px 0 0; padding:0; list-style:none; }
+.btc-yesterday li{ display:grid; grid-template-columns:26px 1fr auto; gap:8px; align-items:baseline; padding:4px 0; }
+.btc-yesterday i, .btc-board i{ font-style:normal; font-weight:700; color:var(--btc-dim); }
+.btc-yesterday li:first-child i, .btc-yesterday li:first-child strong{ color:#ffd166; }
+.btc-yesterday strong, .btc-board strong{ font:700 18px/1 var(--btc-num); }
+.btc-mine{ margin:14px 0 0; font-weight:700; color:var(--btc-g); }
+.btc-board{ margin:8px 0; padding:0; list-style:none; }
+.btc-board li{ display:grid; grid-template-columns:30px 1fr auto; gap:8px; align-items:center; padding:10px 8px; border-bottom:1px solid var(--btc-line); }
+.btc-board small{ display:block; font-size:13px; line-height:1.35; color:var(--btc-dim); }
+.btc-board em{ font-style:normal; font-weight:700; font-size:13px; color:var(--btc-g); }
+.btc-board .me{ background:#152a20; border-radius:8px; }
+.btc-board .me strong{ color:var(--btc-g); }
+.btc-sign{ margin-top:18px; padding:18px; background:var(--btc-s); border-radius:12px; }
+.btc .btc-sign h2{ margin:0; font-size:20px; color:var(--btc-ink); }
+.btc-sign p{ margin:8px 0 14px; color:var(--btc-dim); }
+.btc-sign p b{ color:var(--btc-ink); overflow-wrap:anywhere; }
+.btc-sign label{ display:block; margin-bottom:4px; font-size:14px; font-weight:600; }
+.btc-sign input{ width:100%; min-height:48px; padding:0 12px; font-size:16px; font-family:inherit; color:var(--btc-ink); background:#0a0b0d; border:1.5px solid var(--btc-line); border-radius:10px; }
+.btc-sign input:focus-visible{ outline:3px solid var(--btc-g); outline-offset:1px; }
+.btc-sign .btc-bad{ margin:8px 0 0; color:var(--btc-red); }
+.btc-sign .btc-btn{ width:100%; margin-top:10px; }
+.btc [hidden]{ display:none; }

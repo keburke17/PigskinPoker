@@ -36,6 +36,9 @@ describe("parsePath", () => {
   it("reads Beat the Champ, the homepage's quick game, and builds it back", () => {
     expect(parsePath("/beat-the-champ")).toEqual({ name: "champ" });
     expect(buildPath({ name: "champ" })).toBe("/beat-the-champ");
+    for (const r of [{ name: "champ", view: "board" }, { name: "champ", view: "board", hand: "abc-123" }]) {
+      expect(parsePath(buildPath(r))).toEqual(r);
+    }
   });
 
   it("reads the site-admin screen, which is not inside a league", () => {

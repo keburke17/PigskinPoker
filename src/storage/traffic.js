@@ -10,7 +10,7 @@
 
 import { PREVIEW_GAMES } from "./previews.js";
 
-export const PAGES = ["home", "league", "join", "admin", "other"];
+export const PAGES = ["home", "league", "join", "admin", "champ", "other"];
 
 /* More than this from one device in an hour is not counted - far above a real person
  * moving between screens, and a ceiling on a script. */
@@ -26,6 +26,7 @@ export function pageOfRoute(route) {
   if (name === "league") return "league";
   if (name === "join") return "join";
   if (name === "admin") return "admin";
+  if (name === "champ") return "champ";
   return "other";
 }
 
@@ -87,9 +88,10 @@ const DAY = 24 * 60 * 60 * 1000;
  * @param {Array} p.users     every account: { id, created_at }
  * @param {Set<string>} p.admins  user ids left out of every number (Scott and Kyle)
  * @param {Object<string,string>} p.leagueNames  league id -> name
+ * @param {number} p.champHands  Beat the Champ hands played to the end in the last 7 days
  * @param {number} p.newsList  how many people asked to be emailed when leagues open
  */
-export function trafficSummary({ views = [], previews = [], users = [], admins = new Set(), leagueNames = {}, newsList = 0, now = Date.now(), days = 14, tz = "America/New_York" }) {
+export function trafficSummary({ views = [], previews = [], users = [], admins = new Set(), leagueNames = {}, newsList = 0, champHands = 0, now = Date.now(), days = 14, tz = "America/New_York" }) {
   const keep = (r) => !(r.user_id && admins.has(r.user_id));
   const v = views.filter(keep);
   const pv = previews.filter(keep);
@@ -117,6 +119,7 @@ export function trafficSummary({ views = [], previews = [], users = [], admins =
   const week = v.filter(recent);
   const homeWeek = week.filter((r) => r.page === "home");
   const homeOutWeek = homeWeek.filter((r) => !r.signed_in);
+  const champWeek = week.filter((r) => r.page === "champ");
   const leagueWeek = week.filter((r) => r.page === "league");
 
   /* Where people came from, over everything read (30 days). */
@@ -158,6 +161,9 @@ export function trafficSummary({ views = [], previews = [], users = [], admins =
       homeSignedOutDevices: devices(homeOutWeek),
       leagueOpens: leagueWeek.length,
       previewOpens: pv.filter(recent).length,
+      champOpens: champWeek.length,
+      champDevices: devices(champWeek),
+      champHands,
       newAccounts: people.filter((u) => u.created_at && new Date(u.created_at).getTime() >= weekAgo).length,
     },
     today: daily[0],

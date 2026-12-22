@@ -54,6 +54,8 @@ export function LandingScreen({
   onOpenAdmin,
   onPreviewOpened = null,
   onPlayChamp = null,
+  onChampBoard = null,
+  loadChampBoard = null,
   onNotifyMe = null,
   loadStartWeeks,
   loadRenewal = null,
@@ -290,7 +292,7 @@ export function LandingScreen({
 
         {/* BEAT THE CHAMP (Scott, 2026-12-22): something to play with no league and no
           * sign-in. First thing a visitor sees; under your own leagues once you have some. */}
-        {!mode && onPlayChamp ? <ChampCard onPlay={onPlayChamp} /> : null}
+        {!mode && onPlayChamp ? <ChampCard key={account ? "in" : "out"} onPlay={onPlayChamp} onBoard={onChampBoard} loadBoard={loadChampBoard} /> : null}
 
         {!signedIn && !mode && (
           <div className="pp-card">

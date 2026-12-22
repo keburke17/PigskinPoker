@@ -37,6 +37,7 @@
 
 import { createSecretClient } from "../../server/supabase.js";
 import { scheduledKickoffRefresh, scheduledOffseason, scheduledWeeklyCycle } from "../../server/operations.js";
+import { clearOldChampHands } from "../../server/champ.js";
 import { sendLeaguesOpenNews } from "../../server/news.js";
 
 export async function handler() {
@@ -111,6 +112,13 @@ export async function handler() {
     if (r.due) console.log("[news]", JSON.stringify(r));
   } catch (e) {
     console.error("[news] unexpected:", e?.stack || e?.message || e);
+  }
+  /* Beat the Champ hands more than 30 days old. Boards and best scores are kept. */
+  try {
+    const r = await clearOldChampHands(db);
+    if (r.error) console.warn("[champ] old hands not cleared:", r.error);
+  } catch (e) {
+    console.error("[champ] unexpected:", e?.stack || e?.message || e);
   }
   return { statusCode: status };
 }
