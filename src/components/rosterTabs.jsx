@@ -17,6 +17,7 @@ import {
   getPlayer,
   isOnByeThisWeek,
   isPlayerAvailable,
+  periodTitle,
   playerSeasonAverage,
   playerWeekLine,
   heldOutByInjury,
@@ -32,6 +33,7 @@ import { InjuryPill, useInjuryNotes } from "./injury.jsx";
 import { TxLines } from "./activity.jsx";
 import { isPastWeek } from "./pastWeek.js";
 import { moveChip, weekMoves } from "./weekMoves.js";
+import { startersInPlay } from "./weekView.js";
 import { OwnerName } from "./profile.jsx";
 
 /* A FINISHED WEEK CARRIES ITS SCHEMES (Scott, 2026-10-27): each team's chip - Steal,
@@ -91,6 +93,43 @@ function TeamRosterCard({ team, state, showStats, isMine, move }) {
           <TeamRosterBlock team={team} state={state} showStats={showStats} showBench={true} showTotal={false} />
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/* ONE TEAM, opened by tapping its name on the Week screen (Scott, 2026-12-21, OQ-54).
+ * The same rows the Full Rosters card draws, already open, with the way back on top.
+ * `state` is the week the name was tapped on - pastWeekState's view for a finished one. */
+export function TeamRosterPage({ state, teamId, myTeam, onBack, backTo }) {
+  const team = state ? state.teams.find((t) => t.id === teamId) : null;
+  const move = team ? (pastMovesByTeam(state) || new Map()).get(team.id) : null;
+  const chip = move ? moveChip(move) : null;
+  const inPlay = team && !isPastWeek(state) ? startersInPlay(state, team.id) : null;
+  const words = inPlay ? [inPlay.playing ? inPlay.playing + " playing" : "", inPlay.left ? inPlay.left + " left to play" : ""].filter(Boolean).join(", ") || "All played" : "";
+  return (
+    <div>
+      <button type="button" className="pp-linkbtn pp-team-back" onClick={onBack}>{"< Back to " + backTo}</button>
+      {!team || !team.roster ? (
+        <div className="pp-card"><EmptyState>There is no roster to show for this team that week.</EmptyState></div>
+      ) : (
+        <div className={"pp-card" + (myTeam && myTeam.id === team.id ? " pp-my-card" : "")}>
+          <div className="pp-team-page-head">
+            <div>
+              <h2 className="pp-h2" style={{ margin: 0 }}>{team.name}</h2>
+              <OwnerName teamId={team.id} />
+              <div className="pp-myweek-note">{periodTitle(state)}{words ? " - " + words : ""}</div>
+            </div>
+            <span className="pp-score-big">{teamPeriodScore(state, team)}</span>
+          </div>
+          {move && move.lines.length > 0 ? (
+            <div className="pp-rh-moves">
+              <div className="pp-eyebrow" style={{ marginBottom: 6 }}>Schemes <span className={"pp-chip " + chip.cls}>{chip.label}</span></div>
+              <TxLines lines={move.lines} state={state} />
+            </div>
+          ) : null}
+          <TeamRosterBlock team={team} state={state} showStats showBench />
+        </div>
+      )}
     </div>
   );
 }

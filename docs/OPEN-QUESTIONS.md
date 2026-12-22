@@ -3787,3 +3787,31 @@ sometimes wrong), and INA is Active rather than OUT. To go back, revert the OQ-5
 on `scott/deal-skips-injured`; no migration was added, so nothing in the database needs
 undoing. If he decides the Tuesday deal is the root of it, moving the deal and the scheme
 deadline a day or two later next season is the bridge he named.
+
+### OQ-54. The Week screen: the scoreboard was under everybody's moves. **[ANSWERED 2026-12-21 by Scott, from rounds of mockups; built the same day]**
+
+**How it came up.** Scott, of both poker games: "once the games start happening, i want to
+see the league scoreboard. and the activity ive already seen by then." On a phone the
+scoreboard sat below Your Week and every team's scheme tile, and slid sideways.
+
+**What it does.** The header, the tabs across the top, the league name and the week line
+are untouched, at his request.
+
+1. **Your Week is smaller**: name, score, one line for where you stand, then who you took
+   and who was taken from you with what each is scoring. Top Scorer is gone from it.
+2. **Two tabs under it, Scoreboard and Activity.** It opens on Activity from schemes
+   running until the first kickoff, and on the Scoreboard the rest of the week.
+3. **The scoreboard fits a phone.** Best Player, Wk Win, the strip of your own four numbers
+   and the word "unofficial" came off. Under each team in the week being played: how many
+   starters are playing and how many are left. A trophy marks the winner of a finished week.
+4. **Tapping a team's name opens its roster**, for the week you were looking at, with a way
+   back to the tab you came from.
+5. **Last week stays up through Tuesday and Wednesday.** The new week used to replace it the
+   moment rosters were dealt, so nobody saw the final scoreboard without clicking back.
+   Scott: "once thursday schemes process, after that the scoreboard advances to the current
+   week with 0s". The new week's button is there to tap meanwhile.
+
+**Nothing in the game moved.** No deal, scheme, score or time changed and nothing new is
+stored: what the screen opens on is read from the week's phase (`src/components/weekView.js`),
+so a Wednesday-game week moves on when ITS schemes run. A playing count needs the live feed;
+without it a started game is only "no longer left". Tests in `tests/weekView.test.js`.

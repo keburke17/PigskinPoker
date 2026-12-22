@@ -189,12 +189,15 @@ export function TxLines({ lines, state, compact }) {
   );
 }
 
-function MoveTile({ state, tm, mine }) {
+function MoveTile({ state, tm, mine, onOpenTeam }) {
   const chip = moveChip(tm);
   return (
     <div className={"pp-mtile " + chip.cls.replace("pp-chip-", "pp-tk-") + (mine ? " pp-mtile-mine" : "") + (tm.hit && !mine ? " pp-mtile-hit" : "")}>
       <div className="pp-mtile-head">
-        <span className="pp-mtile-name">{tm.teamName}<OwnerName teamId={tm.teamId} /></span>
+        <span className="pp-mtile-name">
+          {onOpenTeam ? <button type="button" className="pp-team-tap" onClick={() => onOpenTeam(tm.teamId)}>{tm.teamName}</button> : tm.teamName}
+          <OwnerName teamId={tm.teamId} />
+        </span>
         {mine ? <span className="pp-you">You</span> : null}
         {mine ? <span className={"pp-chip " + chip.cls}>{chip.label}</span> : null}
       </div>
@@ -209,7 +212,7 @@ function MoveTile({ state, tm, mine }) {
 }
 
 /** The card on the Week screen: this period's moves, team by team. */
-export function WeekActivityCard({ state, myTeam, onSeeAll }) {
+export function WeekActivityCard({ state, myTeam, onSeeAll, onOpenTeam = null }) {
   const roundWord = periodWord(state);
   const playing = new Set(periodTeams(state).map((t) => t.id));
   const { any, teams, unread } = weekMoves(state);
@@ -232,8 +235,8 @@ export function WeekActivityCard({ state, myTeam, onSeeAll }) {
       ) : (
         <>
           <div className="pp-mtiles">
-            {mine ? <MoveTile state={state} tm={mine} mine /> : null}
-            {others.map((tm) => <MoveTile key={tm.teamId} state={state} tm={tm} />)}
+            {mine ? <MoveTile state={state} tm={mine} mine onOpenTeam={onOpenTeam} /> : null}
+            {others.map((tm) => <MoveTile key={tm.teamId} state={state} tm={tm} onOpenTeam={onOpenTeam} />)}
           </div>
           {unread.length > 0 ? (
             <div style={{ marginTop: 10 }}>

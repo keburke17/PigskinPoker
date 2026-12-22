@@ -9,7 +9,7 @@
  * through six roster cards and add up thirty-six numbers in your head, on a phone.
  *
  * This is the screen every other fantasy app opens on: your team and its score first,
- * then what happened to everyone this week, then the league table. Rosters are a tab of
+ * then two tabs, the league table and what happened to everyone (ScoreboardTab.jsx). Rosters are a tab of
  * their own and your own lineup is My Team's job - this screen stopped repeating them on
  * 2026-09-08, which is what got the action onto the first screen (OQ-20).
  *
@@ -20,10 +20,12 @@
  * commissioner-driven flow is unchanged.
  */
 
-import { ICON, hostTitle, periodTitle, periodWord, projectCurrentPeriod, roundPoints, showingLive } from "../engine/index.js";
-import { WeekActivityCard } from "./activity.jsx";
-import { EmptyState, SchemeStatus, schemeStatus } from "./atoms.jsx";
+import { ICON, autoProcessSchemes, firstKickoff, formatKickoffDay, hostTitle, isTable, kickoffsFor, periodTitle, periodWord, playoffRoundSize, projectCurrentPeriod, roundPoints, schemeDeadlineWords, showingLive, tableWeekNumber } from "../engine/index.js";
+import { EmptyState } from "./atoms.jsx";
 import { myPlayoffStanding } from "./playoffs.jsx";
+import { finishedPeriods, resultsFor } from "./weekByWeek.jsx";
+import { weekMoves } from "./weekMoves.js";
+import { movedPlayerPoints, weekKickedOff, yourMoves } from "./weekView.js";
 
 
 const ordinal = (n) => {
@@ -39,88 +41,110 @@ const ordinal = (n) => {
  * 2026-10-17). See src/components/weekByWeek.jsx; its numbers still come from
  * projectCurrentPeriod, so nothing about how the week is scored or ranked moved. */
 
+/** How this team did in the last finished week, for the days before the new one is under
+ *  way - or null when there is none. */
+export function lastFinish(state, teamId) {
+  const period = finishedPeriods(state.weeklyResults).pop();
+  if (!period) return null;
+  const rows = resultsFor(state.weeklyResults, period);
+  const mine = rows.find((r) => r.teamId === teamId);
+  if (!mine) return null;
+  if (period.type === "playoff") {
+    const size = playoffRoundSize(state, period.number);
+    const inBracket = mine.rank <= size;
+    return {
+      label: "Rd " + period.number,
+      text: "You finished " + ordinal(inBracket ? mine.rank : mine.rank - size) + " of " + (inBracket ? size : rows.length - size) + (inBracket ? "" : " in the consolation group"),
+      score: mine.rawScore,
+    };
+  }
+  return {
+    label: "Wk " + (isTable(state) ? tableWeekNumber(state, period) : period.number),
+    text: "You finished " + ordinal(mine.rank) + " of " + rows.length,
+    score: mine.rawScore,
+  };
+}
+
+/* The line under your team name: what is happening with your week right now. */
+function weekLine(state, team, row, rows) {
+  if (!weekKickedOff(state) && !rows.some((r) => r.rawScore > 0)) {
+    if (state.currentPeriod.phase === "dealt") {
+      return periodTitle(state) + " is dealt - " + (autoProcessSchemes(state) ? "schemes run " + schemeDeadlineWords(state) : "schemes are open");
+    }
+    const first = formatKickoffDay(firstKickoff(kickoffsFor(state)));
+    return first ? "First kickoff " + first : "Schemes are in";
+  }
+  /* In a playoff round your place is in your own group: the bracket, or the consolation
+   * group playing for final place (2026-12-14). */
+  const po = myPlayoffStanding(state, team.id);
+  if (po) {
+    return ordinal(po.place) + " of " + po.of + " - " + (po.inBracket
+      ? "in the playoffs, " + (po.nextSize <= 1 ? "top score wins it all" : "top " + po.nextSize + " move on")
+      : "in the consolation group");
+  }
+  /* Rounded like every other total, or two decimal scores leave floating-point dust:
+   * 50.1 behind 54.9 printed as "4.799999999999997 behind". Live numbers made it common. */
+  const leader = rows[0];
+  const behind = roundPoints(leader.rawScore - row.rawScore);
+  const note = behind > 0 ? behind + " behind " + leader.teamName : row.rank === 1 ? "leading the league" : "";
+  return ordinal(row.rank) + " of " + rows.length + (note ? " - " + note : "");
+}
+
 /** Your team, at the top, where a fantasy app puts it.
  *
- * NO LINEUP HERE, from 2026-09-08 (OQ-20). It used to end with your six starters and
- * their points, and that block was 464px of a 599px card - which pushed the week's
- * action, the thing this screen exists to surface, to 940px on an 812px phone. A
- * manager never saw it without scrolling; the commissioner, having no team card at all,
- * always did.
+ * SMALL ON PURPOSE (Scott, 2026-12-21, OQ-54): on a phone it was so tall that it pushed
+ * everything else off the screen. Your name, your score, one line saying where you stand,
+ * then what schemes did to you - who you took and who was taken, with what each is
+ * scoring. Between a deal and schemes running there is nothing to say about the new week,
+ * so that spot says how you finished the last one.
  *
- * It is pure duplication rather than a loss. Both halves arrived together in issue #29,
- * when My Team showed a lineup with no points on it at all - that is fixed, and My Team
- * now carries your starters WITH their points, your bench, and your swaps. Everyone
- * else's rosters and the free-agent pool are the Rosters tab. Scott's call, and his
- * reasoning: "you dont need to see your roster under that tab."
- *
- * What stays is the part that answers "how am I doing" in one glance: the score, the
- * rank, the gap to the leader, and your top scorer.
+ * NO LINEUP HERE, from 2026-09-08 (OQ-20): "you dont need to see your roster under that
+ * tab." My lineup is one tap away, on My Team.
  */
 function MyWeekCard({ state, team, rows, onGoTo }) {
   const row = rows.find((r) => r.teamId === team.id);
   if (!row) return null;
-  const leader = rows[0];
-  /* Rounded like every other total, or two decimal scores leave floating-point dust:
-   * 50.1 behind 54.9 printed as "4.799999999999997 behind". Live numbers made it common. */
-  const behind = leader ? roundPoints(leader.rawScore - row.rawScore) : 0;
-  const best = row.bestThisPeriod;
-  /* In a playoff round your place is in your own group: the bracket, or the consolation
-   * group playing for final place (2026-12-14). */
-  const po = myPlayoffStanding(state, team.id);
-  /* Laid out in rows for a phone (Scott, 2026-12-20: "on a phone it looks jumbled", the
-   * scheme word touching LIVE). The labels get a line of their own and may wrap; the team
-   * name gets the full width; score and place sit side by side as two tiles; the top
-   * scorer and the way to the lineup close the card. */
-  let place;
-  let placeNote;
-  if (po) {
-    place = ordinal(po.place) + " of " + po.of;
-    placeNote = po.inBracket
-      ? "In the playoffs - " + (po.nextSize <= 1 ? "top score wins it all" : "top " + po.nextSize + " move on")
-      : "In the consolation group";
-  } else {
-    place = ordinal(row.rank) + " of " + rows.length;
-    placeNote = behind > 0 ? behind + " behind " + leader.teamName : row.rank === 1 ? "Leading the league" : "";
-  }
-  const live = showingLive(state);
-  const status = schemeStatus(state);
+  const moves = yourMoves(weekMoves(state).teams.find((t) => t.teamId === team.id));
+  const last = state.currentPeriod.phase === "dealt" ? lastFinish(state, team.id) : null;
   return (
-    <div className="pp-card pp-my-card">
+    <div className="pp-card pp-my-card pp-myweek">
       <div className="pp-myweek-top">
-        <span className="pp-eyebrow">Your {periodWord(state)}</span>
-        {live || status ? (
-          <span className="pp-myweek-tags">
-            {/* OQ-42: some of these points are live and unofficial - see src/engine/live.js. */}
-            {live ? (
-              <span className="pp-live-pill" title="Includes live, unofficial numbers from games in progress. The official numbers replace them when the stats are final.">LIVE</span>
-            ) : null}
-            {/* Where the week strip's "Schemes open" went (Scott, 2026-12-16). */}
-            {status ? <SchemeStatus state={state} /> : null}
-          </span>
+        <span className="pp-myweek-tags">
+          <span className="pp-eyebrow">Your {periodWord(state)}</span>
+          {/* OQ-42: some of these points are live and unofficial - see src/engine/live.js. */}
+          {showingLive(state) ? (
+            <span className="pp-live-pill" title="Includes live, unofficial numbers from games in progress. The official numbers replace them when the stats are final.">LIVE</span>
+          ) : null}
+        </span>
+        {onGoTo ? (
+          <button type="button" className="pp-linkbtn" onClick={() => onGoTo("myteam")}>My lineup {ICON.caretRight}</button>
         ) : null}
       </div>
-      <h2 className="pp-h2 pp-myweek-name">{team.name}</h2>
-      <div className="pp-myweek-stats">
-        <div className="pp-myweek-stat">
-          <div className="pp-score-big">{row.rawScore}</div>
-          <div className="pp-myweek-label">Points</div>
+      <div className="pp-myweek-main">
+        <div className="pp-myweek-who">
+          <h2 className="pp-h2 pp-myweek-name">{team.name}</h2>
+          <div className="pp-myweek-note">{weekLine(state, team, row, rows)}</div>
         </div>
-        <div className="pp-myweek-stat">
-          <div className="pp-myweek-place">{place}</div>
-          {placeNote ? <div className="pp-myweek-note">{placeNote}</div> : <div className="pp-myweek-label">Place</div>}
-        </div>
+        <div className="pp-score-big">{row.rawScore}</div>
       </div>
-      {(best && best.points > 0) || onGoTo ? (
-        <div className="pp-myweek-foot">
-          {best && best.points > 0 ? (
-            <span className="pp-myweek-best">
-              <span className="pp-myweek-label">Top scorer</span>
-              <span><strong>{best.name}</strong> - {best.points} pt{best.points === 1 ? "" : "s"}</span>
-            </span>
-          ) : <span />}
-          {/* Says where the lineup went, for the manager who is used to finding it here. */}
-          {onGoTo ? (
-            <button type="button" className="pp-linkbtn" onClick={() => onGoTo("myteam")}>My lineup {ICON.caretRight}</button>
+      {moves.length || last ? (
+        <div className="pp-myweek-moves">
+          {moves.map((m, i) => {
+            const pts = m.position ? movedPlayerPoints(state, m.player, m.position) : null;
+            return (
+              <div key={i} className="pp-myweek-move">
+                <span className={"pp-chip pp-chip-" + m.kind}>{m.label}</span>
+                <span className="pp-myweek-what"><b>{m.player}</b> <small>{m.note}</small></span>
+                {pts != null ? <span className="pp-myweek-pts">{Number(pts).toFixed(1)}</span> : null}
+              </div>
+            );
+          })}
+          {!moves.length && last ? (
+            <div className="pp-myweek-move">
+              <span className="pp-chip pp-chip-quiet">{last.label}</span>
+              <span className="pp-myweek-what"><b>{last.text}</b></span>
+              <span className="pp-myweek-pts">{last.score}</span>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -128,7 +152,8 @@ function MyWeekCard({ state, team, rows, onGoTo }) {
   );
 }
 
-export function WeekScoreboard({ state, myTeam, onSeeAllActivity, onGoTo }) {
+/** The top of the Week screen: your week, or a sentence when there is no week to show. */
+export function WeekTop({ state, myTeam, onGoTo }) {
   const period = state.currentPeriod;
   const roundWord = periodWord(state);
 
@@ -159,16 +184,5 @@ export function WeekScoreboard({ state, myTeam, onSeeAllActivity, onGoTo }) {
     );
   }
 
-  return (
-    <div>
-      {myTeam ? <MyWeekCard state={state} team={myTeam} rows={rows} onGoTo={onGoTo} /> : null}
-      {/* Week and score, then the action, then the scoreboard - Scott's arrangement, chosen on
-        * 2026-09-08 out of four (OQ-20). Dropping the lineup from the card above is what
-        * makes the order work on a phone: the action now starts around 480px of an 812px
-        * screen rather than 940. The table sits below the fold, which is the accepted
-        * cost - your own score and rank are in the card above, so the table answers "and
-        * everyone else?", and that is worth a scroll. */}
-      <WeekActivityCard state={state} myTeam={myTeam} onSeeAll={onSeeAllActivity} />
-    </div>
-  );
+  return myTeam ? <MyWeekCard state={state} team={myTeam} rows={rows} onGoTo={onGoTo} /> : null;
 }

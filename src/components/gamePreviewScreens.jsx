@@ -28,7 +28,7 @@ import { SchemeForm } from "./scheme.jsx";
 import { SchemeBox } from "./schemeTicket.jsx";
 import { TeamRosterBlock } from "./roster.jsx";
 import { StandingsTable } from "./standings.jsx";
-import { WeekScoreboard } from "./scoreboard.jsx";
+import { ScoreboardTab } from "./ScoreboardTab.jsx";
 import { LastDigitBoardTab } from "./lastDigit.jsx";
 
 const noop = () => {};
@@ -150,7 +150,7 @@ export function ScoreScreen() {
 
 export function WeekScreen() {
   const { scored, scoredWeek } = useMemo(sampleLeague, []);
-  return <Screen label={"Sample league - Week " + scoredWeek + " results"}><WeekScoreboard state={scored} myTeam={scored.teams[ME]} onSeeAllActivity={noop} onGoTo={noop} /></Screen>;
+  return <Screen label={"Sample league - Week " + scoredWeek + " results"}><ScoreboardTab state={scored} myTeam={scored.teams[ME]} onSeeAllActivity={noop} onGoTo={noop} view={{ tab: "score" }} onView={noop} /></Screen>;
 }
 
 export function StandingsScreen() {

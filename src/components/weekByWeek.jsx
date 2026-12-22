@@ -13,16 +13,20 @@
  * show anything other than what it finalized as.
  *
  * "SEASON THROUGH THIS WEEK" is the league standings as they stood after that week: the
- * same weeklyResults summed up to it, ranked by the engine's own rankTeamsWithTiebreak
- * and drawn by the league's own StandingsTable. It is offered for regular-season weeks
+ * same weeklyResults summed up to it, ranked by the engine's own rankTeamsWithTiebreak. It is offered for regular-season weeks
  * only - playoff rounds have their own bracket screen and their own running totals.
+ *
+ * EVERY COLUMN FITS A PHONE (Scott, 2026-12-21, OQ-54). It used to slide sideways. Out went
+ * Wk Win - a trophy beside the week's winner says it - and Best Player, "that just adds too
+ * much into it". Under each team name in the week being played: how many of its starters
+ * are playing and how many are left. A tap on the name opens that team's roster.
  */
 
-import { Fragment, useState } from "react";
-import { correctionsOpen, isTable, periodLabel, periodTitle, playoffLadder, playoffPicture, playoffRoundSize, projectCurrentPeriod, roundPoints, showingLive, standingsThrough } from "../engine/index.js";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { CP, ICON, correctionsOpen, firstKickoff, formatKickoffDay, isTable, kickoffsFor, periodLabel, periodTitle, playoffLadder, playoffPicture, playoffRoundSize, projectCurrentPeriod, roundPoints, standingsThrough } from "../engine/index.js";
 import { EmptyState } from "./atoms.jsx";
-import { StandingsTable } from "./standings.jsx";
 import { OwnerName } from "./profile.jsx";
+import { defaultPageIndex, startersInPlay, weekKickedOff } from "./weekView.js";
 
 const samePeriod = (a, b) => !!a && !!b && a.type === b.type && a.number === b.number;
 
@@ -49,12 +53,6 @@ export function resultsFor(weeklyResults, period) {
 export { standingsThrough };
 
 const COACH = { Win: "W", Tie: "T", Loss: "L" };
-
-const ordinal = (n) => {
-  const rem100 = n % 100;
-  if (rem100 >= 11 && rem100 <= 13) return n + "th";
-  return n + ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
-};
 
 
 /* THE WEEK BEING PLAYED IS THE LAST PAGE (Scott, 2026-10-17). There used to be two
@@ -103,18 +101,48 @@ export function scoreboardPages(state) {
 
 const stripLabel = (p) => (p.type === "playoff" ? "R" + p.number : String(p.number));
 
-export function WeekByWeekScoreboard({ state, myTeam }) {
+/* The no-break space keeps the trophy on the line with the last word of a long name. */
+function TeamCell({ row, onOpen, won = false, inPlay = null }) {
+  const trophy = won ? <span className="pp-sb-trophy" role="img" aria-label="Won the week">{CP(0xa0) + ICON.trophy}</span> : null;
+  return (
+    <td className="pp-sb-team">
+      {onOpen
+        ? <button type="button" className="pp-team-tap" onClick={onOpen}>{row.teamName}{trophy}</button>
+        : <span className="pp-sb-name">{row.teamName}{trophy}</span>}
+      <OwnerName teamId={row.teamId} />
+      {inPlay ? (
+        <span className="pp-sb-play">
+          {inPlay.playing ? <span className="pp-sb-on"><span className="pp-scorebug-dot" aria-hidden="true" />{inPlay.playing} playing</span> : null}
+          {inPlay.left ? <span>{inPlay.left} left</span> : null}
+          {!inPlay.playing && !inPlay.left ? <span>All played</span> : null}
+        </span>
+      ) : null}
+    </td>
+  );
+}
+
+/* `picked` is a period ({ type, number }) or null for the page weekView.js opens on.
+ * `onOpenTeam(teamId, period)`: period is null on the week being played. */
+export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onOpenTeam = null }) {
   const pages = scoreboardPages(state);
-  /* null means "the latest", so the card opens on the week being played, and moves on by
-   * itself when a new week is dealt or finalized. */
-  const [picked, setPicked] = useState(null);
   const [mode, setMode] = useState("week");
+  /* By Week 10 the strip is wider than a phone and the lit button is off its right edge:
+   * slide the strip - and only the strip, never the page - to show it. */
+  const strip = useRef(null);
+  const lit = picked ? picked.type + picked.number : state.currentPeriod.phase + state.currentPeriod.number;
+  useEffect(() => {
+    const el = strip.current;
+    const on = el && el.querySelector(".pp-wk-pick.active");
+    if (on) el.scrollLeft = on.offsetLeft - el.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+  }, [lit]);
   if (pages.length === 0) return null;
   /* A table (issue #75) keeps no running points, so the card drops the standings-points
    * column and the "season through this week" view, and calls each page a hand. */
   const table = isTable(state);
 
-  const at = picked !== null && picked < pages.length ? picked : pages.length - 1;
+  const chosen = picked ? pages.findIndex((p) => samePeriod(p, picked)) : -1;
+  const at = chosen >= 0 ? chosen : defaultPageIndex(state, pages);
+  const setPicked = (i) => onPick && onPick({ type: pages[i].type, number: pages[i].number });
   const page = pages[at];
   /* The finished week "Season through this week" counts up to: the page itself, or for
    * the week being played, the last finished regular week before it. */
@@ -127,8 +155,6 @@ export function WeekByWeekScoreboard({ state, myTeam }) {
   const rows = page.live ? liveRows(state) : resultsFor(state.weeklyResults, page);
   const standings = seasonView ? standingsThrough(state.weeklyResults, seasonTo) : null;
   const myId = myTeam ? myTeam.id : null;
-  const mineWeek = rows.find((r) => r.teamId === myId);
-  const mineSeason = standings ? standings.find((r) => r.teamId === myId) : null;
   const sp = (v) => (v == null ? "-" : v);
   /* A PLAYOFF ROUND (2026-12-14) is two groups: the bracket, ranked by score with a line
    * where the top teams move on, then the consolation group, each team with its running
@@ -156,18 +182,32 @@ export function WeekByWeekScoreboard({ state, myTeam }) {
    * either: if a correction moves anybody the scores simply update, and the Activity log
    * and League -> Stat Corrections say why. */
 
+  /* Until the first game there is no order to number: everybody is on 0. */
+  const waiting = page.live && !weekKickedOff(state) && !rows.some((r) => r.rawScore > 0);
+  const lastFinished = !page.live && !pages.slice(at + 1).some((p) => !p.live);
+  const between = state.currentPeriod.phase === "dealt" || state.currentPeriod.phase === "pre-deal";
+  const first = waiting ? formatKickoffDay(firstKickoff(kickoffsFor(state))) : "";
+  const under = seasonView
+    ? "Standings after " + periodLabel(seasonTo)
+    : page.live
+      ? waiting ? (first ? "Kicks off " + first : "") : "In progress"
+      : lastFinished && between
+        ? "Last " + (po ? "round" : "week")
+        : correctionsOpen(state, page) ? "" : "Final";
+  const open = (teamId) => (onOpenTeam ? () => onOpenTeam(teamId, page.live ? null : { type: page.type, number: page.number }) : null);
+  const cols = table ? 6 : 7;
+
   return (
-    <div className="pp-card">
-      <div className="pp-eyebrow" style={{ marginBottom: 8 }}>Scoreboard</div>
+    <div className="pp-card pp-sb">
       <div className="pp-wk-head">
         <button type="button" className="pp-wk-btn" onClick={() => setPicked(at - 1)} disabled={at === 0} aria-label="Previous week">{"<"}</button>
         <div className="pp-wk-title">
           <b>{periodTitle(state, page)}</b>
-          <small>{seasonView ? "Standings after " + periodLabel(seasonTo) : page.live ? (showingLive(state) ? "In progress - live, unofficial" : "In progress") : correctionsOpen(state, page) ? "" : "Final"}</small>
+          <small>{under}</small>
         </div>
         <button type="button" className="pp-wk-btn" onClick={() => setPicked(at + 1)} disabled={at === pages.length - 1} aria-label="Next week">{">"}</button>
       </div>
-      <div className="pp-wk-strip">
+      <div className="pp-wk-strip" ref={strip}>
         {pages.map((p, i) => (
           <button key={p.type + p.number} type="button" aria-pressed={i === at} className={"pp-wk-pick" + (i === at ? " active" : "")} onClick={() => setPicked(i)}>{stripLabel(p)}</button>
         ))}
@@ -179,83 +219,59 @@ export function WeekByWeekScoreboard({ state, myTeam }) {
         </div>
       ) : null}
 
-      {seasonView && mineSeason ? (
-        <div className="pp-wk-mine">
-          <div><b>{ordinal(mineSeason.rank)}</b><span>Place</span></div>
-          <div><b>{mineSeason.cum.standingsPoints}</b><span>Std Pts</span></div>
-          <div><b>{mineSeason.cum.weekWins}</b><span>Wk Wins</span></div>
-          <div><b>{mineSeason.cum.coachWins}</b><span>Coach W</span></div>
-        </div>
-      ) : null}
-      {!seasonView && mineWeek && po ? (
-        <div className="pp-wk-mine">
-          <div><b>{ordinal(mineWeek.rank > poSize ? mineWeek.rank - poSize : mineWeek.rank)}</b><span>{mineWeek.rank > poSize ? "Consolation" : "Playoffs"}</span></div>
-          <div><b>{mineWeek.rawScore}</b><span>Score</span></div>
-          {mineWeek.rank > poSize ? <div><b>{poTotal(mineWeek.teamId)}</b><span>Total</span></div> : null}
-          <div><b>{mineWeek.tds}</b><span>TDs</span></div>
-        </div>
-      ) : !seasonView && mineWeek ? (
-        <div className="pp-wk-mine">
-          <div><b>{ordinal(mineWeek.rank)}</b><span>Finish</span></div>
-          <div><b>{mineWeek.rawScore}</b><span>Score</span></div>
-          {table ? null : <div><b>{mineWeek.standingsPoints == null ? "-" : "+" + mineWeek.standingsPoints}</b><span>Std Pts</span></div>}
-          <div><b>{mineWeek.tds}</b><span>TDs</span></div>
-          {table ? <div><b>{mineWeek.yards}</b><span>Yards</span></div> : null}
-        </div>
-      ) : null}
-
-      {seasonView ? (
-        <StandingsTable rows={standings} teams={state.teams} />
-      ) : rows.length === 0 ? (
+      {!seasonView && rows.length === 0 ? (
         <EmptyState>No results recorded for {periodTitle(state, page)}.</EmptyState>
       ) : (
-        <div className="pp-table-scroll">
-          {poTop ? (
+        <>
+          {!seasonView && poTop ? (
             <div className="pp-po-callout"><b>{poTop.teamName}</b> {page.live ? "have" : "had"} the top consolation score this week.</div>
           ) : null}
-          <table className="pp-table pp-table-wide pp-wk-table">
+          <table className={"pp-table pp-wk-table pp-sb-table" + (po && !seasonView ? " pp-sb-po" : "")}>
             <thead>
               <tr>
-                <th className="pp-wk-stick1" style={{ width: 30 }}>#</th>
-                <th className="pp-wk-stick2">{table ? "Player" : "Team"}</th>
-                <th style={{ textAlign: "right" }}>Score</th>
-                {table ? null : <th style={{ textAlign: "right" }}>{po ? "Total" : "Std Pts"}</th>}
-                {po ? null : <th style={{ textAlign: "right" }}>{table ? "Won" : "Wk Win"}</th>}
-                <th style={{ textAlign: "right" }}>Coach</th>
-                <th style={{ textAlign: "right" }}>TDs</th>
-                <th style={{ textAlign: "right" }}>Yards</th>
-                <th>Best Player</th>
+                <th className="pp-sb-rank">#</th>
+                <th className="pp-sb-team">{table ? "Player" : "Team"}</th>
+                <th className="pp-sb-score">{seasonView ? "Std Pts" : "Score"}</th>
+                {table ? null : <th className="pp-sb-std">{seasonView ? "Wins" : po ? "Total" : "Std"}</th>}
+                <th className="pp-sb-coach">Coach</th>
+                <th className="pp-sb-tds">TDs</th>
+                <th className="pp-sb-yds">Yds</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {seasonView ? standings.slice().sort((a, b) => a.rank - b.rank).map((r) => (
+                <tr key={r.teamId} className={r.teamId === myId ? "pp-wk-me" : ""}>
+                  <td className="pp-sb-rank">{r.rank}</td>
+                  <TeamCell row={r} onOpen={open(r.teamId)} />
+                  <td className="pp-sb-score">{r.cum.standingsPoints}</td>
+                  <td>{r.cum.weekWins}</td>
+                  <td>{r.cum.coachWins}</td>
+                  <td>{r.cum.totalTDs}</td>
+                  <td>{r.cum.totalYards}</td>
+                </tr>
+              )) : rows.map((r) => (
                 <Fragment key={r.id}>
                 {po && r.rank === poNext + 1 && poNext > 1 && poNext < poSize ? (
-                  <tr className="pp-po-cutrow"><td colSpan={8}>{"Top " + poNext + (page.live ? " move on" : " moved on")}</td></tr>
+                  <tr className="pp-po-cutrow"><td colSpan={cols}>{"Top " + poNext + (page.live ? " move on" : " moved on")}</td></tr>
                 ) : null}
                 {po && r.rank === poSize + 1 ? (
-                  <tr className="pp-po-consrow"><td colSpan={8}>Consolation - playing for final place</td></tr>
+                  <tr className="pp-po-consrow"><td colSpan={cols}>Consolation - playing for final place</td></tr>
                 ) : null}
                 <tr className={(r.teamId === myId ? "pp-wk-me" : "") + (po && r.rank > poSize ? " pp-po-dimrow" : "")}>
-                  <td className="pp-wk-stick1">{po && r.rank > poSize ? r.rank - poSize : r.rank}</td>
-                  <td className="pp-wk-stick2" style={{ fontWeight: 700 }}>{r.teamName}<OwnerName teamId={r.teamId} /></td>
-                  <td className="pp-wk-num" style={{ fontWeight: 700 }}>{r.rawScore}</td>
-                  {table ? null : po
-                    ? <td className="pp-wk-num">{r.rank > poSize ? poTotal(r.teamId) : "-"}</td>
-                    : <td className="pp-wk-num" style={{ color: "var(--gold-bright)", fontWeight: 700 }}>{sp(r.standingsPoints)}</td>}
-                  {po ? null : <td className="pp-wk-num">{r.rank === 1 && !page.live ? <span className="pp-wk-win">Won</span> : "-"}</td>}
-                  <td className={"pp-wk-num pp-wk-coach-" + (COACH[r.coachResult] || "none")}>{COACH[r.coachResult] || "-"}</td>
-                  <td className="pp-wk-num">{r.tds}</td>
-                  <td className="pp-wk-num">{r.yards}</td>
-                  <td style={{ fontSize: 12, color: "var(--text-dim)", whiteSpace: "nowrap" }}>
-                    {r.bestPlayer ? r.bestPlayer.name + " (" + r.bestPlayer.position + ") - " + r.bestPlayer.points + " pts" : "-"}
-                  </td>
+                  <td className="pp-sb-rank">{waiting ? "-" : po && r.rank > poSize ? r.rank - poSize : r.rank}</td>
+                  <TeamCell row={r} onOpen={open(r.teamId)} won={!page.live && !po && r.rank === 1} inPlay={page.live ? startersInPlay(state, r.teamId) : null} />
+                  <td className="pp-sb-score">{r.rawScore}</td>
+                  {table ? null : <td>{po ? (r.rank > poSize ? poTotal(r.teamId) : "-") : waiting ? "-" : sp(r.standingsPoints)}</td>}
+                  <td className={"pp-wk-coach-" + (COACH[r.coachResult] || "none")}>{COACH[r.coachResult] || "-"}</td>
+                  <td>{r.tds}</td>
+                  <td>{r.yards}</td>
                 </tr>
                 </Fragment>
               ))}
             </tbody>
           </table>
-        </div>
+          {onOpenTeam ? <p className="pp-sb-hint">Tap a {table ? "name" : "team name"} to see {page.live ? "that" : "that " + (po ? "round" : "week") + "'s"} roster.</p> : null}
+        </>
       )}
     </div>
   );
