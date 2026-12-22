@@ -145,7 +145,20 @@ export default function App() {
    * LeagueHomeTab reads it once, at mount, so it is keyed below - without the key,
    * pressing the League pill while already on League would leave you where you were. */
   const [leagueSub, setLeagueSub] = useState(null);
-  const goToTab = (next) => { setLeagueSub(null); setRulesOpen(null); setTab(next); };
+  /* The Week screen's tab and week, and the team opened from it (OQ-54). Held here because
+   * opening a roster leaves the Week screen, and Back has to land where you were. Each
+   * carries its league, so switching leagues starts clean. Pressing any tab clears both. */
+  const [weekView, setWeekView] = useState(null);
+  const [rosterPeek, setRosterPeek] = useState(null);
+  const thisLeague = (v) => (v && v.leagueId === routeLeagueId ? v : null);
+  const goToTab = (next) => { setLeagueSub(null); setRulesOpen(null); setWeekView(null); setRosterPeek(null); setTab(next); };
+  const openTeamRoster = (teamId, period, from) => {
+    setWeekView({ ...from, leagueId: routeLeagueId });
+    setRosterPeek({ teamId, period, backTo: from.tab === "activity" ? "Activity" : "the Scoreboard", leagueId: routeLeagueId });
+    setTab("hub");
+    window.scrollTo(0, 0);
+  };
+  const closeTeamRoster = () => { setRosterPeek(null); setTab("results"); window.scrollTo(0, 0); };
   const goToActivity = () => { setLeagueSub("activity"); setTab("home"); };
   const goToPlayoffRules = () => { setRulesOpen("playoffs"); setTab("rules"); };
   const goToFinalStandings = () => { setLeagueSub("final"); setTab("home"); };
@@ -1197,7 +1210,7 @@ export default function App() {
             <RecapReminder recap={myRecap} onOpen={() => setRecapReopened(recapKey)} />
           ) : null}
           {myTeam && (tab === "myteam" || tab === "hub") ? (
-            <ResultStrip state={state} team={myTeam} onSeeWeek={() => goToTab("results")} />
+            <ResultStrip state={state} team={myTeam} onSeeWeek={() => { goToTab("results"); setWeekView({ tab: "activity", period: null, leagueId: routeLeagueId }); }} />
           ) : null}
           {tab === "home" && <LeagueHomeTab key={leagueSub || "default"} state={state} myTeam={myTeam} initialSub={leagueSub} onRules={goToPlayoffRules}
             onStatsView={account && store.statClick ? (part) => store.statClick(routeLeagueId, part) : null} />}
@@ -1213,8 +1226,9 @@ export default function App() {
           {tab === "myteam" && myTeam && table && !seatCardOnTop(state, myTeam) ? <MySeatCard state={state} team={myTeam} onSetSeat={onSetSeat} quiet /> : null}
           {tab === "myteam" && !myTeam && <EmptyState>Your team couldn't be found - ask your commissioner to check the team list.</EmptyState>}
           {tab === "chat" && <ChatTab state={state} store={store} leagueId={leagueId} chat={chat} myTeamId={myTeam ? myTeam.id : null} ownerOf={(id) => ownerNames[id] || null} />}
-          {tab === "hub" && <RosterHubTab state={state} liveState={liveState} myTeam={myTeam} />}
-          {tab === "results" && <ScoreboardTab state={liveState} myTeam={myTeam} onSeeAllActivity={goToActivity} onGoTo={goToTab} onFinalStandings={goToFinalStandings} />}
+          {tab === "hub" && <RosterHubTab state={state} liveState={liveState} myTeam={myTeam} peek={thisLeague(rosterPeek)} onPeekBack={closeTeamRoster} />}
+          {tab === "results" && <ScoreboardTab state={liveState} myTeam={myTeam} onSeeAllActivity={goToActivity} onGoTo={goToTab} onFinalStandings={goToFinalStandings}
+            view={thisLeague(weekView)} onView={(v) => setWeekView({ ...v, leagueId: routeLeagueId })} onOpenTeam={openTeamRoster} />}
           {tab === "rules" && <RulesTab key={rulesOpen || "rules"} state={state} role={identity.role} initialOpen={rulesOpen} />}
           {tab === "comm" && isCommissioner && (
             <CommissionerTab

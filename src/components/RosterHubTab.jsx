@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { correctionsOpen, periodTitle } from "../engine/index.js";
-import { AllRostersTab, FreeAgentsTab, RosterGridTab } from "./rosterTabs.jsx";
+import { AllRostersTab, FreeAgentsTab, RosterGridTab, TeamRosterPage } from "./rosterTabs.jsx";
 import { finishedSeasonState, pastRosterPeriods, pastWeekState } from "./pastWeek.js";
 
 /* WHAT LEFT THIS HUB, AND WHY. "Live Stats" used to be the third sub-tab here, and it was
@@ -37,7 +37,9 @@ import { finishedSeasonState, pastRosterPeriods, pastWeekState } from "./pastWee
  * the Scoreboard and My Team draw. It is used for THIS week only: a finished week is
  * always drawn from what the league kept. Free Agents is this week only, so it always
  * takes the live copy when there is one. */
-export function RosterHubTab({ state, liveState, myTeam }) {
+/* `peek` - { teamId, period, backTo } - is one team opened from the Week screen. It takes
+ * the whole tab until you go back or press Rosters. */
+export function RosterHubTab({ state, liveState, myTeam, peek = null, onPeekBack }) {
   const [sub, setSub] = useState("grid");
   /* null is "now", so a fresh deal moves the screen on by itself. */
   const [picked, setPicked] = useState(null);
@@ -48,6 +50,12 @@ export function RosterHubTab({ state, liveState, myTeam }) {
   const finished = finishedSeasonState(state);
   const past = at < pages.length ? pastWeekState(state, pages[at]) : finished;
   const view = past || liveState || state;
+  if (peek) {
+    const shown = peek.period
+      ? pastWeekState(state, peek.period) || (finished && samePeriod(peek.period, state.currentPeriod) ? finished : null)
+      : finished || liveState || state;
+    return <TeamRosterPage state={shown} teamId={peek.teamId} myTeam={myTeam} onBack={onPeekBack} backTo={peek.backTo} />;
+  }
   return (
     <div>
       {pages.length > 0 ? (
@@ -81,6 +89,8 @@ export function RosterHubTab({ state, liveState, myTeam }) {
     </div>
   );
 }
+
+const samePeriod = (a, b) => a.type === b.type && a.number === b.number;
 
 /* The same arrows and week buttons as the Week screen's scoreboard, so moving between
  * weeks works the same way on both screens. */
