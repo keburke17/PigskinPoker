@@ -506,7 +506,7 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
   } else if (game.step === STEP.REDRAW || game.step === STEP.BLOCK) {
     const isRedraw = game.step === STEP.REDRAW;
     say = isRedraw ? ["Tap one of yours to redraw", "He is swapped for a random player at his position."]
-      : ["Tap one of yours to block", "The Champ is about to steal your highest scorer who is not blocked."];
+      : ["Tap one of yours to block", "The Champ is about to steal somebody who is not blocked. The bigger his game, the likelier he goes."];
     body = <Squads game={game} sel={sel} onMine={tapMine} />;
     buttons = (
       <>
@@ -697,13 +697,13 @@ function Remember({ card }) {
 }
 
 function Calls({ game }) {
-  const { got, gave, best, drop, drawn, block: blocked, lost } = game.log;
+  const { got, gave, best, drop, drawn, block: blocked, top, lost } = game.log;
   const { calls, onBench } = game.result;
   const who = (c) => c.name + " (" + pts(c.pts) + ")";
   const rows = [
     [calls.steal, "Steal: " + who(got) + " for " + who(gave) + "." + (calls.steal ? "" : " Biggest gain was " + who(best.take) + " for " + who(best.give) + ".")],
     [calls.redraw, drop ? "Redraw: " + who(drop) + " became " + who(drawn) + "." : "Redraw: skipped."],
-    [calls.block, "Block: " + who(blocked) + ". The Champ took " + who(lost) + "."],
+    [calls.block, "Block: " + who(blocked) + "." + (calls.block ? "" : " Your best was " + who(top) + ".") + " The Champ took " + who(lost) + "."],
     [calls.lineup, calls.lineup ? "Lineup: the best you could have set." : "Lineup: you left " + pts(onBench) + " on the bench."],
   ];
   return (
