@@ -6,13 +6,14 @@
  *
  * A card is known by its PLACE in this list, in the browser and in `champ_hands`. So
  * `version` MUST go up whenever a row is added, removed or moved: a page holding an old
- * copy is then refused a ranked hand rather than shown the wrong players.
+ * copy is then refused a ranked hand rather than shown the wrong players. It goes up too
+ * when a move starts to play out differently (engine.js), or that old page scores wrong.
  *
  * Fields: name, position, season, week, team, opponent, home, team score, opponent score,
  * [pass yds, pass TD, rush yds, rush TD, rec yds, rec TD], points, season average,
  * 1 if his biggest game in these seasons, date, stadium (its place in the list), facts, story.
  */
-export default {"version":1,
+export default {"version":2,
 "stadiums":["Lambeau Field","FedExField","TWA Dome","Ericsson Stadium","3Com Park","Arrowhead Stadium","Louisiana Superdome","Hubert H. Humphrey Metrodome","Network Associates Coliseum","Georgia Dome","Three Rivers Stadium","Jack Kent Cooke Stadium","Texas Stadium","Pro Player Stadium","Giants Stadium","Foxboro Stadium","Cleveland Browns Stadium","Gillette Stadium","Ralph Wilson Stadium","Sun Devil Stadium","Reliant Stadium","Invesco Field at Mile High","Qwest Field","Monster Park","Husky Stadium","Mile High Stadium","Adelphia Coliseum","Qualcomm Stadium","Seattle Kingdome","Soldier Field","Raymond James Stadium","Pontiac Silverdome","RCA Dome","Veterans Stadium","Alltel Stadium","PSINet Stadium","Paul Brown Stadium","Cinergy Field","Heinz Field","Ravens Stadium","Ford Field","The Coliseum","University of Phoenix Stadium","M&T Bank Stadium","Lincoln Financial Field","McAfee Coliseum","Edward Jones Dome","Sports Authority Field at Mile High","MetLife Stadium","Lucas Oil Stadium","AT&T Stadium","Seahawks Stadium","Dolphin Stadium","Bank of America Stadium","Candlestick Park","Sun Life Stadium","Dome at America's Center","Alamo Dome","LP Field","Memorial Stadium (Champaign)","Oakland-Alameda County Coliseum","Wembley Stadium","Levi's Stadium","Allegiant Stadium","New Era Field","O.co Coliseum","EverBank Field","Mercedes-Benz Superdome","Cowboys Stadium","New Meadowlands Stadium","Jacksonville Municipal Stadium","U.S. Bank Stadium","Tiger Stadium (LSU)","Hard Rock Stadium","CenturyLink Field","FirstEnergy Stadium","Mall of America Field","TCF Bank Stadium","NRG Stadium","Rogers Centre","Mercedes-Benz Stadium","SoFi Stadium","Nissan Stadium","Los Angeles Memorial Coliseum","Azteca Stadium","Lumen Field","State Farm Stadium","TIAA Bank Stadium","StubHub Center","GEHA Field at Arrowhead Stadium","Twickenham Stadium","Tottenham Stadium","Empower Field at Mile High","Acrisure Stadium","Paycor Stadium","Ring Central Coliseum","Allianz Arena","Deutsche Bank Park"],
 "games":[
 ["Steve Beuerlein","QB",1999,14,"CAR","GB",0,33,31,[373,3,8,1,0,0],33.7,21.6,1,"1999-12-12",0,"His team won as an 8-point underdog. Won by 2.",""],

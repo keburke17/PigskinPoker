@@ -73,12 +73,12 @@ describe("the deal", () => {
     }
   });
 
-  it("is always winnable with four right calls, by no more than 5 points", () => {
+  it("is always winnable with four right calls, by no more than 20 points", () => {
     for (const g of hands) {
       const { result } = playRight(g);
       expect(result.sweep).toBe(true);
       expect(result.win).toBe(true);
-      expect(result.mine - result.theirs).toBeLessThan(5.05);
+      expect(result.mine - result.theirs).toBeLessThan(20.05);
     }
   });
 
@@ -138,15 +138,58 @@ describe("the moves", () => {
     expect(redraw(s, null, pool).log.drop).toBeUndefined();
   });
 
-  it("lets the Champ take your best open player, never the blocked or stolen one", () => {
+  /* Scott, 2026-12-22: "he takes anyone you don't block", bigger games likelier, and "I
+   * don't want to receive the player I dropped from a steal back ever". */
+  it("lets the Champ take anybody open, and never hands back the player you gave him", () => {
+    const took = { QB: 0, RB: 0, WR: 0, TE: 0 };
+    let best = 0, plays = 0;
+    for (const h of hands) {
+      for (let give = 0; give < 8; give++) for (let take = 0; take < 8; take++) {
+        if (h.mine[give].pos !== h.champ[take].pos) continue;
+        const s = redraw(steal(h, give, take), null, pool);
+        for (let i = 0; i < 8; i++) {
+          if (s.mine[i] === s.log.got) continue;
+          const b = block(s, i);
+          const open = s.mine.filter((c) => c !== s.mine[i] && c !== s.log.got);
+          expect(open).toContain(b.log.lost);
+          expect(b.log.back).not.toBe(s.log.gave);
+          expect(s.champ).toContain(b.log.back);
+          plays++;
+          took[b.log.lost.pos]++;
+          if (b.log.lost.pts === Math.max(...open.map((c) => c.pts))) best++;
+          // The same cards and moves get the same answer, whatever order they sit in.
+          const turned = { ...s, mine: [...s.mine].reverse(), champ: [...s.champ].reverse() };
+          const again = block(turned, 7 - i);
+          expect([again.log.lost, again.log.back]).toEqual([b.log.lost, b.log.back]);
+        }
+      }
+    }
+    // Drawn to your best, but not every time; every position goes, and none takes over.
+    expect(best / plays).toBeGreaterThan(0.3);
+    expect(best / plays).toBeLessThan(0.65);
+    for (const p of POSITIONS) {
+      expect(took[p] / plays).toBeGreaterThan(0.12);
+      expect(took[p] / plays).toBeLessThan(0.42);
+    }
+  });
+
+  it("calls a block right when it is your best, whoever the Champ went for", () => {
+    for (const h of hands.slice(0, 40)) {
+      const s = redraw(steal(h, at(h.mine, "WR"), at(h.champ, "WR")), null, pool);
+      const open = s.mine.filter((c) => c !== s.log.got).sort((a, b) => b.pts - a.pts);
+      const call = (c) => lockIn(block(s, s.mine.indexOf(c))).result.calls.block;
+      expect(call(open[0])).toBe(true);
+      expect(call(open[6])).toBe(open[6].pts === open[0].pts);
+    }
+  });
+
+  it("keeps the blocked and stolen players safe, and both squads at eight", () => {
     for (const h of hands) {
       const s = redraw(steal(h, at(h.mine, "QB"), at(h.champ, "QB")), null, pool);
       const i = at(s.mine, "WR");
       const b = block(s, i);
       expect(b.log.lost).not.toBe(s.mine[i]);
       expect(b.log.lost).not.toBe(s.log.got);
-      const open = s.mine.filter((c) => c !== s.mine[i] && c !== s.log.got);
-      expect(b.log.lost.pts).toBe(Math.max(...open.map((c) => c.pts)));
       expect(b.log.back.pos).toBe(b.log.lost.pos);
       expect(b.mine.length).toBe(8);
     }
@@ -167,7 +210,7 @@ describe("the moves", () => {
   it("gives a tie to the Champ", () => {
     const five = bestFive(g.mine);
     const flat = { ...g, step: STEP.LINEUP, mine: [...five, ...g.mine.filter((c) => !five.includes(c))], champ: g.mine,
-      log: { got: g.mine[0], gave: g.mine[0], best: { gain: 0 }, block: g.mine[1], lost: g.mine[1] } };
+      log: { got: g.mine[0], gave: g.mine[0], best: { gain: 0 }, block: g.mine[1], top: g.mine[1], lost: g.mine[1] } };
     const { result } = lockIn(flat);
     expect(result.tie).toBe(true);
     expect(result.win).toBe(false);
