@@ -18,7 +18,7 @@ import {
   saveWaitingHands,
 } from "../src/storage/champRecord.js";
 import { dayBefore, lineupWords, untilReset } from "../src/champ/board.js";
-import { checkUsername, usernameKey } from "../src/champ/username.js";
+import { DOUBTS, checkUsername, usernameDoubt, usernameKey } from "../src/champ/username.js";
 import { TrophyCase } from "../src/components/offseason.jsx";
 import { BeatTheChamp, ChampCard, boardWords, champBestLine } from "../src/components/beatChamp.jsx";
 import { LandingScreen } from "../src/components/LandingScreen.jsx";
@@ -348,6 +348,18 @@ describe("usernames on the leaderboard", () => {
       "RGljayBQaWM", "bjFnZ2E", "TklHR0E5OQ", "QmlnRmFnQm9i", "ZmE5OTB0", "UmV0YXJkMQ", "czF1dA", "RGFtbiBTb24", "S0tLIEZhbg", "UHVzc3lDYXQ", "aGl0bGVyODg", "VGl0cyBNY0dlZQ"];
     const rude = enc.map((s) => Buffer.from(s, "base64").toString("utf8"));
     expect(rude.filter(ok)).toEqual([]);
+  });
+
+  it("lets a doubtful one through with a reason to look at it, and leaves ordinary football names alone", () => {
+    const enc = ["TWlrZSBIdW50", "UGh1ayBV", "ZnZjayBvZmY", "S3VudA", "QmVuIERvdmVy", "U2h5dA", "QmljaA", "QXNzbWFu", "UmV0YWQ", "SmV3IEhhdGVy", "S2xhbnNtYW4"];
+    for (const name of enc.map((s) => Buffer.from(s, "base64").toString("utf8"))) {
+      expect([name, checkUsername(name).error]).toEqual([name, undefined]);
+      expect(Object.values(DOUBTS)).toContain(usernameDoubt(name));
+    }
+    const fine = ["SteveSmith89", "Big Mike", "TD_Machine", "Hancock", "Bass Player", "Titans4Life", "Class of 99", "Nigel", "Pass Rush",
+      "Punt God", "Lucky Duck", "Buck Nasty", "Kicker King", "ShipIt", "Shutdown", "Hail Mary", "Chuck D", "Bills Mafia", "Raccoon", "Dice",
+      "Coach K", "Shot Caller", "The Butler", "Vandyke", "Night Owl", "Jewell", "Fly Eagles Fly"];
+    expect(fine.filter((n) => usernameDoubt(n))).toEqual([]);
   });
 
   it("holds the length, the characters and the names that would pass for ours", () => {

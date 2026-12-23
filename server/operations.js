@@ -97,6 +97,7 @@ import { fetchLeagueRows, hydrate, persistBlob } from "./league.js";
 import { selectAll } from "../src/storage/selectAll.js";
 import { shortName } from "../src/storage/profile.js";
 import { newFeedbackCount } from "./feedback.js";
+import { champFlagCount } from "./champ.js";
 import { openChatReportCount } from "./chat.js";
 import {
   generateInviteCode,
@@ -4512,6 +4513,7 @@ export async function adminWhoami(db, { accountToken }) {
   let openProblems = 0;
   let newFeedback = 0;
   let chatReports = 0;
+  let champFlags = 0;
   if (admin) {
     const { count } = await db.from("league_alerts")
       .select("id", { count: "exact", head: true }).is("resolved_at", null);
@@ -4520,8 +4522,10 @@ export async function adminWhoami(db, { accountToken }) {
     newFeedback = await newFeedbackCount(db);
     // And chat messages a member reported (OQ-49, 2026-12-17).
     chatReports = await openChatReportCount(db);
+    /* Beat the Champ usernames that look doubtful. */
+    champFlags = await champFlagCount(db);
   }
-  return good({ admin: !!admin, email: user.email ?? null, ...(admin ? { openProblems, newFeedback, chatReports } : {}) });
+  return good({ admin: !!admin, email: user.email ?? null, ...(admin ? { openProblems, newFeedback, chatReports, champFlags } : {}) });
 }
 
 /** The 32 teams, the master name for each, and wherever a league disagrees. */

@@ -29,8 +29,8 @@ async function setup() {
   if (!env.url || !env.secret) { skipReason = "local Supabase env incomplete"; return; }
   db = createClient(env.url, env.secret, { auth: { persistSession: false } });
   anon = createClient(env.url, env.publishable, { auth: { persistSession: false } });
-  const { error } = await db.from("champ_removed_names").select("name").limit(1);
-  if (error) { skipReason = "the champ_removed_names table is missing - run `npm run dev` or `npm run db:reset`"; return; }
+  const { error } = await db.from("champ_names").select("flag").limit(1);
+  if (error) { skipReason = "the champ_names.flag column is missing - run `npm run dev` or `npm run db:reset`"; return; }
   available = true;
 }
 await setup();
@@ -293,6 +293,73 @@ gate()("Beat the Champ: the leaderboard", () => {
     expect((await board(null, { top: 1 })).allTime).toEqual([]);
   });
 
+  it("flags a doubtful name for an admin, who can say it is fine or remove it", async () => {
+    const [sam, boss] = [await person("Sam", "Quiet", false), await person("Admin", "Person", false)];
+    await db.from("site_admins").upsert({ email: "champ-admin@example.test", note: "test" }, { onConflict: "email" });
+    const pick = (name) => champ.setChampName(db, { accountToken: sam.token, name });
+    const list = async (ask) => (await champ.adminChampNames(db, { accountToken: boss.token, ...ask })).body;
+    const doubtful = Buffer.from("TWlrZSBIdW50", "base64").toString("utf8");
+    expect((await pick("Quiet Sam")).status).toBe(200);
+    expect(await champ.champFlagCount(db)).toBe(0);
+    await finish(await dealt(), sam);
+    // Let through, on the board, and waiting to be looked at.
+    expect((await pick(doubtful)).status).toBe(200);
+    expect((await board()).today[0].name).toBe(doubtful);
+    expect(await champ.champFlagCount(db)).toBe(1);
+    expect((await list()).flagged).toEqual([expect.objectContaining({ name: doubtful, flag: expect.any(String) })]);
+
+    expect((await champ.adminClearChampName(db, { accountToken: sam.token, name: doubtful })).status).toBe(403);
+    expect((await champ.adminClearChampName(db, { accountToken: boss.token, name: doubtful })).status).toBe(200);
+    expect(await list()).toMatchObject({ flagged: [], flaggedTotal: 0, names: [{ name: doubtful }] });
+    await pick(doubtful); // saving it again does not bring the flag back
+    expect(await champ.champFlagCount(db)).toBe(0);
+    expect((await board()).today[0].name).toBe(doubtful);
+  });
+
+  it("sends the admins names a page at a time, best or newest first, scored or not", async () => {
+    const boss = await person("Admin", "Person", false);
+    await db.from("site_admins").upsert({ email: "champ-admin@example.test", note: "test" }, { onConflict: "email" });
+    const people = [await person("Ann", "Low"), await person("Bob", "Late"), await person("Cal", "Early")];
+    for (const [i, who] of people.entries()) await db.from("champ_names").update({ updated_at: new Date(NOON + i * 1000).toISOString() }).eq("user_id", who.id);
+    await finish(await dealt(), people[1]);
+    const names = async (ask) => { const b = (await champ.adminChampNames(db, { accountToken: boss.token, ...ask })).body; return [b.total, b.names.map((n) => n.name)]; };
+    expect(await names({ sort: "best", limit: 1 })).toEqual([3, ["BobLate"]]);
+    expect(await names({ sort: "new", limit: 2 })).toEqual([3, ["CalEarly", "BobLate"]]);
+    expect(await names({ query: "low" })).toEqual([1, ["AnnLow"]]);
+  });
+
+  it("counts who plays and who wins, by day, without the admins", async () => {
+    const [boss, mike] = [await person("Admin", "Person", false), await person("Mike", "Rogers")];
+    await db.from("site_admins").upsert({ email: "champ-admin@example.test", note: "test" }, { onConflict: "email" });
+    const hand = (visitor, win, daysAgo = 0, extra = {}) => ({
+      version, mine: [0, 1, 2, 3, 4, 5, 6, 7], champ: [8, 9, 10, 11, 12, 13, 14, 15], visitor, user_id: null,
+      created_at: new Date(NOON - daysAgo * 24 * HOUR).toISOString(), finished_at: win == null ? null : new Date(NOON - daysAgo * 24 * HOUR).toISOString(),
+      day: win == null ? null : new Date(NOON - daysAgo * 24 * HOUR).toISOString().slice(0, 10), win, sweep: win, score: win == null ? null : win ? 110 : 90,
+      champ_score: win == null ? null : 100, lineup: win == null ? null : [], ...extra,
+    });
+    const { error } = await db.from("champ_hands").insert([
+      hand("device-aaaa", true), hand("device-aaaa", false), hand("device-aaaa", false, 2), hand("device-aaaa", null),
+      hand("device-bbbb", false), hand(null, true, 10, { user_id: mike.id }),
+      // The admin's own, and what they played on that device before signing in.
+      hand("device-boss", true, 0, { user_id: boss.id }), hand("device-boss", false),
+    ]);
+    expect(error).toBeNull();
+    const ask = (who) => champ.adminChampUsage(db, { accountToken: who?.token, now: NOON });
+    expect((await ask(mike)).status).toBe(403);
+    expect((await ask(null)).status).toBe(403);
+    const { body } = await ask(boss);
+    expect(body.spans.today).toMatchObject({ players: 2, winners: 1, played: 3, won: 1, lost: 2, sweeps: 1, unfinished: 1, back: 0, champScore: 100 });
+    expect(body.spans.week).toMatchObject({ players: 2, played: 4, won: 1, lost: 3, back: 1, score: 95 });
+    expect(body.spans.month).toMatchObject({ players: 3, winners: 2, played: 5, won: 2, lost: 3 });
+    expect(body.daily).toEqual([
+      { day: "2026-12-22", players: 2, played: 3, won: 1, lost: 2 }, { day: "2026-12-20", players: 1, played: 1, won: 0, lost: 1 },
+      { day: "2026-12-12", players: 1, played: 1, won: 1, lost: 0 },
+    ]);
+    expect(body.usernames).toBe(1);
+    const rpc = await mike.client.rpc("champ_usage", { p_today: "2026-12-22" });
+    expect(rpc.error).not.toBeNull();
+  });
+
   it("a site admin takes a username down for good, keeps the scores, and can allow it again; nobody else can", async () => {
     const [mike, boss] = [await person("Mike", "Rogers"), await person("Admin", "Person", false)];
     await db.from("site_admins").upsert({ email: "champ-admin@example.test", note: "test" }, { onConflict: "email" });
@@ -332,7 +399,7 @@ gate()("Beat the Champ: the leaderboard", () => {
     const mike = await person("Mike", "Rogers");
     await finish(await dealt(), mike);
     for (const c of [anon, mike.client]) {
-      for (const t of ["champ_hands", "champ_daily", "champ_bests", "champ_names", "champ_all_time", "champ_removed_names", "champ_daily_named", "champ_all_time_named"]) {
+      for (const t of ["champ_hands", "champ_daily", "champ_bests", "champ_names", "champ_all_time", "champ_removed_names", "champ_names_list", "champ_daily_named", "champ_all_time_named"]) {
         const { data: rows, error } = await c.from(t).select("*");
         expect(error ? 0 : rows.length).toBe(0);
       }

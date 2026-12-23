@@ -50,6 +50,7 @@ export function LandingScreen({
   siteAdmin = false,
   adminProblems = 0,
   adminFeedback = 0,
+  adminChampFlags = 0,
   feedback = null,
   onOpenAdmin,
   onPreviewOpened = null,
@@ -243,7 +244,7 @@ export function LandingScreen({
           * exists. The count is the hourly checker's open problems (2026-11-30): the
           * console emails nobody, so this is where a broken league shows up. */}
         {signedIn && !mode && siteAdmin && onOpenAdmin ? (
-          <button className={"pp-btn pp-btn-block pp-home-tap" + (adminProblems || adminFeedback ? " pp-admin-alarm" : "")} style={{ marginBottom: 14 }} onClick={onOpenAdmin}>
+          <button className={"pp-btn pp-btn-block pp-home-tap" + (adminProblems || adminFeedback || adminChampFlags ? " pp-admin-alarm" : "")} style={{ marginBottom: 14 }} onClick={onOpenAdmin}>
             Admin Console
             {adminProblems
               ? <> - <span className="pp-admin-count">{adminProblems}</span> problem{adminProblems === 1 ? "" : "s"}</>
@@ -251,7 +252,10 @@ export function LandingScreen({
             {adminFeedback
               ? <> - <span className="pp-admin-count">{adminFeedback}</span> new feedback</>
               : null}
-            {!adminProblems && !adminFeedback ? " - all clear" : null}
+            {adminChampFlags
+              ? <> - <span className="pp-admin-count">{adminChampFlags}</span> username{adminChampFlags === 1 ? "" : "s"} to check</>
+              : null}
+            {!adminProblems && !adminFeedback && !adminChampFlags ? " - all clear" : null}
           </button>
         ) : null}
 

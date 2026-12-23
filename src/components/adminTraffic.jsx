@@ -17,7 +17,7 @@ import { ErrorBanner } from "./atoms.jsx";
 const NUM = { textAlign: "right", whiteSpace: "nowrap" };
 const GAME = { season: "Full Season", table: "Weekly", lastdigit: "Last Digit" };
 
-function Tile({ label, value, sub }) {
+export function Tile({ label, value, sub }) {
   return (
     <div className="pp-stat-tile" style={{ textAlign: "left", padding: "12px 14px" }}>
       <span>{label}</span>

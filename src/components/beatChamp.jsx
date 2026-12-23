@@ -134,6 +134,10 @@ export function BeatTheChamp({ onHome, store = {}, signedIn = false, view = null
   const [posting, setPosting] = useState(null);
   const onBoardView = view === "board";
   const covered = onBoardView || !!posting;
+  /* No hand is dealt to somebody only looking at the leaderboard: it would count as one
+   * they opened and never finished. Once dealt, it is kept underneath. */
+  const [started, setStarted] = useState(!covered);
+  useEffect(() => { if (!covered) setStarted(true); }, [covered]);
 
   const closeRules = () => { markChampRulesSeen(); setRules(false); };
 
@@ -141,7 +145,7 @@ export function BeatTheChamp({ onHome, store = {}, signedIn = false, view = null
     <div className="btc">
       {onBoardView ? <Board key={claimed + ":" + signedIn} store={store} signedIn={signedIn} onHome={onHome} onPlay={onPlay} /> : null}
       {posting && !onBoardView ? <PostScore hand={posting} onSignIn={onSignIn} onHome={onHome} onClose={() => setPosting(null)} /> : null}
-      {pool ? (
+      {pool && started ? (
         <div hidden={covered}>
           <Table pool={pool.pool} version={pool.version} store={store} signedIn={signedIn} boardUp={boardUp} accountBest={accountBest}
             onHome={onHome} onRules={() => setRules(true)} onBoard={onBoard} onPost={setPosting} />

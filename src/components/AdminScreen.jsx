@@ -25,7 +25,8 @@ import { TitleBall } from "./games.jsx";
 import { ChatReportsPanel } from "./chat.jsx";
 import { UsagePanel } from "./adminUsage.jsx";
 import { TrafficPanel } from "./adminTraffic.jsx";
-import { AdminLeague, FeedbackPanel, LeaguesPanel, SavedCopiesPanel, UsernamesPanel, OverviewPanel, PeoplePanel, ProblemsPanel } from "./adminConsole.jsx";
+import { ChampPanel } from "./adminChamp.jsx";
+import { AdminLeague, FeedbackPanel, LeaguesPanel, SavedCopiesPanel, OverviewPanel, PeoplePanel, ProblemsPanel } from "./adminConsole.jsx";
 
 function CoachRow({ row, onSave, busy }) {
   const [editing, setEditing] = useState(false);
@@ -152,20 +153,22 @@ const SECTIONS = [
   { key: "feedback", label: "Feedback" },
   /* OQ-49: chat messages a member reported. */
   { key: "chat", label: "Chat Reports" },
-  /* 2026-12-22: Beat the Champ's leaderboard names. */
-  { key: "usernames", label: "Usernames" },
+  /* 2026-12-23: how Beat the Champ is going, and its leaderboard names. */
+  { key: "champ", label: "Beat the Champ" },
   { key: "problems", label: "Problems" },
   { key: "copies", label: "Saved Copies" },
   { key: "coaches", label: "Head Coaches" },
 ];
 
-export function AdminScreen({ account, admin, checked, coaches, error, onSetCoach, onSyncAll, onSignInWithEmail, onLeave, route = {}, go = () => {}, store, problems = 0, feedback = 0, chatReports = 0 }) {
+export function AdminScreen({ account, admin, checked, coaches, error, onSetCoach, onSyncAll, onSignInWithEmail, onLeave, route = {}, go = () => {}, store, problems = 0, feedback = 0, chatReports = 0, champFlags = 0 }) {
   /* The Feedback tab reports its own count as notes are marked done, so the pill does not
    * wait for the next move between screens. */
   const [feedbackNow, setFeedbackNow] = useState(null);
   const feedbackCount = feedbackNow ?? feedback;
   const [chatNow, setChatNow] = useState(null);
   const chatCount = chatNow ?? chatReports;
+  const [namesNow, setNamesNow] = useState(null);
+  const namesCount = namesNow ?? champFlags;
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState(null);
   const [email, setEmail] = useState("");
@@ -273,7 +276,7 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
                   key={n.key}
                   className={"pp-nav-btn" + (section === n.key ? " active" : "")}
                   onClick={() => go(n.key === "leagues" ? { name: "admin" } : { name: "admin", section: n.key })}
-                >{n.label}{n.key === "problems" && problems ? <span className="pp-admin-count">{problems}</span> : null}{n.key === "feedback" && feedbackCount ? <span className="pp-admin-count">{feedbackCount}</span> : null}{n.key === "chat" && chatCount ? <span className="pp-admin-count">{chatCount}</span> : null}</button>
+                >{n.label}{n.key === "problems" && problems ? <span className="pp-admin-count">{problems}</span> : null}{n.key === "feedback" && feedbackCount ? <span className="pp-admin-count">{feedbackCount}</span> : null}{n.key === "chat" && chatCount ? <span className="pp-admin-count">{chatCount}</span> : null}{n.key === "champ" && namesCount ? <span className="pp-admin-count">{namesCount}</span> : null}</button>
               ))}
             </nav>
           </div>
@@ -294,8 +297,8 @@ export function AdminScreen({ account, admin, checked, coaches, error, onSetCoac
             <FeedbackPanel store={store} onOpen={openLeague} onCount={setFeedbackNow} />
           ) : section === "chat" && store ? (
             <ChatReportsPanel store={store} onOpen={openLeague} onCount={setChatNow} />
-          ) : section === "usernames" && store ? (
-            <UsernamesPanel store={store} />
+          ) : section === "champ" && store ? (
+            <ChampPanel store={store} onCount={setNamesNow} />
           ) : section === "copies" && store ? (
             <SavedCopiesPanel store={store} onOpen={openLeague} />
           ) : section === "problems" && store ? (

@@ -25,7 +25,7 @@ import { buildPool, deal, gameFromIds, redraw, replay, steal } from "../src/cham
 import { ALL_TIME_SIZE, BOARD_SIZE, dayBefore, lineupOf } from "../src/champ/board.js";
 import { dayOf } from "../src/storage/traffic.js";
 import { VISITOR_RE } from "../src/storage/previews.js";
-import { checkUsername, usernameKey } from "../src/champ/username.js";
+import { checkUsername, usernameDoubt, usernameKey } from "../src/champ/username.js";
 
 const fail = (status, error) => ({ status, body: { ok: false, error } });
 const good = (body = {}) => ({ status: 200, body: { ok: true, ...body } });
@@ -222,37 +222,73 @@ export async function setChampName(db, { accountToken, name, now = Date.now() })
   const removed = await db.from("champ_removed_names").select("name_key").eq("name_key", ok.key).maybeSingle();
   if (removed.error) return fail(500, removed.error.message);
   if (removed.data) return fail(400, "That one is not available. Try another.");
+  /* The same name saved again keeps whatever an admin decided about it. */
+  if ((await champNameOf(db, user.id)) === ok.name) return good({ name: ok.name });
   const { error } = await db.from("champ_names").upsert(
-    { user_id: user.id, name: ok.name, name_key: ok.key, updated_at: new Date(now).toISOString() }, { onConflict: "user_id" });
+    { user_id: user.id, name: ok.name, name_key: ok.key, flag: usernameDoubt(ok.name), updated_at: new Date(now).toISOString() }, { onConflict: "user_id" });
   if (error?.code === "23505") return fail(409, "Somebody already has that one. Try another.");
   if (error) return fail(500, error.message);
   return good({ name: ok.name });
 }
 
 /* ---------------------------------------------------------------------------
- * The admin console's Usernames tab (Scott, 2026-12-22), for the one the word list misses.
+ * The admin console's Beat the Champ tab (Scott, 2026-12-22 and 23): how the game is
+ * going, the usernames that look doubtful, and any other name to look up. However many
+ * names there are, a page of them is all that is ever read or sent.
  * ------------------------------------------------------------------------- */
 const refuse = () => fail(AUTH_ERRORS.notSiteAdmin.status, AUTH_ERRORS.notSiteAdmin.error);
-const ADMIN_LIST = 200;
+export const NAMES_PAGE = 25;
+const NAMES_MOST = 500;
+const REMOVED_SHOWN = 100;
 
-/** Every name on a board, best score first, and the ones removed. */
-export async function adminChampNames(db, { accountToken, query = "" }) {
+/** Names waiting for an admin to look at: the red count. */
+export async function champFlagCount(db) {
+  const { count } = await db.from("champ_names").select("user_id", { count: "exact", head: true }).not("flag", "is", null);
+  return count ?? 0;
+}
+
+/** One page of usernames: `sort` "best" score or "new"est, or the ones matching `query`. */
+export async function adminChampNames(db, { accountToken, query = "", sort = "best", limit = NAMES_PAGE }) {
   if (!(await verifySiteAdmin(db, accountToken))) return refuse();
   /* Only what a username can hold; `_` would otherwise match any letter. */
   const asked = String(query ?? "").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/_/g, "\\_");
-  let q = db.from("champ_all_time_named").select("name, score, scored_at", { count: "exact" });
+  const n = Math.min(Math.max(Number.isInteger(limit) ? limit : NAMES_PAGE, 1), NAMES_MOST);
+  const list = () => db.from("champ_names_list").select("name, flag, score, updated_at", { count: "exact" });
+  let q = list();
   if (asked) q = q.ilike("name", "%" + asked + "%");
-  const [names, removed] = await Promise.all([
-    q.order("score", { ascending: false }).order("scored_at").limit(ADMIN_LIST),
-    db.from("champ_removed_names").select("name, removed_by, removed_at").order("removed_at", { ascending: false }).limit(ADMIN_LIST),
+  q = sort === "new" ? q.order("updated_at", { ascending: false }) : q.order("score", { ascending: false, nullsFirst: false }).order("scored_at");
+  const [names, flagged, removed] = await Promise.all([
+    q.order("name_key").limit(n),
+    list().not("flag", "is", null).order("updated_at").limit(REMOVED_SHOWN),
+    db.from("champ_removed_names").select("name, removed_by, removed_at").order("removed_at", { ascending: false }).limit(REMOVED_SHOWN),
   ]);
-  const error = names.error ?? removed.error;
+  const error = names.error ?? flagged.error ?? removed.error;
   if (error) return fail(500, error.message);
+  const line = (r) => ({ name: r.name, score: r.score == null ? null : Number(r.score), flag: r.flag, at: r.updated_at });
   return good({
-    total: names.count ?? names.data.length,
-    names: names.data.map((r) => ({ name: r.name, score: Number(r.score), at: r.scored_at })),
+    total: names.count ?? names.data.length, names: names.data.map(line),
+    flaggedTotal: flagged.count ?? flagged.data.length, flagged: flagged.data.map(line),
     removed: removed.data.map((r) => ({ name: r.name, by: r.removed_by, at: r.removed_at })),
   });
+}
+
+/** "That one is fine": off the To Check list, and still on the board. */
+export async function adminClearChampName(db, { accountToken, name }) {
+  if (!(await verifySiteAdmin(db, accountToken))) return refuse();
+  const { error } = await db.from("champ_names").update({ flag: null }).eq("name_key", usernameKey(String(name ?? "")));
+  return error ? fail(500, error.message) : good();
+}
+
+/** How the game is going: who plays, who wins. The site admins are left out, as everywhere. */
+export async function adminChampUsage(db, { accountToken, now = Date.now() }) {
+  if (!(await verifySiteAdmin(db, accountToken))) return refuse();
+  const today = dayOf(new Date(now).toISOString());
+  const [usage, names] = await Promise.all([
+    db.rpc("champ_usage", { p_today: today }),
+    db.from("champ_names").select("user_id", { count: "exact", head: true }),
+  ]);
+  const error = usage.error ?? names.error;
+  return error ? fail(500, error.message) : good({ today, ...usage.data, usernames: names.count ?? 0 });
 }
 
 /** Take a name off every board and keep it from being picked - or, `allow`, let it be. */

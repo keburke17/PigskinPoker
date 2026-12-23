@@ -35,7 +35,7 @@ const when = (iso) => {
 };
 
 /** Read once on mount, and again on demand. */
-function useAdminRead(read, deps) {
+export function useAdminRead(read, deps) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -242,83 +242,6 @@ export function FeedbackPanel({ store, onOpen, onCount = () => {} }) {
   );
 }
 
-/* ---------------------------------------------------------------- usernames -- */
-/* Beat the Champ's leaderboard names (Scott, 2026-12-22), to take one down by hand. */
-export function UsernamesPanel({ store }) {
-  const [query, setQuery] = useState("");
-  const [asked, setAsked] = useState("");
-  const { data, error, loading, reload } = useAdminRead(() => store.adminChampNames(asked), [store, asked]);
-  const [confirming, setConfirming] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(null);
-  const names = data?.names ?? [];
-  const removed = data?.removed ?? [];
-
-  const act = async (name, allow) => {
-    setBusy(true);
-    setFailed(null);
-    const r = await store.adminRemoveChampName(name, allow);
-    setBusy(false);
-    setConfirming(null);
-    if (r?.ok) reload();
-    else setFailed(r?.message || "That did not save.");
-  };
-
-  return (
-    <>
-      {error ? <ErrorBanner message={{ headline: error }} /> : null}
-      {failed ? <ErrorBanner message={{ headline: failed }} /> : null}
-      <div className="pp-card">
-        <h3 className="pp-h3">Beat the Champ Usernames</h3>
-        <p className="pp-sub">
-          Everybody on the leaderboard, best score first{data ? " (" + data.total + ")" : ""}. Removing a name takes it
-          off every list and nobody can pick it again. The player keeps their scores, and
-          goes back up when they pick a new name.
-        </p>
-        <form style={{ display: "flex", gap: 8 }} onSubmit={(e) => { e.preventDefault(); setAsked(query); }}>
-          <input className="pp-input" style={{ flex: 1 }} aria-label="Username" placeholder="Username" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <button className="pp-btn pp-btn-sm" type="submit" disabled={loading}>{loading ? "..." : "Search"}</button>
-        </form>
-      </div>
-      <div className="pp-card">
-        {names.length ? names.map((n) => (
-          <div key={n.name} className="pp-feedback-item">
-            <div className="pp-feedback-text">
-              <div className="pp-feedback-said"><strong>{n.name}</strong></div>
-              <div className="pp-sub" style={{ margin: 0 }}>Best win {n.score.toFixed(1)} - {ago(n.at)}</div>
-              {confirming === n.name ? <p className="pp-sub" style={{ margin: "6px 0 0" }}>Take {n.name} off the leaderboard?</p> : null}
-            </div>
-            <div className="pp-feedback-acts">
-              {confirming === n.name ? (
-                <>
-                  <button type="button" className="pp-btn pp-btn-sm" disabled={busy} onClick={() => setConfirming(null)}>Cancel</button>
-                  <button type="button" className="pp-btn pp-btn-sm pp-btn-danger" disabled={busy} onClick={() => act(n.name, false)}>{busy ? "..." : "Remove it"}</button>
-                </>
-              ) : <button type="button" className="pp-btn pp-btn-sm" onClick={() => setConfirming(n.name)}>Remove</button>}
-            </div>
-          </div>
-        )) : <p className="pp-sub">{loading ? "Loading..." : asked ? "No username like that." : "Nobody has posted a score yet."}</p>}
-      </div>
-      {removed.length ? (
-        <div className="pp-card">
-          <h3 className="pp-h3">Removed</h3>
-          {removed.map((n) => (
-            <div key={n.name} className="pp-feedback-item">
-              <div className="pp-feedback-text">
-                <div className="pp-feedback-said">{n.name}</div>
-                <div className="pp-sub" style={{ margin: 0 }}>{["removed " + ago(n.at), n.by].filter(Boolean).join(" - ")}</div>
-              </div>
-              <div className="pp-feedback-acts">
-                <button type="button" className="pp-btn pp-btn-sm" disabled={busy} onClick={() => act(n.name, true)}>Allow again</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </>
-  );
-}
-
 /* ------------------------------------------------------- overview + people -- */
 /*
  * Scott, 2026-12-15: "a tracker for how many players are currently playing the game ...
@@ -411,7 +334,7 @@ export function SavedCopiesPanel({ store, onOpen }) {
   );
 }
 
-const ago = (iso, now = Date.now()) => {
+export const ago = (iso, now = Date.now()) => {
   if (!iso) return "never";
   const days = Math.floor((now - new Date(iso).getTime()) / 86400000);
   if (days <= 0) return "today";

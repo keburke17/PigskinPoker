@@ -297,9 +297,11 @@ export default function App() {
   const [adminFeedback, setAdminFeedback] = useState(0);
   /* And chat messages a member reported (OQ-49, 2026-12-17). */
   const [adminChatReports, setAdminChatReports] = useState(0);
+  /* And Beat the Champ usernames that look doubtful (2026-12-23). */
+  const [adminChampFlags, setAdminChampFlags] = useState(0);
   useEffect(() => {
     if (!accountChecked) return;
-    if (!account) { setSiteAdmin(false); setAdminProblems(0); setAdminFeedback(0); setAdminChatReports(0); return; }
+    if (!account) { setSiteAdmin(false); setAdminProblems(0); setAdminFeedback(0); setAdminChatReports(0); setAdminChampFlags(0); return; }
     let cancelled = false;
     store.adminWhoami?.()
       .then((r) => {
@@ -308,6 +310,7 @@ export default function App() {
         setAdminProblems(r?.ok && r.admin ? (r.openProblems ?? 0) : 0);
         setAdminFeedback(r?.ok && r.admin ? (r.newFeedback ?? 0) : 0);
         setAdminChatReports(r?.ok && r.admin ? (r.chatReports ?? 0) : 0);
+        setAdminChampFlags(r?.ok && r.admin ? (r.champFlags ?? 0) : 0);
       })
       .catch(() => { if (!cancelled) setSiteAdmin(false); });
     return () => { cancelled = true; };
@@ -652,6 +655,7 @@ export default function App() {
         problems={adminProblems}
         feedback={adminFeedback}
         chatReports={adminChatReports}
+        champFlags={adminChampFlags}
       />
     );
   }
@@ -740,6 +744,7 @@ export default function App() {
           siteAdmin={!!siteAdmin}
           adminProblems={adminProblems}
           adminFeedback={adminFeedback}
+          adminChampFlags={adminChampFlags}
           onOpenAdmin={() => go({ name: "admin" })}
           /* The game previews (Scott, 2026-12-20): every open counted, signed out too. */
           onPlayChamp={() => go({ name: "champ" })}
@@ -1084,7 +1089,7 @@ export default function App() {
   /* The Admin console is NOT a tab any more (2026-12-20): it leaves the league for /admin,
    * and an eighth tab would not fit across a phone. It is in the initials menu for the two
    * site admins, with its red count, and a red dot on the initials. */
-  const adminCount = siteAdmin ? adminProblems + adminFeedback + adminChatReports : 0;
+  const adminCount = siteAdmin ? adminProblems + adminFeedback + adminChatReports + adminChampFlags : 0;
   /* Who you are, for the initials and the top of their menu - the lines that used to sit
    * under the league name ("COMMISSIONER - TEAM") and in "Signed in as". */
   const myFullName = [profile?.firstName, profile?.lastName].filter(Boolean).join(" ");
