@@ -21,6 +21,7 @@ import * as traffic from "../../server/traffic.js";
 import * as usage from "../../server/usage.js";
 import * as chat from "../../server/chat.js";
 import * as safetyNet from "../../server/safetyNet.js";
+import * as champ from "../../server/champ.js";
 import * as trophies from "../../server/trophies.js";
 
 const json = (status, body) => ({
@@ -82,12 +83,26 @@ const ROUTES = {
   adminWhoami: (db, p) => ops.adminWhoami(db, p),
   sendFeedback: (db, p) => feedback.sendFeedback(db, { accountToken: p.accountToken, feedback: p.feedback }),
   /* The homepage game previews (Scott, 2026-12-20). previewOpened and pageViewed (below) are
-   * the two routes that write with NO sign-in - the visitors it counts have no account yet. It writes one
+   * the routes that write with NO sign-in (with Beat the Champ's, below) - the visitors it counts have no account yet. It writes one
    * row to a server-only counter and nothing else; see server/previews.js. */
   previewOpened: (db, p) => previews.logPreviewOpen(db, { game: p.game, visitor: p.visitor, accountToken: p.accountToken }),
   /* The site's traffic (Scott, 2026-12-20). pageViewed is the other route with no sign-in:
    * the homepage's visitors mostly have no account. One row to a server-only counter. */
   pageViewed: (db, p) => traffic.logPageView(db, { page: p.page, leagueId: p.leagueId, visitor: p.visitor, source: p.source, accountToken: p.accountToken }),
+  /* Beat the Champ (Scott, 2026-12-22). All but setChampName and claimChampHands work with no sign-in, like the two
+   * counters above: most people who play have no account. They write one row to a
+   * server-only table, and none of them accepts a score - server/champ.js deals, draws and
+   * scores. `now` and `rng` are never taken from the browser. */
+  champBoard: (db, p) => champ.champBoard(db, { accountToken: p.accountToken, top: p.top }),
+  dealChampHand: (db, p) => champ.dealChampHand(db, { version: p.version, after: p.after, visitor: p.visitor }),
+  redrawChampCard: (db, p) => champ.redrawChampCard(db, { handId: p.handId, give: p.give, take: p.take, drop: p.drop }),
+  finishChampHand: (db, p) => champ.finishChampHand(db, { handId: p.handId, moves: p.moves, accountToken: p.accountToken }),
+  setChampName: (db, p) => champ.setChampName(db, { accountToken: p.accountToken, name: p.name }),
+  claimChampHands: (db, p) => champ.claimChampHands(db, { accountToken: p.accountToken, handIds: p.handIds }),
+  adminChampNames: (db, p) => champ.adminChampNames(db, { accountToken: p.accountToken, query: p.query, sort: p.sort, limit: p.limit }),
+  adminClearChampName: (db, p) => champ.adminClearChampName(db, { accountToken: p.accountToken, name: p.name }),
+  adminChampUsage: (db, p) => champ.adminChampUsage(db, { accountToken: p.accountToken }),
+  adminRemoveChampName: (db, p) => champ.adminRemoveChampName(db, { accountToken: p.accountToken, name: p.name, allow: p.allow === true }),
   adminTraffic: (db, p) => traffic.adminTraffic(db, { accountToken: p.accountToken }),
   adminFeedback: (db, p) => feedback.adminFeedback(db, { accountToken: p.accountToken, show: p.show }),
   adminSavedCopies: (db, p) => safetyNet.adminSavedCopies(db, { accountToken: p.accountToken, query: p.query }),

@@ -35,7 +35,7 @@ const when = (iso) => {
 };
 
 /** Read once on mount, and again on demand. */
-function useAdminRead(read, deps) {
+export function useAdminRead(read, deps) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const [n, setN] = useState(0);
   useEffect(() => {
@@ -334,7 +334,7 @@ export function SavedCopiesPanel({ store, onOpen }) {
   );
 }
 
-const ago = (iso, now = Date.now()) => {
+export const ago = (iso, now = Date.now()) => {
   if (!iso) return "never";
   const days = Math.floor((now - new Date(iso).getTime()) / 86400000);
   if (days <= 0) return "today";

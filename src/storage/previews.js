@@ -14,7 +14,7 @@ export const PREVIEW_GAMES = ["season", "table", "lastdigit"];
  * all there is to go on, so this is a damper rather than a lock. */
 export const PREVIEW_PER_HOUR = 30;
 
-const VISITOR_RE = /^[A-Za-z0-9_-]{8,40}$/;
+export const VISITOR_RE = /^[A-Za-z0-9_-]{8,40}$/;
 
 /**
  * Check one open before it is saved.

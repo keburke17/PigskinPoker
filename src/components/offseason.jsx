@@ -17,6 +17,7 @@
  */
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { lineupWords } from "../champ/board.js";
 import { placeWord } from "../engine/index.js";
 import { FAVORITE_TEAMS } from "../storage/profile.js";
 
@@ -69,7 +70,7 @@ export function PlayerCardSheet({ teamId, load, onClose }) {
                     {p?.bio ? <span className="pp-sub">&quot;{p.bio}&quot;</span> : null}
                   </span>
                 </div>
-                {p ? <TrophyCase trophies={card.trophies} stats={card.stats} /> : <p className="pp-sub">Nobody holds this team right now.</p>}
+                {p ? <TrophyCase trophies={card.trophies} stats={card.stats} champ={card.champ} /> : <p className="pp-sub">Nobody holds this team right now.</p>}
               </>
             )}
       </div>
@@ -100,11 +101,21 @@ export function trophyLine(t) {
   return null;
 }
 
-export function TrophyCase({ trophies = [], stats = null, withTitles = true, empty = "No finished seasons yet - a season's finish lands here two weeks after the Super Bowl." }) {
+export function TrophyCase({ trophies = [], stats = null, champ = null, withTitles = true, empty = "No finished seasons yet - a season's finish lands here two weeks after the Super Bowl." }) {
   return (
     <div className="pp-settings-section">
       <TrophyStats stats={stats} withTitles={withTitles} />
       <div className="pp-label" style={{ marginTop: 10 }}>Trophy case</div>
+      {/* Beat the Champ (Scott, 2026-12-22): the best score they ever had, win or lose. */}
+      {champ ? (
+        <div className="pp-trophy">
+          <div className="pp-trophy-head">
+            <strong>Personal best: {champ.score.toFixed(1)}</strong>
+            <span className="pp-tag">BEAT THE CHAMP</span>
+          </div>
+          <span className="pp-sub">{lineupWords(champ.lineup)}</span>
+        </div>
+      ) : null}
       {!trophies.length ? <p className="pp-sub" style={{ margin: 0 }}>{empty}</p> : trophies.map((t, i) => {
         const line = trophyLine(t);
         return (

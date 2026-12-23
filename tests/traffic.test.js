@@ -59,7 +59,7 @@ describe("the Traffic tab's numbers", () => {
     });
     expect(s.week).toEqual({
       visits: 5, devices: 3, homeVisits: 3, homeSignedOut: 2, homeSignedOutDevices: 1,
-      leagueOpens: 2, previewOpens: 1, newAccounts: 1,
+      leagueOpens: 2, previewOpens: 1, newAccounts: 1, champOpens: 0, champDevices: 0, champHands: 0,
     });
     expect(s.today).toMatchObject({ day: "2026-12-20", visits: 3, homeOut: 2, leagueOpens: 1, previews: 1, newAccounts: 1, devices: 2 });
     expect(s.daily).toHaveLength(14);

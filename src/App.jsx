@@ -20,8 +20,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createStore } from "./storage/index.js";
 import { viewLeagueId } from "./storage/types.js";
 import { useRoute } from "./routing/useRoute.js";
-import { DEFAULT_TAB } from "./routing/index.js";
+import { DEFAULT_TAB, buildPath } from "./routing/index.js";
 import { LandingScreen } from "./components/LandingScreen.jsx";
+import { BeatTheChamp } from "./components/beatChamp.jsx";
 import { FeedbackButton } from "./components/feedback.jsx";
 import { previewVisitorId } from "./storage/previews.js";
 import { pageOfRoute, sourceOf } from "./storage/traffic.js";
@@ -47,6 +48,7 @@ import { WelcomeOverlay } from "./components/WelcomeOverlay.jsx";
 import { isBrandNewLeague, wednesdayBanner } from "./components/guidance.js";
 import { hasBeenWelcomed, hasSeenPlayoffIntro, hasSeenRecap, markPlayoffIntroSeen, markRecapSeen, markWelcomed } from "./storage/firstRun.js";
 import { PlayoffBanner, PlayoffIntro } from "./components/playoffs.jsx";
+import { readWaitingHands, saveWaitingHands } from "./storage/champRecord.js";
 import { readColorScheme, saveColorScheme } from "./storage/colorScheme.js";
 import { hasName } from "./storage/profile.js";
 import { MyAccount, OwnerNamesProvider, WelcomeSeat, initialsOf, ownerNamesValue } from "./components/profile.jsx";
@@ -111,7 +113,8 @@ export default function App() {
   /* An old copy of the site kept by a phone reloads itself onto the new one when it
    * comes back into view - but never with a save still on its way (Scott, 2026-11-05,
    * "I still see Log Out until I refresh"). src/hooks/useFreshVersion.js. */
-  useFreshVersion(() => saveState.status !== "saving" && saveState.status !== "error");
+  /* Nor in the middle of a Beat the Champ game, which lives only on the page. */
+  useFreshVersion(() => saveState.status !== "saving" && saveState.status !== "error" && route.name !== "champ");
 
   /* OQ-37: a Last Digit game's NFL scores, read only inside one and only once somebody is
    * signed in to it. Up here with the other hooks because the render below returns early. */
@@ -294,9 +297,11 @@ export default function App() {
   const [adminFeedback, setAdminFeedback] = useState(0);
   /* And chat messages a member reported (OQ-49, 2026-12-17). */
   const [adminChatReports, setAdminChatReports] = useState(0);
+  /* And Beat the Champ usernames that look doubtful (2026-12-23). */
+  const [adminChampFlags, setAdminChampFlags] = useState(0);
   useEffect(() => {
     if (!accountChecked) return;
-    if (!account) { setSiteAdmin(false); setAdminProblems(0); setAdminFeedback(0); setAdminChatReports(0); return; }
+    if (!account) { setSiteAdmin(false); setAdminProblems(0); setAdminFeedback(0); setAdminChatReports(0); setAdminChampFlags(0); return; }
     let cancelled = false;
     store.adminWhoami?.()
       .then((r) => {
@@ -305,6 +310,7 @@ export default function App() {
         setAdminProblems(r?.ok && r.admin ? (r.openProblems ?? 0) : 0);
         setAdminFeedback(r?.ok && r.admin ? (r.newFeedback ?? 0) : 0);
         setAdminChatReports(r?.ok && r.admin ? (r.chatReports ?? 0) : 0);
+        setAdminChampFlags(r?.ok && r.admin ? (r.champFlags ?? 0) : 0);
       })
       .catch(() => { if (!cancelled) setSiteAdmin(false); });
     return () => { cancelled = true; };
@@ -399,6 +405,25 @@ export default function App() {
     return r ?? { ok: false, message: "Could not save that." };
   };
   const needName = !!account && !!profile && !hasName(profile);
+
+  /* Beat the Champ hands played signed OUT become this person's once they sign in: the
+   * ones this device kept, and the one the sign-in link carries in its address. */
+  const [champClaimed, setChampClaimed] = useState(0);
+  const linkHand = route.name === "champ" ? route.hand ?? null : null;
+  useEffect(() => {
+    if (!account || !store.claimChampHands) return;
+    const ids = [...new Set([linkHand, ...readWaitingHands().map((h) => h.id)].filter(Boolean))];
+    if (!ids.length) return;
+    let cancelled = false;
+    store.claimChampHands(ids).then((r) => {
+      if (!r?.ok) return; // still kept, and asked again next time
+      saveWaitingHands([]);
+      if (cancelled) return;
+      setChampClaimed((n) => n + 1);
+      if (linkHand) go({ name: "champ", view: "board" }, { replace: true });
+    });
+    return () => { cancelled = true; };
+  }, [account, store, linkHand]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* THE SITE'S TRAFFIC (Scott, 2026-12-20): every page shown, signed out as well, for the
    * admin console's Traffic tab. Once per page per league - not per tab inside a league,
@@ -630,6 +655,7 @@ export default function App() {
         problems={adminProblems}
         feedback={adminFeedback}
         chatReports={adminChatReports}
+        champFlags={adminChampFlags}
       />
     );
   }
@@ -662,6 +688,25 @@ export default function App() {
       {...extra}
     />
   );
+
+  /* BEAT THE CHAMP (Scott, 2026-12-22): the homepage's quick game. Nobody has to sign in,
+   * so it comes before the homepage's own questions. */
+  if (route.name === "champ") {
+    /* Not even who you are: the board has usernames of its own, and the homepage asks a
+     * new account its name when they get there. */
+    return (
+      <BeatTheChamp
+        store={store}
+        signedIn={!!account}
+        view={route.view}
+        claimed={champClaimed}
+        onHome={() => go({ name: "landing" })}
+        onPlay={() => go({ name: "champ" })}
+        onBoard={() => go({ name: "champ", view: "board" })}
+        onSignIn={(email, hand) => store.signInWithEmail(email, window.location.origin + buildPath({ name: "champ", view: "board", hand }))}
+      />
+    );
+  }
 
   if (route.name !== "league") {
     /* THE FIRST SCREEN AFTER SIGN-IN asks who you are (Scott, 2026-12-15). Not while an
@@ -699,8 +744,12 @@ export default function App() {
           siteAdmin={!!siteAdmin}
           adminProblems={adminProblems}
           adminFeedback={adminFeedback}
+          adminChampFlags={adminChampFlags}
           onOpenAdmin={() => go({ name: "admin" })}
           /* The game previews (Scott, 2026-12-20): every open counted, signed out too. */
+          onPlayChamp={() => go({ name: "champ" })}
+          onChampBoard={() => go({ name: "champ", view: "board" })}
+          loadChampBoard={store.champBoard ? () => store.champBoard(1) : null}
           onPreviewOpened={store.previewOpened ? (game) => { store.previewOpened(game, previewVisitorId()); } : null}
           /* "Notify me when it opens" on a closed game (2026-12-20). */
           onNotifyMe={account && profile ? () => saveMyProfile({ newsEmails: true }) : null}
@@ -1040,7 +1089,7 @@ export default function App() {
   /* The Admin console is NOT a tab any more (2026-12-20): it leaves the league for /admin,
    * and an eighth tab would not fit across a phone. It is in the initials menu for the two
    * site admins, with its red count, and a red dot on the initials. */
-  const adminCount = siteAdmin ? adminProblems + adminFeedback + adminChatReports : 0;
+  const adminCount = siteAdmin ? adminProblems + adminFeedback + adminChatReports + adminChampFlags : 0;
   /* Who you are, for the initials and the top of their menu - the lines that used to sit
    * under the league name ("COMMISSIONER - TEAM") and in "Signed in as". */
   const myFullName = [profile?.firstName, profile?.lastName].filter(Boolean).join(" ");

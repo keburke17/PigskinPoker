@@ -37,7 +37,7 @@ const MORE_ENDINGS = { retard: ["ed", "ation"] };
 
 const decode = (s) => (typeof atob === "function" ? atob(s) : Buffer.from(s, "base64").toString("utf8"));
 let words = null;
-function blocked() {
+export function blocked() {
   if (!words) {
     words = decode(ENCODED).split(",").map((w) => w.trim()).filter(Boolean);
   }

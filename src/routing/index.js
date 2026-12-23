@@ -13,7 +13,11 @@
  *   /admin                   the site admins' console - NOT inside a league (issue #40):
  *                            /admin/problems, /admin/coaches, /admin/l/<leagueId>
  *
- * That is five shapes and no nesting. `/admin` sits outside `/l/` deliberately: the head
+ *   /beat-the-champ          the homepage's quick game - no sign-in, no league
+ *   /beat-the-champ/leaderboard            its daily leaderboard
+ *   /beat-the-champ/leaderboard/<handId>   the same, from the sign-in email: the hand to post
+ *
+ * That is six shapes and no nesting. `/admin` sits outside `/l/` deliberately: the head
  * coaches are one list shared by every league, so hanging it off a league id would be a
  * lie about what it edits. It is a route rather than a tab for the same reason, even
  * though the app draws a nav pill for it. A router that also does data loading, lazy routes
@@ -55,8 +59,13 @@ export function parsePath(pathname) {
     /* The console's three places: /admin/problems, /admin/coaches, and one league at
      * /admin/l/<id>. A bare /admin, or anything else under it, is the league list. */
     if (parts[1] === "l" && parts[2]) return { name: "admin", leagueId: decodeURIComponent(parts[2]) };
-    if (parts[1] === "problems" || parts[1] === "coaches" || parts[1] === "overview" || parts[1] === "people" || parts[1] === "feedback" || parts[1] === "copies" || parts[1] === "chat" || parts[1] === "usage" || parts[1] === "traffic") return { name: "admin", section: parts[1] };
+    if (parts[1] === "problems" || parts[1] === "coaches" || parts[1] === "overview" || parts[1] === "people" || parts[1] === "feedback" || parts[1] === "copies" || parts[1] === "chat" || parts[1] === "usage" || parts[1] === "traffic" || parts[1] === "champ") return { name: "admin", section: parts[1] };
     return { name: "admin" };
+  }
+
+  if (parts[0] === "beat-the-champ") {
+    if (parts[1] !== "leaderboard") return { name: "champ" };
+    return parts[2] ? { name: "champ", view: "board", hand: parts[2] } : { name: "champ", view: "board" };
   }
 
   if (parts[0] === "join") {
@@ -81,9 +90,10 @@ export function buildPath(route) {
   if (!route) return "/";
   if (route.name === "admin") {
     if (route.leagueId) return "/admin/l/" + encodeURIComponent(route.leagueId);
-    if (route.section === "problems" || route.section === "coaches" || route.section === "overview" || route.section === "people" || route.section === "feedback" || route.section === "copies" || route.section === "chat" || route.section === "usage" || route.section === "traffic") return "/admin/" + route.section;
+    if (route.section === "problems" || route.section === "coaches" || route.section === "overview" || route.section === "people" || route.section === "feedback" || route.section === "copies" || route.section === "chat" || route.section === "usage" || route.section === "traffic" || route.section === "champ") return "/admin/" + route.section;
     return "/admin";
   }
+  if (route.name === "champ") return "/beat-the-champ" + (route.view === "board" ? "/leaderboard" + (route.hand ? "/" + encodeURIComponent(route.hand) : "") : "");
   if (route.name === "join") return route.code ? "/join/" + encodeURIComponent(route.code) : "/join";
   if (route.name === "league") {
     const tab = route.tab && route.tab !== DEFAULT_TAB ? "/" + route.tab : "";
