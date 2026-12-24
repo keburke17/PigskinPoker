@@ -28,13 +28,17 @@ const pool = buildPool(data);
 const HANDS = 150;
 const hands = Array.from({ length: HANDS }, (_, i) => deal(pool, { rng: seededRng(1000 + i) }));
 
-/* The four right calls, with no redraw: what a perfect player would do. */
-function playRight(g) {
+/* A redraw of the lowest player left, or of the one at `at`. */
+const openTo = (s) => s.mine.filter((c) => c !== s.log.got);
+const redrawLow = (s, rng = seededRng(3)) => redraw(s, s.mine.indexOf(openTo(s).reduce((a, b) => (b.pts < a.pts ? b : a))), pool, rng);
+
+/* The four right calls: what a perfect player would do. */
+function playRight(g, rng) {
   let best = null;
   g.mine.forEach((m, i) => g.champ.forEach((c, j) => {
     if (m.pos === c.pos && (!best || c.pts - m.pts > best.gain)) best = { gain: c.pts - m.pts, i, j };
   }));
-  let s = redraw(steal(g, best.i, best.j), null, pool);
+  let s = redrawLow(steal(g, best.i, best.j), rng);
   const open = s.mine.filter((c) => c !== s.log.got);
   s = block(s, s.mine.indexOf(open.reduce((a, b) => (b.pts > a.pts ? b : a))));
   const five = bestFive(s.mine);
@@ -74,12 +78,16 @@ describe("the deal", () => {
     }
   });
 
-  it("is always winnable with four right calls, by no more than 20 points", () => {
+  /* Scott, 2026-12-24: "the redraw steal and block should never be skipped by the player
+   * in order to beat the Champ." So the right calls win whoever the redraw brings. */
+  it("is always won by four right calls, a redraw one of them, whoever it brings", () => {
     for (const g of hands) {
-      const { result } = playRight(g);
-      expect(result.sweep).toBe(true);
-      expect(result.win).toBe(true);
-      expect(result.mine - result.theirs).toBeLessThan(20.05);
+      for (let i = 0; i < 8; i++) {
+        const { result, log } = playRight(g, seededRng(i));
+        expect(log.drawn).not.toBe(log.drop);
+        expect(result.sweep).toBe(true);
+        expect(result.win).toBe(true);
+      }
     }
   });
 
@@ -92,7 +100,8 @@ describe("the deal", () => {
       const g = hands[k % HANDS];
       const j = any(8);
       const same = g.mine.map((c, i) => i).filter((i) => g.mine[i].pos === g.champ[j].pos);
-      let s = redraw(steal(g, same[any(2)], j), null, pool);
+      let s = steal(g, same[any(2)], j);
+      s = redraw(s, s.mine.indexOf(openTo(s)[any(7)]), pool, rng);
       const open = s.mine.map((c, i) => i).filter((i) => s.mine[i] !== s.log.got);
       s = block(s, open[any(open.length)]);
       if (lockIn(s).result.win) won++;
@@ -136,8 +145,27 @@ describe("the moves", () => {
       expect(r.log.drawn.pos).toBe("TE");
       expect([...g.mine, ...g.champ].map((c) => c.name)).not.toContain(r.log.drawn.name);
     }
-    expect(redraw(s, null, pool).log.drop).toBeUndefined();
   });
+
+  it("has no skipping the redraw", () => {
+    const s = steal(g, at(g.mine, "RB"), at(g.champ, "RB"));
+    for (const none of [null, undefined, -1]) expect(redraw(s, none, pool).error).toBeTruthy();
+    expect(block(s, 0).error).toBeTruthy();
+    const five = g.mine.slice(0, 5).map((c) => c.id);
+    expect(replay(g, { give: 0, take: g.champ.findIndex((c) => c.pos === "QB"), block: 1, lineup: five }).error).toBeTruthy();
+  });
+
+  it("calls a redraw right when it paid off, or when you sent back your lowest", () => {
+    for (const h of hands.slice(0, 40)) {
+      const s = steal(h, at(h.mine, "WR"), at(h.champ, "WR"));
+      const low = Math.min(...openTo(s).map((c) => c.pts));
+      s.mine.forEach((c, i) => {
+        if (c === s.log.got) return;
+        const d = redraw(s, i, pool, seededRng(i));
+        const { calls } = lockIn(block(d, d.mine.findIndex((x) => x !== d.log.got))).result;
+        expect(calls.redraw).toBe(d.log.drawn.pts >= c.pts || c.pts === low);
+      });
+    }  });
 
   /* Scott, 2026-12-22: "he takes anyone you don't block", bigger games likelier, and "I
    * don't want to receive the player I dropped from a steal back ever". */
@@ -147,7 +175,7 @@ describe("the moves", () => {
     for (const h of hands) {
       for (let give = 0; give < 8; give++) for (let take = 0; take < 8; take++) {
         if (h.mine[give].pos !== h.champ[take].pos) continue;
-        const s = redraw(steal(h, give, take), null, pool);
+        const s = redrawLow(steal(h, give, take));
         for (let i = 0; i < 8; i++) {
           if (s.mine[i] === s.log.got) continue;
           const b = block(s, i);
@@ -176,7 +204,7 @@ describe("the moves", () => {
 
   it("calls a block right when it is your best, whoever the Champ went for", () => {
     for (const h of hands.slice(0, 40)) {
-      const s = redraw(steal(h, at(h.mine, "WR"), at(h.champ, "WR")), null, pool);
+      const s = redrawLow(steal(h, at(h.mine, "WR"), at(h.champ, "WR")));
       const open = s.mine.filter((c) => c !== s.log.got).sort((a, b) => b.pts - a.pts);
       const call = (c) => lockIn(block(s, s.mine.indexOf(c))).result.calls.block;
       expect(call(open[0])).toBe(true);
@@ -186,7 +214,7 @@ describe("the moves", () => {
 
   it("keeps the blocked and stolen players safe, and both squads at eight", () => {
     for (const h of hands) {
-      const s = redraw(steal(h, at(h.mine, "QB"), at(h.champ, "QB")), null, pool);
+      const s = redrawLow(steal(h, at(h.mine, "QB"), at(h.champ, "QB")));
       const i = at(s.mine, "WR");
       const b = block(s, i);
       expect(b.log.lost).not.toBe(s.mine[i]);
@@ -199,7 +227,7 @@ describe("the moves", () => {
   it("keeps QBs out of the FLEX and refuses moves out of turn", () => {
     expect(block(g, 0).error).toBeTruthy();
     expect(lockIn(g).error).toBeTruthy();
-    let s = redraw(steal(g, at(g.mine, "QB"), at(g.champ, "QB")), null, pool);
+    let s = redrawLow(steal(g, at(g.mine, "QB"), at(g.champ, "QB")));
     s = block(s, at(s.mine, "RB"));
     const benchQb = s.mine.findIndex((c, i) => i > 4 && c.pos === "QB");
     expect(canSwap(s, 4, benchQb)).toBe(false);
@@ -211,7 +239,7 @@ describe("the moves", () => {
   it("gives a tie to the Champ", () => {
     const five = bestFive(g.mine);
     const flat = { ...g, step: STEP.LINEUP, mine: [...five, ...g.mine.filter((c) => !five.includes(c))], champ: g.mine,
-      log: { got: g.mine[0], gave: g.mine[0], best: { gain: 0 }, block: g.mine[1], top: g.mine[1], lost: g.mine[1] } };
+      log: { got: g.mine[0], gave: g.mine[0], best: { gain: 0 }, drop: g.mine[2], drawn: g.mine[2], low: g.mine[2], block: g.mine[1], top: g.mine[1], lost: g.mine[1] } };
     const { result } = lockIn(flat);
     expect(result.tie).toBe(true);
     expect(result.win).toBe(false);
@@ -295,7 +323,7 @@ describe("the homepage", () => {
 describe("the leaderboard's half of the rules", () => {
   const ids = (g) => ({ mine: g.mine.map((c) => c.id), champ: g.champ.map((c) => c.id) });
 
-  it("plays a hand again from its moves and gets the same score, redraw or not", () => {
+  it("plays a hand again from its moves and gets the same score", () => {
     for (let i = 0; i < 60; i++) {
       const rng = seededRng(5000 + i);
       const g = hands[i];
@@ -303,13 +331,13 @@ describe("the leaderboard's half of the rules", () => {
       g.mine.forEach((m, a) => g.champ.forEach((c, b) => { if (give == null && m.pos === c.pos) { give = a; take = b; } }));
       const stolen = steal(g, give, take);
       const open = (s) => s.mine.findIndex((c) => c !== stolen.log.got && c !== s.log.drew);
-      const drop = i % 2 ? open(stolen) : null;
+      const drop = open(stolen);
       const drew = redraw(stolen, drop, pool, rng);
       const blockAt = open(drew);
       const five = bestFive(block(drew, blockAt).mine);
       const played = lockIn(setStarters(block(drew, blockAt), five.map((c) => c.id))).result;
       const again = replay(gameFromIds(pool, ids(g)), {
-        give, take, drop, drawn: drop == null ? null : drew.mine[drop], block: blockAt, lineup: five.map((c) => c.id),
+        give, take, drop, drawn: drew.mine[drop], block: blockAt, lineup: five.map((c) => c.id),
       });
       expect(again.error).toBeUndefined();
       expect(again.result).toMatchObject({ mine: played.mine, champ: played.champ, win: played.win, sweep: played.sweep });

@@ -117,9 +117,9 @@ export async function finishChampHand(db, { handId, moves, accountToken = null, 
     /* What the server drew is the server's word, not the browser's. */
     if ((m.drop ?? null) !== hand.drop_at) return fail(409, "That is not the redraw you made.");
     if (hand.drawn != null && (m.give !== hand.give || m.take !== hand.take)) return fail(409, "That is not the steal you made.");
-    if (![m.give, m.take, m.block].every(isPlace)) return fail(400, "Some moves are missing.");
+    if (![m.give, m.take, m.drop, m.block].every(isPlace)) return fail(400, "Some moves are missing.");
     const done = replay(gameFromIds(pool(), hand), {
-      give: m.give, take: m.take, drop: hand.drop_at, drawn: hand.drawn == null ? null : pool().cards[hand.drawn],
+      give: m.give, take: m.take, drop: hand.drop_at, drawn: pool().cards[hand.drawn],
       block: m.block, lineup: m.lineup,
     });
     if (done.error) return fail(400, done.error);

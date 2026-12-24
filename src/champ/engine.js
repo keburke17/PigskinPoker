@@ -1,7 +1,7 @@
 /* BEAT THE CHAMP (Scott, 2026-12-22) - the quick card game on the homepage, its rules.
  *
  * You and the Champ each get eight real player-games, 1999 to 2025, points hidden. Steal
- * one of theirs, redraw one of yours (or skip), block one so the Champ cannot steal him,
+ * one of theirs, redraw one of yours, block one so the Champ cannot steal him,
  * set five starters, and outscore the Champ. A tie goes to the Champ.
  *
  * Pure, like src/engine/: state in, new state or `{ error }` out, randomness injected.
@@ -20,20 +20,29 @@ export const STARTERS = SLOTS.length;
 export const STEP = { STEAL: 0, REDRAW: 1, BLOCK: 2, LINEUP: 3, DONE: 4 };
 
 /* THE DIFFICULTY DIALS. Tuned by playing tens of thousands of deals: picking at random
- * wins about 1 in 75, knowing the players about 1 in 12. Every hand can be won. */
-/* The right calls, with no redraw, beat the Champ by this much. Bigger is easier. */
-const EDGE = [0.1, 20];
+ * wins about 1 in 64, knowing the players about 1 in 12. Every hand can be won, and always
+ * WITH a redraw: there is no skipping it. */
+/* After the right steal, redrawing your lowest player leaves a hand the right block and
+ * lineup win for at least this share of the cards he could become. Bigger is easier. */
+const GOOD_DRAWS = 0.25;
+const DRAWS_TRIED = 12;
+/* After the best steal, the redraw looks at up to this many cards for one that leaves the
+ * hand winnable - so a redraw is never what loses it (Scott, 2026-12-24). */
+const REDRAW_TRIES = 40;
 /* What the Champ's best five are worth when dealt. */
-const CHAMP_WORTH = [105, 135];
-/* The most of all the ways to play a hand - every steal and every block - that may win
- * it. This is the dial that matters most. Bigger is easier. */
-const WAYS_TO_WIN = 0.04;
+const CHAMP_WORTH = [108, 138];
+/* The most of all the ways to play a hand - every steal and every block, before the
+ * redraw - that may win it. This is the dial that matters most. Bigger is easier. */
+const WAYS_TO_WIN = 0.03;
 /* A deal that falls to simply trusting big names on high-scoring teams is thrown back
  * this often. 0 turns it off. */
-const TRAPS = 0.8;
+const TRAPS = 1;
+/* A deal whose best steal is also the one the names point to is thrown back this often,
+ * so knowing the players helps without being enough. Higher is harder. */
+const OBVIOUS = 0.7;
 /* The share of deals kept, by the position of the player who should be blocked - so
  * "always block your QB" is not a way to win. Lower comes up less. */
-const BALANCE = { QB: 0.2, RB: 0.6, WR: 1, TE: 1 };
+const BALANCE = { QB: 0.15, RB: 0.6, WR: 1, TE: 1 };
 /* Who the Champ steals. NOSE: 0 takes anybody alike, higher goes for big games more.
  * EVEN: how far a card is judged against a normal game at his position, so QBs, who
  * score the most, are not always the pick. 0 is points alone, 1 is all the way. */
@@ -83,6 +92,7 @@ export function buildPool({ stadiums, games }) {
 /* ---------------------------------------------------------------- the arithmetic -- */
 
 const higher = (a, b) => (b.pts > a.pts ? b : a);
+const lower = (a, b) => (b.pts < a.pts ? b : a);
 const likelier = (a, b) => (b.guess > a.guess ? b : a);
 
 /** Rounded to a tenth, so what is compared is what is shown. */
@@ -154,23 +164,28 @@ function biggestSteal(mine, champ, value) {
   return best;
 }
 
-/* One way of playing the hand out with no redraw: the biggest steal, then a block on the
- * best card left, judging cards by `value`. */
-function playOut(mine, champ, value, by) {
-  const s = biggestSteal(mine, champ, value);
-  const [m, h] = trade(mine, champ, s.give, s.take);
-  const block = m.filter((c) => c !== s.take).reduce(by);
-  const after = raid(m, h, { got: s.take, gave: s.give, block });
-  return { block, margin: sum(bestFive(after.mine, by)) - worth(after.champ) };
+/* What the squads come to with a block on the best card left, judged by `by`. */
+function margin(mine, champ, got, gave, by = higher) {
+  const block = mine.filter((c) => c !== got).reduce(by);
+  const after = raid(mine, champ, { got, gave, block });
+  return sum(bestFive(after.mine, by)) - worth(after.champ);
 }
 
-/* Is there one best steal, and one best block after it? With two just as good, one of them
- * could be the right call and still lose. */
+/* Could the right block and lineup still win with this card drawn? A tie for your best
+ * would make two right blocks, and only one of them checked. */
+function stillWins(mine, champ, { got, gave }, drop, drawn) {
+  const next = mine.map((c) => (c === drop ? drawn : c));
+  const [a, b] = next.filter((c) => c !== got).map((c) => c.pts).sort((x, y) => y - x);
+  return a > b && margin(next, champ, got, gave) > 0.05;
+}
+
+/* Is there one best steal, and one lowest player after it to redraw? With two just as
+ * good, one of them could be the right call and still lose. */
 function oneRightWay(mine, champ) {
   const gains = champ.flatMap((take) => mine.filter((c) => c.pos === take.pos).map((give) => take.pts - give.pts)).sort((a, b) => b - a);
   const { give, take } = biggestSteal(mine, champ, (c) => c.pts);
-  const left = mine.filter((c) => c !== give).map((c) => c.pts).sort((a, b) => b - a);
-  return gains[0] - gains[1] > 0.06 && left[0] > left[1] && take.pts > give.pts;
+  const left = mine.filter((c) => c !== give).map((c) => c.pts).sort((a, b) => a - b);
+  return gains[0] - gains[1] > 0.06 && left[0] < left[1] && take.pts > give.pts;
 }
 
 /* Do more of the ways to play this hand win than WAYS_TO_WIN allows? Every steal and every
@@ -205,7 +220,7 @@ function draw(pool, pos, seen, recent, rng) {
 
 /**
  * A new hand. Dealt again and again until it is a fair fight: the Champ is good, four
- * right calls win, and hardly anything else does.
+ * right calls win - a redraw being one of them - and hardly anything else does.
  *
  * @param {object} pool    from buildPool
  * @param {object} p
@@ -219,11 +234,20 @@ export function deal(pool, { recent = [], rng = Math.random } = {}) {
     champ = [...POSITIONS, ...POSITIONS].map((p) => draw(pool, p, seen, recent, rng));
     const t = worth(champ);
     if (t < CHAMP_WORTH[0] || t > CHAMP_WORTH[1]) continue;
-    const right = playOut(mine, champ, (c) => c.pts, higher);
-    if (right.margin < EDGE[0] || right.margin > EDGE[1]) continue;
-    if (rng() > BALANCE[right.block.pos]) continue;
-    if (playOut(mine, champ, (c) => c.guess, likelier).margin > 0 && rng() < TRAPS) continue;
-    if (!oneRightWay(mine, champ) || tooEasy(mine, champ)) continue;
+    if (!oneRightWay(mine, champ)) continue;
+    const right = biggestSteal(mine, champ, (c) => c.pts);
+    const [m, h] = trade(mine, champ, right.give, right.take);
+    const rest = m.filter((c) => c !== right.take);
+    if (rng() > BALANCE[rest.reduce(higher).pos]) continue;
+    const likely = biggestSteal(mine, champ, (c) => c.guess);
+    if (likely.give === right.give && likely.take === right.take && rng() < OBVIOUS) continue;
+    if (margin(...trade(mine, champ, likely.give, likely.take), likely.take, likely.give, likelier) > 0 && rng() < TRAPS) continue;
+    const low = rest.reduce(lower);
+    let good = 0;
+    for (let i = 0; i < DRAWS_TRIED; i++) {
+      if (stillWins(m, h, { got: right.take, gave: right.give }, low, draw(pool, low.pos, new Set(seen), recent, rng))) good++;
+    }
+    if (good < DRAWS_TRIED * GOOD_DRAWS || tooEasy(mine, champ)) continue;
     break;
   }
   /* The first five slots are the starters: one spare RB, WR or TE opens in the FLEX. */
@@ -261,13 +285,23 @@ export function steal(game, give, take) {
   return { ...game, mine: m, champ: h, step: STEP.REDRAW, log: { got: theirs, gave: mine, best } };
 }
 
-/** Swap one of yours for a random player at his position. A null index skips it. */
+const bestSteal = ({ got, gave, best }) => got.pts - gave.pts >= best.gain - 0.05;
+
+/**
+ * Swap one of yours for a random player at his position. There is no skipping it, so it
+ * must not be what loses the hand (Scott, 2026-12-24): after the best steal, a card that
+ * would leave no way to win is put back and another drawn.
+ */
 export function redraw(game, index, pool, rng = Math.random) {
   if (game.step !== STEP.REDRAW) return wrongStep;
-  if (index == null) return { ...game, step: STEP.BLOCK };
   const drop = game.mine[index];
   if (!drop || drop === game.log.got) return { error: "Pick one of yours." };
-  return redrawTo(game, index, draw(pool, drop.pos, new Set(game.seen), game.recent, rng));
+  let drawn;
+  for (let i = 0; i < REDRAW_TRIES; i++) {
+    drawn = draw(pool, drop.pos, new Set(game.seen), game.recent, rng);
+    if (!bestSteal(game.log) || stillWins(game.mine, game.champ, game.log, drop, drawn)) break;
+  }
+  return redrawTo(game, index, drawn);
 }
 
 /** The same redraw when the new card is already known - drawn by the server. */
@@ -280,7 +314,7 @@ export function redrawTo(game, index, drawn) {
     mine: game.mine.map((c) => (c === drop ? drawn : c)),
     seen: [...game.seen, drawn.name],
     step: STEP.BLOCK,
-    log: { ...game.log, drop, drawn },
+    log: { ...game.log, drop, drawn, low: game.mine.filter((c) => c !== game.log.got).reduce(lower) },
   };
 }
 
@@ -326,9 +360,9 @@ export function setStarters(game, ids) {
  * @param {object} moves  { give, take, drop, drawn, block, lineup } - places in the squad,
  *   except `drawn` (the card the server drew) and `lineup` (five card ids)
  */
-export function replay(game, { give, take, drop = null, drawn = null, block: blockAt, lineup }) {
+export function replay(game, { give, take, drop, drawn, block: blockAt, lineup }) {
   let g = steal(game, give, take);
-  if (!g.error) g = drop == null ? redraw(g, null) : redrawTo(g, drop, drawn);
+  if (!g.error) g = redrawTo(g, drop, drawn);
   if (!g.error) g = block(g, blockAt);
   if (!g.error) g = setStarters(g, lineup);
   return g.error ? g : lockIn(g);
@@ -341,11 +375,12 @@ export function lockIn(game) {
   const champ = bestFive(game.champ);
   const mine = sum(you);
   const theirs = sum(champ);
-  const { got, gave, best, drop, drawn, block: blocked, top } = game.log;
+  const { drop, drawn, low, block: blocked, top } = game.log;
   const calls = {
     /* Half a tenth of slack: these are sums of decimals. */
-    steal: got.pts - gave.pts >= best.gain - 0.05,
-    redraw: !drop || drawn.pts >= drop.pts,
+    steal: bestSteal(game.log),
+    /* You came out ahead, or you sent back your lowest and the luck was bad. */
+    redraw: drawn.pts >= drop.pts || drop.pts <= low.pts,
     /* The best you could have blocked - not whether the Champ happened to go for him. */
     block: blocked.pts >= top.pts,
     lineup: mine >= worth(game.mine),
