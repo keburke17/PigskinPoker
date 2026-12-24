@@ -3870,9 +3870,13 @@ leaving free agents.
 13. **Nobody is robbed twice in a round.**
 14. **A package is one player** to a Block and to a Steal: both men move together.
 15. OQ-43 carries over: a player being given up cannot be stolen, and nobody moves twice. A
-    steal that finds nobody changes nothing and says so. In 20,000 simulated rounds per
-    league size, with guessed choices, about 97% of steals worked with 12 teams, 95% with 8,
-    90% with 4 and 87% with 2.
+    steal that finds nobody changes nothing and says so.
+    With managers giving up their weakest player and blocking their best, 99% of steals
+    worked with 12 teams, 98% with 8, 94% with 4 and 92% with 2.
+    **Open: some Super Bowls go much worse**, down to 17% depending on the two NFL teams.
+    When both managers give up an RB, the only other RB may be blocked. Proposed, not
+    answered: name a second player to give up, used only if the first steal finds nobody.
+    That made it 99% on average and 85% at worst.
 
 **Who goes home**
 
