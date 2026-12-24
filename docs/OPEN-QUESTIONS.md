@@ -3880,7 +3880,8 @@ leaving free agents.
 |---|---|---|---|---|
 | 9 to 12 | cut to 8 | cut to 4 | cut to 2 | champion |
 | 5 to 8 | nobody | cut to 4 | cut to 2 | champion |
-| 3 or 4 | nobody | nobody | cut to 2 | champion |
+
+The smallest league is 5 and the largest 12.
 
 16. **Highest fantasy scores go through.** There are no standings points.
 17. **Rounds with no cut add up** into the next one that has one. In a league of 5 to 8, the
@@ -3888,15 +3889,11 @@ leaving free agents.
 18. **A knocked-out team is done and keeps the place it finished in.** No consolation group:
     there are not enough players.
 19. **Ties: coach win, TDs, yards, best single player** - the usual order without standings
-    points and week wins. After rounds that add up, the tiebreakers add up too.
-
-**Still to settle**
-
-- The 3 or 4 team row above follows from his rule but he has not been asked about it by name.
-- What it is called on the homepage.
-- Two teams level on every tiebreaker at a cut. It has to go somewhere; nobody has asked.
-- Whether steals keep the 3-to-1 lean toward an NFL team's top WR and RB. The simulation
-  assumed yes.
+    points and week wins - **and then the higher-scoring bench**, which only this game uses.
+    After rounds that add up, the tiebreakers add up too.
+20. **Steals keep the 3-to-1 lean** toward an NFL team's top healthy WR and RB. Everybody
+    steals and everybody blocks, so it evens out.
+21. **It is called Grab Bag - Playoffs.**
 
 **What building it needs, for Kyle.** A migration, so a `db:push` before it can open: a new
 `leagues.mode`; room for two schemes per team in a period (the engine holds one,
