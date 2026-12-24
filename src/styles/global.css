@@ -2086,6 +2086,15 @@
 .pp-trophy{ display:flex; flex-direction:column; gap:2px; padding:10px 0; border-bottom:1px solid var(--border); }
 .pp-trophy:last-child{ border-bottom:0; }
 .pp-trophy-win strong{ color:var(--gold); }
+/* Beat the Champ's clubs: bronze, silver, gold, and the secret one. */
+.pp-clubs{ display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 0; padding:0; list-style:none; }
+.pp-sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.pp-club{ padding:5px 9px; border:1.5px dashed currentColor; border-radius:999px; font-size:13px; font-weight:700; line-height:1; opacity:.6; }
+.pp-club[class*="pp-club-"]{ border-style:solid; border-color:transparent; opacity:1; }
+.pp-club-110{ background:#e0a067; color:#14120a; }
+.pp-club-130{ background:#d3dae0; color:#14120a; }
+.pp-club-150{ background:#ffd166; color:#14120a; }
+.pp-club-175{ background:linear-gradient(100deg,#7fd0ff,#cbb2ff 50%,#ff9b8f); color:#14120a; }
 .pp-trophy-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .pp-trophy-head .pp-tag{ color:var(--acc-text, var(--gold)); }
 .pp-offseason{ text-align:center; }
@@ -2328,6 +2337,9 @@ body:has(> #root > .btc){ margin:0; background:#0a0b0d; }
 @keyframes btc-flip{ from{ transform:rotateX(80deg); } }
 .btc-flip{ animation:btc-flip .35s; }
 @media (prefers-reduced-motion: reduce){ .btc-flip{ animation:none; } }
+.btc-club{ margin:10px 0 0; padding:14px 16px; border-radius:12px; }
+.btc-club b{ font:700 23px/1.1 Georgia,serif; }
+.btc-club p{ margin:4px 0 0; font-size:15px; line-height:1.35; }
 .btc-remember{ position:relative; margin:16px 0 6px; padding:14px 16px; background:#ffd166; color:#14120a; border-radius:12px; }
 .btc .btc-remember h2{ margin:0 0 6px; color:#14120a; }
 .btc-remember strong{ display:block; padding-right:76px; font:700 23px/1.1 Georgia,serif; }

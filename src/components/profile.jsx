@@ -343,7 +343,7 @@ export function MyAccount({ profile, trophies = null, email, leagues = [], listL
           <div className="pp-stat-tile"><strong>{titles}</strong><span>{titles === 1 ? "title" : "titles"}</span></div>
         </div>
 
-        {trophies ? <TrophyCase trophies={trophies.trophies} stats={trophies.stats} champ={trophies.champ} withTitles={false} /> : null}
+        {trophies ? <TrophyCase trophies={trophies.trophies} stats={trophies.stats} champ={trophies.champ} withTitles={false} mine /> : null}
 
         {/* Not from inside a league (Scott, 2026-12-20): there the initials menu has Home
           * and the league name changes league, so a list here would be the homepage twice. */}

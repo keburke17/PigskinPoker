@@ -16,8 +16,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CP } from "../engine/constants.js";
-import { lineupWords, untilReset } from "../champ/board.js";
+import { lineupWords, newClub, untilReset } from "../champ/board.js";
 import { USERNAME_MAX, USERNAME_MIN, checkUsername } from "../champ/username.js";
+import { ClubBanner, Clubs } from "./champClubs.jsx";
 import { CrestLogo } from "./games.jsx";
 import {
   POSITIONS, SLOTS, STARTERS, STEP,
@@ -403,6 +404,7 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
   const [shown, setShown] = useState(0);
   const [record, setRecord] = useState(readChampRecord);
   const [newBest, setNewBest] = useState(false);
+  const [club, setClub] = useState(null);
 
   const done = game?.step === STEP.DONE;
   const over = done && shown > SLOTS.length;
@@ -451,7 +453,9 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
     /* Saved as the lineup locks, not after the reveal - leaving early is still a loss. */
     const before = readChampRecord();
     saveChampRecord(addResult(before, next.result));
-    setNewBest(before.played > 0 && next.result.mine > Math.max(before.best, accountBest));
+    const best = Math.max(before.best, accountBest);
+    setNewBest(before.played > 0 && next.result.mine > best);
+    setClub(newClub(best, next.result.mine));
     setShown(0);
     go(next);
   };
@@ -510,7 +514,6 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
     body = <Squads game={game} sel={sel} onMine={tapMine} />;
     buttons = (
       <>
-        {isRedraw ? <button type="button" className="btc-btn" disabled={busy} onClick={() => go(redraw(game, null, pool))}>Skip</button> : null}
         <button type="button" className="btc-btn btc-go" disabled={!mine || busy}
           onClick={() => { if (isRedraw) doRedraw(); else { setMoves({ ...moves, block: sel }); go(block(game, sel)); } }}>
           {busy ? "Redrawing..." : mine ? (isRedraw ? "Redraw " : "Block ") + mine.name : "Pick one of yours"}
@@ -532,8 +535,9 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
       ];
     body = (
       <>
+        {over ? <ClubBanner club={club} signedIn={signedIn} saved={!!sent && typeof sent === "object"} /> : null}
         <Scoring result={r} shown={Math.min(shown, SLOTS.length)} over={over} />
-        {over ? <><Remember card={r.remember} /><Calls game={game} /></> : null}
+        {over ? <><Remember card={r.remember} /><Calls game={game} /><h2 className="btc-h2">Your clubs, for your best score ever</h2><Clubs best={shownRecord.best} goals /></> : null}
       </>
     );
     if (over) say[1] += boardWords({ sent, result: r, signedIn, handId, boardUp });
@@ -697,12 +701,12 @@ function Remember({ card }) {
 }
 
 function Calls({ game }) {
-  const { got, gave, best, drop, drawn, block: blocked, top, lost } = game.log;
+  const { got, gave, best, drop, drawn, low, block: blocked, top, lost } = game.log;
   const { calls, onBench } = game.result;
   const who = (c) => c.name + " (" + pts(c.pts) + ")";
   const rows = [
     [calls.steal, "Steal: " + who(got) + " for " + who(gave) + "." + (calls.steal ? "" : " Biggest gain was " + who(best.take) + " for " + who(best.give) + ".")],
-    [calls.redraw, drop ? "Redraw: " + who(drop) + " became " + who(drawn) + "." : "Redraw: skipped."],
+    [calls.redraw, "Redraw: " + who(drop) + " became " + who(drawn) + "." + (calls.redraw ? "" : " Your lowest was " + who(low) + ".")],
     [calls.block, "Block: " + who(blocked) + "." + (calls.block ? "" : " Your best was " + who(top) + ".") + " The Champ took " + who(lost) + "."],
     [calls.lineup, calls.lineup ? "Lineup: the best you could have set." : "Lineup: you left " + pts(onBench) + " on the bench."],
   ];

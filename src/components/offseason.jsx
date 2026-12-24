@@ -18,6 +18,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { lineupWords } from "../champ/board.js";
+import { Clubs } from "./champClubs.jsx";
 import { placeWord } from "../engine/index.js";
 import { FAVORITE_TEAMS } from "../storage/profile.js";
 
@@ -101,7 +102,7 @@ export function trophyLine(t) {
   return null;
 }
 
-export function TrophyCase({ trophies = [], stats = null, champ = null, withTitles = true, empty = "No finished seasons yet - a season's finish lands here two weeks after the Super Bowl." }) {
+export function TrophyCase({ trophies = [], stats = null, champ = null, withTitles = true, mine = false, empty = "No finished seasons yet - a season's finish lands here two weeks after the Super Bowl." }) {
   return (
     <div className="pp-settings-section">
       <TrophyStats stats={stats} withTitles={withTitles} />
@@ -114,6 +115,7 @@ export function TrophyCase({ trophies = [], stats = null, champ = null, withTitl
             <span className="pp-tag">BEAT THE CHAMP</span>
           </div>
           <span className="pp-sub">{lineupWords(champ.lineup)}</span>
+          <Clubs best={champ.score} goals={mine} />
         </div>
       ) : null}
       {!trophies.length ? <p className="pp-sub" style={{ margin: 0 }}>{empty}</p> : trophies.map((t, i) => {

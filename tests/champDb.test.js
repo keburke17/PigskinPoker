@@ -11,7 +11,7 @@ import { execSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import * as champ from "../server/champ.js";
 import data from "../src/champ/games.js";
-import { bestFive, block, buildPool, gameFromIds, redraw, redrawTo, steal } from "../src/champ/engine.js";
+import { bestFive, block, buildPool, gameFromIds, redrawTo, steal } from "../src/champ/engine.js";
 import { seededRng } from "../src/engine/rng.js";
 
 let db, anon, available = false, skipReason = "", env = null;
@@ -74,9 +74,9 @@ const NOON = Date.parse("2026-12-22T17:00:00Z");
 const HOUR = 3600 * 1000;
 const version = data.version;
 
-/* A hand from the server and the moves that win it: the biggest steal, no redraw, a block
- * on the best card left, the best five. `bad` starts it on the bench instead. */
-async function dealt(opts = {}) {
+/* A hand from the server and the moves that win it: the biggest steal, the lowest player
+ * redrawn, a block on the best card left, the best five. `plain` stops before the redraw. */
+async function dealt({ plain = false, ...opts } = {}) {
   const r = await champ.dealChampHand(db, { version, now: NOON, ...opts });
   expect(r.status).toBe(200);
   const game = gameFromIds(pool, r.body.hand);
@@ -85,13 +85,18 @@ async function dealt(opts = {}) {
     if (m.pos === c.pos && (!best || c.pts - m.pts > best.gain)) best = { gain: c.pts - m.pts, give, take };
   }));
   const stolen = steal(game, best.give, best.take);
-  const open = stolen.mine.filter((c) => c !== stolen.log.got);
-  const at = stolen.mine.indexOf(open.reduce((a, b) => (b.pts > a.pts ? b : a)));
-  const after = block(redraw(stolen, null), at);
+  if (plain) return { id: r.body.hand.id, game, stolen, moves: { give: best.give, take: best.take } };
+  const open = (g) => g.mine.filter((c) => c !== stolen.log.got);
+  const drop = stolen.mine.indexOf(open(stolen).reduce((a, b) => (b.pts < a.pts ? b : a)));
+  const card = await champ.redrawChampCard(db, { handId: r.body.hand.id, give: best.give, take: best.take, drop });
+  expect(card.status).toBe(200);
+  const drew = redrawTo(stolen, drop, pool.cards[card.body.drawn]);
+  const at = drew.mine.indexOf(open(drew).reduce((a, b) => (b.pts > a.pts ? b : a)));
+  const after = block(drew, at);
   const five = bestFive(after.mine);
   return {
     id: r.body.hand.id, game, stolen,
-    moves: { give: best.give, take: best.take, drop: null, block: at, lineup: five.map((c) => c.id) },
+    moves: { give: best.give, take: best.take, drop, block: at, lineup: five.map((c) => c.id) },
     score: Math.round(five.reduce((t, c) => t + c.pts, 0) * 10) / 10,
   };
 }
@@ -131,7 +136,7 @@ gate()("Beat the Champ: the server deals and scores", () => {
     const h = await dealt();
     const other = pool.cards.find((c) => c.pos === "QB" && !h.game.mine.includes(c) && !h.game.champ.includes(c));
     expect((await finish({ ...h, moves: { ...h.moves, lineup: [other.id, ...h.moves.lineup.slice(1)] } })).status).toBe(400);
-    expect((await finish({ ...h, moves: undefined })).status).toBe(400);
+    expect((await finish({ ...h, moves: undefined })).status).toBe(409); // it was redrawn
     expect((await finish({ ...h, id: "nope" })).status).toBe(400);
     expect((await finish({ ...h, id: crypto.randomUUID() })).status).toBe(404);
     expect((await finish(h, null, { now: NOON + 25 * HOUR })).status).toBe(410);
@@ -139,7 +144,7 @@ gate()("Beat the Champ: the server deals and scores", () => {
   });
 
   it("draws one redraw a hand, and holds you to it", async () => {
-    const h = await dealt();
+    const h = await dealt({ plain: true });
     const { give, take } = h.moves;
     const drop = h.stolen.mine.findIndex((c, i) => i !== give && c.pos === "WR" && c !== h.stolen.log.got);
     const ask = (d, seed) => champ.redrawChampCard(db, { handId: h.id, give, take, drop: d, rng: seededRng(seed) });
@@ -149,16 +154,23 @@ gate()("Beat the Champ: the server deals and scores", () => {
     for (const seed of [2, 3, 4]) expect((await ask(drop, seed)).body.drawn).toBe(drawn);
     expect((await ask((drop + 1) % 8, 5)).status).toBe(409);
     // Pretending it never happened is refused; playing it is scored with the server's card.
-    expect((await finish(h)).status).toBe(409);
-    const after = block(redrawTo(h.stolen, drop, pool.cards[drawn]), h.moves.block === drop ? 0 : h.moves.block);
-    const lineup = bestFive(after.mine).map((c) => c.id);
-    const r = await finish({ ...h, moves: { give, take, drop, block: h.moves.block === drop ? 0 : h.moves.block, lineup } });
+    const drew = redrawTo(h.stolen, drop, pool.cards[drawn]);
+    const at = drew.mine.findIndex((c) => c !== h.stolen.log.got);
+    const lineup = bestFive(block(drew, at).mine).map((c) => c.id);
+    expect((await finish({ ...h, moves: { give, take, drop: null, block: at, lineup } })).status).toBe(409);
+    const r = await finish({ ...h, moves: { give, take, drop, block: at, lineup } });
     expect(r.status).toBe(200);
     expect((await ask(drop, 6)).status).toBe(409);
   });
 
+  it("does not score a hand that skipped the redraw", async () => {
+    const h = await dealt({ plain: true });
+    const lineup = h.stolen.mine.slice(0, 5).map((c) => c.id);
+    expect((await finish({ ...h, moves: { ...h.moves, drop: null, block: 1, lineup } })).status).toBe(400);
+  });
+
   it("two redraws at once draw one card", async () => {
-    const h = await dealt();
+    const h = await dealt({ plain: true });
     const { give, take } = h.moves;
     const drop = h.stolen.mine.findIndex((c) => c.pos === "TE" && c !== h.stolen.log.got);
     const rs = await Promise.all([1, 2, 3, 4].map((s) => champ.redrawChampCard(db, { handId: h.id, give, take, drop, rng: seededRng(s) })));
