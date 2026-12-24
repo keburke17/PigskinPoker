@@ -17,8 +17,9 @@ import {
   addResult, champRulesSeen, EMPTY_RECORD, keepWaiting, markChampRulesSeen, readChampRecord, readWaitingHands, saveChampRecord,
   saveWaitingHands,
 } from "../src/storage/champRecord.js";
-import { dayBefore, lineupWords, untilReset } from "../src/champ/board.js";
+import { clubsFor, dayBefore, lineupWords, newClub, untilReset } from "../src/champ/board.js";
 import { DOUBTS, checkUsername, usernameDoubt, usernameKey } from "../src/champ/username.js";
+import { ClubBanner, Clubs } from "../src/components/champClubs.jsx";
 import { TrophyCase } from "../src/components/offseason.jsx";
 import { BeatTheChamp, ChampCard, boardWords, champBestLine } from "../src/components/beatChamp.jsx";
 import { LandingScreen } from "../src/components/LandingScreen.jsx";
@@ -373,6 +374,48 @@ describe("the leaderboard's half of the rules", () => {
     const draw = (champ) => renderToStaticMarkup(React.createElement(TrophyCase, { trophies: [], stats: null, champ }));
     expect(draw({ score: 118, win: true, lineup: [{ n: "Josh Allen", y: 2024, pts: 30 }] })).toContain("Personal best: 118.0");
     expect(draw(null)).not.toContain("Personal best");
+  });
+});
+
+describe("the clubs", () => {
+  const marks = (best) => clubsFor(best).map((c) => c.at + (c.won ? "!" : ""));
+  const html = (el, props) => renderToStaticMarkup(React.createElement(el, props));
+
+  it("puts a best score in every club it reaches, and keeps the 175 a secret until then", () => {
+    expect(marks(0)).toEqual(["110", "130", "150"]);
+    expect(marks(109.9)).toEqual(["110", "130", "150"]);
+    expect(marks(110)).toEqual(["110!", "130", "150"]);
+    expect(marks(174.9)).toEqual(["110!", "130!", "150!"]);
+    expect(marks(175)).toEqual(["110!", "130!", "150!", "175!"]);
+  });
+
+  it("tells you once, about the highest one you have just reached", () => {
+    expect(newClub(0, 109.9)).toBeNull();
+    expect(newClub(0, 110)?.at).toBe(110);
+    expect(newClub(112, 128)).toBeNull();
+    expect(newClub(112, 151)?.at).toBe(150);
+    expect(newClub(160, 120)).toBeNull();
+    expect(newClub(160, 180)).toMatchObject({ at: 175, secret: true });
+  });
+
+  it("shows the ones still to get on your own trophy case only, and never the secret", () => {
+    const champ = { score: 131, win: false, lineup: [] };
+    const mine = html(TrophyCase, { champ, mine: true });
+    const theirs = html(TrophyCase, { champ });
+    expect(mine).toContain("150 Club");
+    expect(mine).not.toContain("175");
+    expect(theirs).toContain("130 Club");
+    expect(theirs).not.toContain("150");
+    expect(html(TrophyCase, { champ: { ...champ, score: 176 } })).toContain("175 Club");
+    expect(html(Clubs, { best: 80 })).toBe("");
+  });
+
+  it("says it is in your trophy case only when it is", () => {
+    const say = (p) => html(ClubBanner, { club: { at: 110 }, ...p });
+    expect(html(ClubBanner, { club: null })).toBe("");
+    expect(say({ signedIn: true, saved: true })).toContain("It is in your trophy case");
+    expect(say({ saved: true })).toContain("Sign in and it goes in your trophy case");
+    expect(say({ signedIn: true })).not.toContain("trophy case");
   });
 });
 

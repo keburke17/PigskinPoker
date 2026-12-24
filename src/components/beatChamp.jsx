@@ -16,8 +16,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CP } from "../engine/constants.js";
-import { lineupWords, untilReset } from "../champ/board.js";
+import { lineupWords, newClub, untilReset } from "../champ/board.js";
 import { USERNAME_MAX, USERNAME_MIN, checkUsername } from "../champ/username.js";
+import { ClubBanner, Clubs } from "./champClubs.jsx";
 import { CrestLogo } from "./games.jsx";
 import {
   POSITIONS, SLOTS, STARTERS, STEP,
@@ -403,6 +404,7 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
   const [shown, setShown] = useState(0);
   const [record, setRecord] = useState(readChampRecord);
   const [newBest, setNewBest] = useState(false);
+  const [club, setClub] = useState(null);
 
   const done = game?.step === STEP.DONE;
   const over = done && shown > SLOTS.length;
@@ -451,7 +453,9 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
     /* Saved as the lineup locks, not after the reveal - leaving early is still a loss. */
     const before = readChampRecord();
     saveChampRecord(addResult(before, next.result));
-    setNewBest(before.played > 0 && next.result.mine > Math.max(before.best, accountBest));
+    const best = Math.max(before.best, accountBest);
+    setNewBest(before.played > 0 && next.result.mine > best);
+    setClub(newClub(best, next.result.mine));
     setShown(0);
     go(next);
   };
@@ -532,8 +536,9 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
       ];
     body = (
       <>
+        {over ? <ClubBanner club={club} signedIn={signedIn} saved={!!sent && typeof sent === "object"} /> : null}
         <Scoring result={r} shown={Math.min(shown, SLOTS.length)} over={over} />
-        {over ? <><Remember card={r.remember} /><Calls game={game} /></> : null}
+        {over ? <><Remember card={r.remember} /><Calls game={game} /><h2 className="btc-h2">Your clubs, for your best score ever</h2><Clubs best={shownRecord.best} goals /></> : null}
       </>
     );
     if (over) say[1] += boardWords({ sent, result: r, signedIn, handId, boardUp });
