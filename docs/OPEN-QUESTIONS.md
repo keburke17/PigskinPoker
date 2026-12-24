@@ -3815,3 +3815,92 @@ are untouched, at his request.
 stored: what the screen opens on is read from the week's phase (`src/components/weekView.js`),
 so a Wednesday-game week moves on when ITS schemes run. A playing count needs the live feed;
 without it a started game is only "no longer left". Tests in `tests/weekView.test.js`.
+
+### OQ-55. A playoff game, played on the NFL playoffs. **[RULES ANSWERED 2026-12-24 by Scott; NOT BUILT]**
+
+**How it came up.** Scott: other fantasy sites run "an entire new season using the teams in
+playoffs". This is a game of its own, separate from Full Season and Weekly, played the same
+way: a deal, schemes, lineups, scoring. Nothing in the other games changes. He would like it
+**this season**: the first deal would be Friday, January 15, 2027.
+
+**The week**
+
+1. **Rosters are dealt Friday morning and schemes run Saturday morning.** The exact times
+   are still to set.
+2. **Only NFL teams with a game that round are dealt.** Byes and knocked-out teams are not.
+3. **Fresh rosters every round.** Players lock at their own kickoff, as now.
+
+**The roster: 10 players**
+
+| | |
+|---|---|
+| Starters | Coach, QB, WR, RB, TE, Flex |
+| Bench | QB, TE, and two more WRs / RBs |
+
+4. **One coach each, none on the bench.** There are only as many as there are NFL teams.
+5. **QB and TE come as a package**: an NFL team's top healthy man and the next one, who goes
+   on the bench. His points count only if the manager starts him before kickoff. If only one
+   is healthy, the hurt one fills the bench spot, marked OUT.
+6. **No packages when there are enough to go round**: at least twice as many NFL teams
+   playing as fantasy teams means two separate QBs and TEs each. Checked every round, not
+   once - 6 teams get separate QBs in the wild card round (12 NFL teams) and packages in the
+   divisional (8).
+
+**The deal of WRs and RBs**
+
+7. **WR1 to WR3 and RB1 to RB2 only.** No WR4s, no RB3s. When somebody is hurt the next
+   healthy man moves up and counts as that number, which is the only way a WR4 or RB3 is
+   ever dealt.
+8. **Every team gets one WR1 and one RB1.**
+9. **Every 1 and 2 is dealt before any 3.** In a full league each team therefore holds
+   exactly RB1, RB2, WR1, WR2, WR3, and the luck is in whose.
+10. **If the flex is a WR the first bench spot is an RB, and the other way round.**
+11. **Nobody is dealt two WRs or RBs from the same NFL team.** A QB with his own receiver is
+    fine, and a steal may still make a pair. It cannot fully hold with 4 or fewer NFL teams
+    left (five players, four teams), so there they are split as evenly as they can be.
+
+**Schemes: a Block AND a Steal for every team, every round. No Redraw**
+
+A full league uses up every WR and RB there is (60 for 60 spots), so there is nobody to
+redraw. That is also why the bench has two spots and not one: one spot only ever helped by
+leaving free agents.
+
+12. **Every steal is a straight trade.** The team that was robbed gets the player the thief
+    gave up. Nobody comes from free agency.
+13. **Nobody is robbed twice in a round.**
+14. **A package is one player** to a Block and to a Steal: both men move together.
+15. OQ-43 carries over: a player being given up cannot be stolen, and nobody moves twice. A
+    steal that finds nobody changes nothing and says so. In 20,000 simulated rounds per
+    league size, with guessed choices, about 97% of steals worked with 12 teams, 95% with 8,
+    90% with 4 and 87% with 2.
+
+**Who goes home**
+
+| Teams at the start | Wild card | Divisional | Conference | Super Bowl |
+|---|---|---|---|---|
+| 9 to 12 | cut to 8 | cut to 4 | cut to 2 | champion |
+| 5 to 8 | nobody | cut to 4 | cut to 2 | champion |
+| 3 or 4 | nobody | nobody | cut to 2 | champion |
+
+16. **Highest fantasy scores go through.** There are no standings points.
+17. **Rounds with no cut add up** into the next one that has one. In a league of 5 to 8, the
+    first two rounds together decide the four.
+18. **A knocked-out team is done and keeps the place it finished in.** No consolation group:
+    there are not enough players.
+19. **Ties: coach win, TDs, yards, best single player** - the usual order without standings
+    points and week wins. After rounds that add up, the tiebreakers add up too.
+
+**Still to settle**
+
+- The 3 or 4 team row above follows from his rule but he has not been asked about it by name.
+- What it is called on the homepage.
+- Two teams level on every tiebreaker at a cut. It has to go somewhere; nobody has asked.
+- Whether steals keep the 3-to-1 lean toward an NFL team's top WR and RB. The simulation
+  assumed yes.
+
+**What building it needs, for Kyle.** A migration, so a `db:push` before it can open: a new
+`leagues.mode`; room for two schemes per team in a period (the engine holds one,
+`state.schemes[teamId]`); and `nfl_week` is capped at 18 on several tables. The stats,
+schedule and injury readers in `server/feed/nflverse.js` skip postseason rows on purpose.
+nflverse does publish them: last season's file holds weeks 19 to 22. The pool carries one QB
+and one TE per NFL team and two WRs, so it needs more depth for this game alone.
