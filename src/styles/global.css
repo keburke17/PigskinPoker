@@ -585,9 +585,12 @@
   .pp-home-brand .pp-crest-logo{ width:26px !important; height:30px !important; }
   .pp-home-row{ gap:10px; padding:12px; }
   .pp-home-row .pp-league-badge{ width:34px; height:34px; }
-  .pp-home-row-stats{ gap:10px; }
+  /* The score and place on their own line under the name, so the name gets the width. */
+  .pp-home-row{ flex-wrap:wrap; }
+  .pp-home-row-stats{ order:1; flex:0 0 100%; box-sizing:border-box; padding:9px 0 0 44px; flex-wrap:wrap; gap:4px 16px; text-align:left; }
+  .pp-home-stat{ flex-direction:row; align-items:baseline; gap:5px; }
   .pp-home-stat-num{ font-size:18px; }
-  .pp-home-stat-label{ font-size:10.5px; }
+  .pp-home-stat-label{ font-size:12px; }
 }
 
 .pp-league-badge, .pp-game-badge{ flex:none; display:flex; align-items:center; justify-content:center; }
@@ -2399,6 +2402,7 @@ body:has(> #root > .pp-root > .pp-login-wrap){ margin:0; background:#050607; }
 .pp-home-wrap{ justify-content:flex-start; padding:14px 16px 40px; }
 .pp-home{ --home-face:"Archivo Home", "Helvetica Neue", Arial, sans-serif; width:100%; max-width:1120px; }
 .pp-home-in{ max-width:640px; }
+.pp-home > .pp-home-section{ max-width:640px; }
 .pp-home .pp-home-brand, .pp-home .pp-home-h{ font-family:var(--home-face); }
 .pp-home-headline, .pp-home-big, .pp-home-steps h3, .pp-home-game h3{ margin:0; font-family:var(--home-face); font-weight:800; color:var(--text); text-wrap:balance; }
 .pp-home-headline{ font-size:clamp(36px, 5.4vw, 64px); line-height:1.03; letter-spacing:-0.02em; }

@@ -137,6 +137,10 @@ export function LandingScreen({
   }, [mode, leagueMode, account, startOptions, tz]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const signedIn = !!account;
+  /* THE TOUR: the headline and the games' own screens. For a visitor, and for somebody
+   * signed in who is not in a league yet - still deciding what to play (2026-12-24). Not
+   * while the leagues are being read, or a member would see it flash past. */
+  const tour = !signedIn || (leagues.length === 0 && !leaguesLoading && !leaguesFailed);
   /* OQ-44: closed to this person (never to an admin, never for a Weekly table), and the
    * last week a Last Digit game may start in. */
   /* OQ-48: before June 1 every game is closed, Weekly included. OQ-52: a Weekly league
@@ -234,7 +238,7 @@ export function LandingScreen({
 
   return (
     <div className={"pp-login-wrap" + (mode ? "" : " pp-home-wrap")}>
-      <div className={mode ? "pp-login-card" : "pp-home" + (signedIn ? " pp-home-in" : "")}>
+      <div className={mode ? "pp-login-card" : "pp-home" + (tour ? "" : " pp-home-in")}>
         {/* THE HEADER (Scott, 2026-12-16, from the Week to Week mockups): the Crest and
           * the name on the left - no separate DUBS tag, the Crest's band carries it -
           * and your initials, the way into My Account (2026-12-15), on the right. */}
@@ -327,15 +331,15 @@ export function LandingScreen({
           <div className="pp-home-hero">
             {/* THE FRONT PAGE FOR A VISITOR (Scott, 2026-12-24, from the mockup): what this
               * is in one line, the quick game to get them playing, then the weekly game,
-              * which is the one he wants people in. Signed in, your leagues come first and
-              * the pictures go: you know what it looks like. */}
-            {signedIn ? null : (
+              * which is the one he wants people in. Once you are in a league, your leagues
+              * come first and the pictures go: you know what it looks like. */}
+            {tour ? (
               <div className="pp-home-pitch">
                 <h2 className="pp-home-headline">Fantasy football with a new team every week.</h2>
                 <p className="pp-home-copy">No draft. Everybody gets 12 random NFL players every Tuesday, makes one move, and the high score wins the week.</p>
               </div>
-            )}
-            {onPlayChamp ? <ChampCard key={account ? "in" : "out"} onPlay={onPlayChamp} onBoard={onChampBoard} loadBoard={loadChampBoard} picture={!signedIn} /> : null}
+            ) : null}
+            {onPlayChamp ? <ChampCard key={account ? "in" : "out"} onPlay={onPlayChamp} onBoard={onChampBoard} loadBoard={loadChampBoard} picture={tour} /> : null}
           </div>
         ) : null}
 
@@ -344,7 +348,7 @@ export function LandingScreen({
           * asks them to sign in if they have not. */}
         {!mode && (
           <GameList onPlay={(g) => { setLeagueMode(g.mode); setMode("create"); setError(null); }} onPreviewOpened={onPreviewOpened}
-            pictures={!signedIn} now={now} anyway={siteAdmin} onNotify={listed || (signedIn && !onNotifyMe) ? null : notify} />
+            pictures={tour} now={now} anyway={siteAdmin} onNotify={listed || (signedIn && !onNotifyMe) ? null : notify} />
         )}
         {!mode ? (
           <div className="pp-home-foot">

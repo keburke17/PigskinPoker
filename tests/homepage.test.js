@@ -180,6 +180,18 @@ describe("the homepage screen", () => {
     expect(at("The weekly game, with your friends")).toBeLessThan(at("More games"));
   });
 
+  /* Signed up and still choosing: the pictures stay until there is a league to show. */
+  it("keeps the pictures for somebody signed in with no league, and only for them", () => {
+    const me = { account: { email: "a@example.com" } };
+    const tour = "Tuesday, a new team";
+    const none = draw({ now: LATE, ...me });
+    expect(none).toContain(tour);
+    expect(none).toContain("You are not in a league yet");
+    expect(draw({ now: LATE, ...me, leagues: [{ id: "a", name: "Sunday Crew", role: "manager", game: "table" }] })).not.toContain(tour);
+    expect(draw({ now: LATE, ...me, leaguesLoading: true })).not.toContain(tour);
+    expect(draw({ now: LATE, ...me, leaguesFailed: true })).not.toContain(tour);
+  });
+
   it("shows the sign-in card as the leagues-open sign-up when that is what they asked for", () => {
     const html = draw({ initialMode: "signin", initialNotify: true });
     expect(html).toContain("Get An Email When Leagues Open");
