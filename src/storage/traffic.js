@@ -22,7 +22,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** The page the app is on, as the traffic counts it, from a route. */
 export function pageOfRoute(route) {
   const name = route?.name;
-  if (name === "home" || name === "landing" || name == null) return "home";
+  if (name === "home" || name === "landing" || name === "notify" || name == null) return "home";
   if (name === "league") return "league";
   if (name === "join") return "join";
   if (name === "admin") return "admin";

@@ -98,4 +98,16 @@ describe("the client bundle", () => {
     walk(path.join(ROOT, "src"));
     expect(offenders).toEqual([]);
   });
+
+  /* What a shared link shows is read from these files by sites that never run the app. */
+  it("gives a shared link a picture and words, and an invite its own", () => {
+    const page = (f) => fs.readFileSync(path.join(ROOT, "dist", f), "utf8");
+    for (const f of ["index.html", "join.html"]) {
+      expect(page(f)).toContain('property="og:image" content="https://www.week2week.games/share.png"');
+    }
+    expect(fs.existsSync(path.join(ROOT, "dist", "share.png"))).toBe(true);
+    expect(page("index.html")).toContain("Can you beat the Champ?");
+    expect(page("join.html")).toContain("You're invited to a Week to Week league");
+    expect(page("join.html")).not.toContain("beat the Champ");
+  });
 });

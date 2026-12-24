@@ -383,17 +383,21 @@ export default function App() {
     Promise.resolve(store.myTrophies()).then((r) => { if (!cancelled && r?.ok) setTrophies(r); });
     return () => { cancelled = true; };
   }, [accountOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* Whose profile has been read. `profile` is null both before the read and when there is
+   * none, and /notify below has to tell the two apart. */
+  const [profileOf, setProfileOf] = useState(null);
   useEffect(() => {
     if (!account) { setProfile(account === null ? null : undefined); return; }
     let cancelled = false;
     Promise.resolve(store.getProfile?.()).then((p) => {
       if (cancelled) return;
       setProfile(p ?? null);
+      setProfileOf(account);
       /* The account's colours win over this device's, and are copied down to it. */
       const saved = p?.colorSchemes ?? {};
       for (const game of ["season", "weekly"]) if (saved[game]) saveColorScheme(game, saved[game]);
       if (saved.season || saved.weekly) setColorSchemes((cur) => ({ ...cur, ...saved }));
-    }).catch(() => { if (!cancelled) setProfile(null); });
+    }).catch(() => { if (!cancelled) { setProfile(null); setProfileOf(account); } });
     return () => { cancelled = true; };
   }, [account, store]);
   const saveMyProfile = async (fields) => {
@@ -405,6 +409,21 @@ export default function App() {
     return r ?? { ok: false, message: "Could not save that." };
   };
   const needName = !!account && !!profile && !hasName(profile);
+
+  /* "Notify me when leagues open" (Scott, 2026-12-24). The link in that sign-in email
+   * lands on /notify: somebody we know is put on the list and shown the homepage saying
+   * so. A new account is asked its name first, with the box already ticked. */
+  const [justListed, setJustListed] = useState(false);
+  useEffect(() => {
+    if (route.name !== "notify" || !account || profileOf !== account || needName) return;
+    go({ name: "landing" }, { replace: true });
+    if (!profile) return;
+    if (profile.newsEmails) { setJustListed(true); return; }
+    saveMyProfile({ newsEmails: true }).then((r) => {
+      if (r?.ok) setJustListed(true);
+      else setLoginError(r?.message || "You are signed in, but not on the list yet. Tap Notify me again.");
+    });
+  }, [route.name, account, profileOf, needName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Beat the Champ hands played signed OUT become this person's once they sign in: the
    * ones this device kept, and the one the sign-in link carries in its address. */
@@ -518,9 +537,9 @@ export default function App() {
     go({ name: "league", leagueId: r.leagueId, tab: "comm" });
   };
 
-  const onSignInWithEmail = async (email) => {
+  const onSignInWithEmail = async (email, { forNews = false } = {}) => {
     setLoginError(null);
-    const r = await store.signInWithEmail(email);
+    const r = await store.signInWithEmail(email, forNews ? window.location.origin + buildPath({ name: "notify" }) : null);
     if (!r.ok) setLoginError(r.message || "Could not send that sign-in link.");
     return r;
   };
@@ -713,7 +732,21 @@ export default function App() {
      * invite is waiting to be redeemed: the league's own welcome asks the name together
      * with the team name and colours, on one screen. */
     if (needName && route.name !== "join") {
-      return <div className={"pp-root" + HOME_THEME}>{nameScreen()}</div>;
+      return (
+        <div className={"pp-root" + HOME_THEME}>
+          {nameScreen(route.name !== "notify" ? {} : {
+            wantsNews: true,
+            /* Off /notify before saving: once there is a name, staying there would tick the
+             * box for somebody who has just unticked it. */
+            onSubmit: async ({ firstName, lastName, newsEmails }) => {
+              go({ name: "landing" }, { replace: true });
+              const r = await saveMyProfile({ firstName, lastName, newsEmails });
+              if (r?.ok && newsEmails) setJustListed(true);
+              return r;
+            },
+          })}
+        </div>
+      );
     }
     return (
       <div className={"pp-root" + HOME_THEME}>
@@ -735,7 +768,9 @@ export default function App() {
           /* Arriving from a link that did not work means the answer is "send me
              another", so open that door rather than showing the error above three
              buttons and leaving them to guess which one. */
-          initialMode={linkError ? "signin" : null}
+          initialMode={linkError || route.name === "notify" ? "signin" : null}
+          initialNotify={route.name === "notify"}
+          justListed={justListed}
           onSignInWithEmail={onSignInWithEmail}
           onRedeemInvite={onRedeemInvite}
           onCreateLeague={onCreateLeague}

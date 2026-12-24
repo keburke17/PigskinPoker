@@ -19,6 +19,7 @@
  * Rules wording follows docs/RULES.md. Change the game there first, then here.
  */
 
+import { CLOSED_HEAD, CLOSED_WORDS } from "./gameDoor.js";
 import { useEffect, useState } from "react";
 import { GameIcon, badgeTone } from "./games.jsx";
 import { DealScreen, LastDigitScreen, SchemeScreen, ScoreScreen, StandingsScreen, WeekScreen } from "./gamePreviewScreens.jsx";
@@ -122,8 +123,11 @@ export const PREVIEWS = {
  * @param {object} p.game     the GAMES entry (key, mode, name, icon, accent)
  * @param {Function} p.onClose
  * @param {Function} p.onPlay the card's own PLAY - opens the create screen
+ * @param {boolean} p.closed   no new leagues right now: the last screen says when it is
+ *                             back, and offers the "leagues are open" email, not PLAY
+ * @param {Function|null} p.onNotify null when they are already on that list
  */
-export function GamePreview({ game, onClose, onPlay }) {
+export function GamePreview({ game, onClose, onPlay, closed = false, onNotify = null }) {
   const slides = PREVIEWS[game.mode] ?? [];
   const [at, setAt] = useState(0);
   const last = at === slides.length - 1;
@@ -169,6 +173,7 @@ export function GamePreview({ game, onClose, onPlay }) {
         <div className="pp-pv-step">{at + 1} of {slides.length}</div>
         <h3 className="pp-pv-title">{slide.head}</h3>
         <p className="pp-pv-text">{slide.text}</p>
+        {last && closed ? <p className="pp-pv-closed"><strong>{CLOSED_HEAD}.</strong> {CLOSED_WORDS}</p> : null}
 
         <div className="pp-pv-dots" role="tablist" aria-label="Screens">
           {slides.map((s, i) => (
@@ -178,7 +183,11 @@ export function GamePreview({ game, onClose, onPlay }) {
         </div>
         <div className="pp-pv-nav">
           <button type="button" className="pp-btn pp-btn-ghost" disabled={at === 0} onClick={() => setAt(at - 1)}>Back</button>
-          {last ? (
+          {last && closed ? (
+            onNotify
+              ? <button type="button" className="pp-btn pp-btn-gold" onClick={() => { onClose(); onNotify(); }}>Notify me</button>
+              : <button type="button" className="pp-btn pp-btn-gold" onClick={onClose}>Done</button>
+          ) : last ? (
             <button type="button" className="pp-play-btn" onClick={() => { onClose(); onPlay(game); }}>PLAY</button>
           ) : (
             <button type="button" className="pp-btn pp-btn-gold" onClick={() => setAt(at + 1)}>Next</button>

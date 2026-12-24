@@ -104,11 +104,13 @@ function randomSchemes(state, seed) {
   return schemes;
 }
 
-/* `played` and `recapWeeks` exist so a whole simulated season can be run through the free
+/* `pool` deals from other players than the artifact's - the homepage's sample league.
+ * `played` and `recapWeeks` exist so a whole simulated season can be run through the free
  * recap to measure how many lines it uses (the preview itself takes the defaults). */
-export function createPreviewLeague({ played = 10, recapWeeks = RECAP_WEEKS, seed = 0 } = {}) {
+export function createPreviewLeague({ played = 10, recapWeeks = RECAP_WEEKS, seed = 0, pool = null } = {}) {
   const salt = seed * 100000;
   let state = createDefaultState();
+  if (pool) state.playerPool = pool;
   state.leagueName = "Ball So Hard League";
   state.teams = PREVIEW_TEAMS.map((name, i) => ({
     id: previewTeamId(i),

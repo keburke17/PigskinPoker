@@ -174,15 +174,16 @@ function NameFields({ first, last, setFirst, setLast, idPrefix }) {
  * @param {boolean} [p.boardName]    Last Digit: the "team" is the player's line on the board,
  *                                   so it follows the name typed above until it is edited
  */
-export function WelcomeSeat({ needName, profile, email, team, leagueName, game, colorScheme, onPickColors, onSubmit, onSkip = null, boardName = false }) {
+export function WelcomeSeat({ needName, profile, email, team, leagueName, game, colorScheme, onPickColors, onSubmit, onSkip = null, boardName = false, wantsNews = false }) {
   const [first, setFirst] = useState(profile?.firstName ?? "");
   const [last, setLast] = useState(profile?.lastName ?? "");
   const [teamName, setTeamName] = useState(team?.name ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [teamEdited, setTeamEdited] = useState(false);
-  /* "Email me when new leagues open" - unticked until they tick it (Scott, 2026-12-20). */
-  const [news, setNews] = useState(profile?.newsEmails === true);
+  /* "Email me when new leagues open" - unticked until they tick it (Scott, 2026-12-20), or
+   * they came here by asking for exactly that ("Notify me", 2026-12-24). */
+  const [news, setNews] = useState(wantsNews || profile?.newsEmails === true);
   useEffect(() => { if (team?.name) setTeamName((cur) => cur || team.name); }, [team?.name]);
   /* Last Digit: "Dana K." on the board, written as the name is typed - unless they have
    * typed one of their own in the box. */

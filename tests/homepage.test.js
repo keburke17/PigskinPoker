@@ -13,6 +13,9 @@ import { leagueHomeFacts } from "../server/operations.js";
 import { leagueStatus, leagueSubtitle } from "../src/components/homeStatus.js";
 import { GAMES } from "../src/components/games.jsx";
 import { LandingScreen } from "../src/components/LandingScreen.jsx";
+import { gameDoor } from "../src/components/gameDoor.js";
+import { publicCreationClosed, startDealAt, weeklySeasonClosed } from "../server/seasonStart.js";
+import { beforeOpening } from "../server/offseason.js";
 
 const SEASON = { id: "s1", league_id: "L", year: 2026, status: "active", playoff_completed: false };
 
@@ -129,21 +132,93 @@ describe("the homepage screen", () => {
     expect(html).toContain("Log Out");
   });
 
+  /* Early in the season, when every game is open to new leagues. */
+  const OPEN = Date.UTC(2026, 8, 20);
+  /* Christmas Eve: only Weekly can still be started. */
+  const LATE = Date.UTC(2026, 11, 24);
+  const draw = (more) => renderToStaticMarkup(React.createElement(LandingScreen, { ...props, account: null, leagues: [], ...more }));
+
   it("offers every live game with a PLAY button, and coming-soon games without one", () => {
-    const html = renderToStaticMarkup(React.createElement(LandingScreen, { ...props, account: null, leagues: [] }));
+    const html = draw({ now: OPEN });
     const live = GAMES.filter((g) => !g.comingSoon);
     const soon = GAMES.filter((g) => g.comingSoon);
     for (const g of live) expect(html).toContain('aria-label="Play ' + g.name + '"');
     expect((html.match(/>PLAY</g) || []).length).toBe(live.length);
     expect((html.match(/>Coming soon</g) || []).length).toBe(soon.length);
     // Signed out, the games are still there - looking around needs no email.
-    expect(html).toContain("Start a Game");
+    expect(html).toContain("How it plays");
     expect(html).not.toContain("Log Out");
+    expect(html).not.toContain("Notify me when leagues open");
+  });
+
+  /* Scott, 2026-12-24: not a PLAY that leads to a dead end, but when it is back - and a
+   * way to be told. */
+  it("says a closed game is closed and when it is back, and keeps its preview", () => {
+    const html = draw({ now: LATE });
+    expect(html).toContain('aria-label="Play Grab Bag \u00b7 Weekly"');
+    expect(html).not.toContain('aria-label="Play Grab Bag \u00b7 Full Season"');
+    expect(html).not.toContain('aria-label="Play Last Digit"');
+    expect((html.match(/new leagues open June 1/g) || []).length).toBe(2);
+    expect((html.match(/>How it plays /g) || []).length).toBe(3);
+    expect(html).toContain("Notify me when leagues open");
+    expect(html).toContain("I have an invite code");
+    expect(html).toContain("create an account");
+  });
+
+  it("still lets a site admin start a closed game, and stops asking somebody on the list", () => {
+    const html = draw({ now: LATE, account: { email: "a@example.com" }, siteAdmin: true, profile: { newsEmails: true }, onNotifyMe: () => {} });
+    expect(html).toContain("Start one anyway");
+    expect(html).toContain("on the list for when leagues open");
+    expect(html).not.toContain("Notify me when leagues open");
+  });
+
+  it("puts the weekly game first, as a league game, apart from Beat the Champ", () => {
+    const html = draw({ now: LATE, onPlayChamp: () => {} });
+    const at = (t) => html.indexOf(t);
+    expect(at("Quick game, just for fun")).toBeGreaterThan(-1);
+    expect(at("Quick game, just for fun")).toBeLessThan(at("The weekly game, with your friends"));
+    expect(at("The weekly game, with your friends")).toBeLessThan(at("More games"));
+  });
+
+  it("shows the sign-in card as the leagues-open sign-up when that is what they asked for", () => {
+    const html = draw({ initialMode: "signin", initialNotify: true });
+    expect(html).toContain("Get An Email When Leagues Open");
+    // Signed in, the card has nothing left to ask.
+    expect(draw({ initialMode: "signin", account: { email: "a@example.com" } })).not.toContain("Email Me A Link");
   });
 
   it("puts the football on the title, not the card suits", () => {
     const html = renderToStaticMarkup(React.createElement(LandingScreen, { ...props, account: null, leagues: [] }));
     expect(html).toContain("Week to Week");
     expect(html).not.toMatch(/[♠♦]/);
+  });
+});
+
+/* The homepage works out what is closed from the calendar, because a visitor is signed out
+ * and the server only answers people who are not. They must not disagree. */
+describe("what is closed, against the server's own rules", () => {
+  const tz = "America/New_York";
+  // The 2026 season: Thursday nights from September 10.
+  const weekStarts = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [i + 1, new Date(Date.UTC(2026, 8, 11, 0, 20) + i * 7 * 864e5).toISOString()]));
+
+  it("agrees at every hour around each opening and closing", () => {
+    const moments = [Date.UTC(2026, 5, 1, 4), startDealAt(weekStarts, 10, tz), startDealAt(weekStarts, 18, tz)];
+    for (const m of moments) {
+      for (let h = -30; h <= 30; h++) {
+        const now = m + h * 36e5;
+        const early = beforeOpening(now, tz) && now < Date.UTC(2026, 6, 1);
+        const closed = early || publicCreationClosed({ weekStarts, priorWeekStarts: null, now, tz });
+        expect(gameDoor("season", now).open, "season " + new Date(now).toISOString()).toBe(!closed);
+        expect(gameDoor("lastdigit", now).open).toBe(!closed);
+        expect(gameDoor("table", now).open, "weekly " + new Date(now).toISOString()).toBe(!(early || weeklySeasonClosed({ weekStarts, now, tz })));
+      }
+    }
+  });
+
+  it("stays closed through the winter and spring", () => {
+    for (const now of [Date.UTC(2027, 0, 6), Date.UTC(2027, 2, 1), Date.UTC(2027, 4, 31)]) {
+      for (const mode of ["season", "table", "lastdigit"]) expect(gameDoor(mode, now).open).toBe(false);
+    }
+    expect(gameDoor("table", Date.UTC(2027, 5, 2)).open).toBe(true);
   });
 });

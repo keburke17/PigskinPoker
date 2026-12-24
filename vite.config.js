@@ -1,5 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { apiPlugin } from "./vite-plugin-api.js";
 
 /* Which build this is (2026-11-05). Netlify sets COMMIT_REF on every deploy; anywhere
@@ -18,8 +20,32 @@ function versionFile() {
   };
 }
 
+/* A shared INVITE link says it is an invite (Scott, 2026-12-24). The app is one page, and
+ * what a text message shows about a link is read from that page without running it - so the
+ * build writes a second copy, join.html, with these words in place of the homepage's, and
+ * netlify.toml serves it for /join/*. Everything else in it is the same app. */
+const INVITE_SHARE = {
+  title: "You're invited to a Week to Week league",
+  description: "Fantasy football with a new team every week. Tap to join.",
+};
+
+function invitePage() {
+  let outDir = "dist";
+  return {
+    name: "week-to-week-invite-page",
+    apply: "build",
+    configResolved(c) { outDir = join(c.root, c.build.outDir); },
+    closeBundle() {
+      const html = readFileSync(join(outDir, "index.html"), "utf8")
+        .replace(/(<meta property="og:title" content=")[^"]*/, "$1" + INVITE_SHARE.title)
+        .replace(/(<meta (?:property="og:description"|name="description") content=")[^"]*/g, "$1" + INVITE_SHARE.description);
+      writeFileSync(join(outDir, "join.html"), html);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), apiPlugin(), versionFile()],
+  plugins: [react(), apiPlugin(), versionFile(), invitePage()],
   define: { __APP_BUILD__: JSON.stringify(BUILD_ID) },
   server: { port: 5173 },
   test: {

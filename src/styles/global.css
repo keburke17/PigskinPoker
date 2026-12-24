@@ -2383,3 +2383,65 @@ body:has(> #root > .btc){ margin:0; background:#0a0b0d; }
 .btc-tabs button[aria-pressed="true"]{ color:var(--btc-ink); background:#26282d; }
 .btc-tabs button:focus-visible{ outline:3px solid var(--btc-g); outline-offset:1px; }
 .btc-sub b{ color:var(--btc-ink); }
+
+/* ------------------------------------------------------------- THE FRONT PAGE --
+   Scott, 2026-12-24, from the mockup: a clean bold face for the homepage's own headings
+   (Archivo, an open font, cut down to 11KB - licence beside it), Beat the Champ up top,
+   then the weekly game as the main event with the real screens in it. ONLY the homepage's
+   headings: the screens pictured there keep the game's own lettering, because they are
+   the game. PLAY stays the one solid green thing. */
+@font-face{
+  font-family:"Archivo Home"; src:url("../assets/archivo-home.woff2") format("woff2");
+  font-weight:600 800; font-style:normal; font-display:swap;
+}
+/* The browser's own 8px white edge, off the front page and the sign-in screens. */
+body:has(> #root > .pp-root > .pp-login-wrap){ margin:0; background:#050607; }
+.pp-home-wrap{ justify-content:flex-start; padding:14px 16px 40px; }
+.pp-home{ --home-face:"Archivo Home", "Helvetica Neue", Arial, sans-serif; width:100%; max-width:1120px; }
+.pp-home-in{ max-width:640px; }
+.pp-home .pp-home-brand, .pp-home .pp-home-h{ font-family:var(--home-face); }
+.pp-home-headline, .pp-home-big, .pp-home-steps h3, .pp-home-game h3{ margin:0; font-family:var(--home-face); font-weight:800; color:var(--text); text-wrap:balance; }
+.pp-home-headline{ font-size:clamp(36px, 5.4vw, 64px); line-height:1.03; letter-spacing:-0.02em; }
+.pp-home-big{ font-size:clamp(27px, 3.2vw, 38px); line-height:1.08; letter-spacing:-0.01em; }
+.pp-home-copy{ margin:10px 0 0; max-width:60ch; font-size:16px; line-height:1.5; color:var(--text-dim); }
+.pp-home-kicker{ display:flex; align-items:center; gap:10px; margin-bottom:12px; font-size:15px; font-weight:700; color:var(--acc-text, var(--gold-bright)); }
+.pp-home-kicker .pp-game-badge{ width:40px; height:40px; border-radius:10px; }
+.pp-home-kicker .pp-game-badge svg{ width:25px; height:25px; }
+.pp-home-link{ min-height:44px; font-size:15px; margin:0; }
+.pp-home-play, .pp-home-actions .pp-play-btn{ min-height:52px; padding:0 34px; border-radius:26px; font-size:17px; }
+.pp-home-hero{ display:grid; grid-template-columns:minmax(0,1fr); gap:26px; margin-bottom:52px; }
+.pp-home-champ{ padding:20px; border:1px solid var(--gold-dim); border-radius:18px; background:#12231a; }
+.pp-home-champ .pp-home-copy{ font-size:15px; color:#ccd6cf; }
+.pp-home-champ .pp-home-play{ width:100%; margin-top:14px; }
+.pp-home-fine{ margin:8px 0 0; font-size:14px; text-align:center; color:#ccd6cf; }
+.pp-home-champ .pp-home-link{ display:block; margin:2px auto 0; }
+.pp-home-champ .pp-pv-screen{ margin-top:14px; }
+.pp-home-champ .pp-pv-screen-in{ padding:0; }
+.pp-home-weekly, .pp-home-more{ margin-bottom:52px; }
+.pp-home-weekly-top{ display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+.pp-home-actions{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 20px; }
+.pp-home-steps, .pp-home-cards{ display:grid; grid-template-columns:minmax(0,1fr); gap:30px; margin:26px 0 0; padding:0; list-style:none; }
+.pp-home-steps h3, .pp-home-game h3{ font-size:20px; line-height:1.2; }
+.pp-home-steps p, .pp-home-game > p{ margin:4px 0 12px; font-size:15px; line-height:1.45; color:var(--text-dim); }
+.pp-home-cards{ gap:16px; margin-top:18px; }
+.pp-home-game{ display:flex; flex-direction:column; gap:10px; padding:18px; border:1px solid var(--border); border-radius:18px; background:var(--surface); }
+.pp-home-game > p{ margin:0; }
+.pp-home-game .pp-home-actions{ margin-top:auto; }
+.pp-home-game-top{ display:flex; align-items:center; gap:12px; }
+.pp-home-game-top h3{ flex:1; }
+.pp-home-game-soon{ align-self:start; border-style:dashed; background:none; }
+.pp-home-closed{ display:flex; flex-direction:column; gap:2px; flex:1 1 100%; font-size:15px; line-height:1.45; color:var(--text-dim); }
+.pp-home-closed strong{ color:var(--text); }
+.pp-pv-closed{ margin:10px 0 0; font-size:14px; line-height:1.5; }
+.pp-home-foot{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 28px; padding:12px 0; border-top:1px solid var(--border); }
+.pp-home-listed{ margin:0 0 18px; padding:12px 14px; border:1px solid var(--gold-dim); border-radius:12px; font-size:15px; }
+@media (min-width: 900px){
+  .pp-home-wrap{ padding:20px 32px 64px; }
+  .pp-home:not(.pp-home-in) .pp-home-hero{ grid-template-columns:minmax(0,1fr) 440px; align-items:center; gap:64px; padding-top:28px; margin-bottom:88px; }
+  .pp-home:not(.pp-home-in) .pp-home-copy{ font-size:18px; }
+  .pp-home:not(.pp-home-in) .pp-home-champ .pp-home-copy{ font-size:15px; }
+  .pp-home:not(.pp-home-in) .pp-home-weekly-top{ grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:40px; }
+  .pp-home:not(.pp-home-in) .pp-home-steps, .pp-home:not(.pp-home-in) .pp-home-cards{ grid-template-columns:repeat(3, minmax(0,1fr)); }
+  .pp-home:not(.pp-home-in) .pp-home-steps{ gap:22px; }
+  .pp-home-weekly, .pp-home-more{ margin-bottom:80px; }
+}
