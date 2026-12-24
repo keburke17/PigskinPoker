@@ -14,7 +14,7 @@
  * is what arrives in a text message, so it is what the screen asks for first.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TIME_ZONES, guessTimeZone } from "./timeZones.js";
 import { DEFAULT_SCORING, LADDER, TABLE_SEATS_MAX, playoffPlanProblem } from "../engine/index.js";
@@ -23,6 +23,8 @@ import { ScoringFields, scoringToSave } from "./scoringFields.jsx";
 import { StandingsLadderPicker, ladderPayload, ladderProblem } from "./standingsLadder.jsx";
 import { PlayoffPicker, startingFormat } from "./playoffPicker.jsx";
 import { GamePreview } from "./gamePreview.jsx";
+import { DealScreen, LastDigitScreen, SchemeScreen, StandingsScreen, WeekScreen } from "./gamePreviewScreens.jsx";
+import { CLOSED_HEAD, CLOSED_WORDS, gameDoor } from "./gameDoor.js";
 import { ChampCard } from "./beatChamp.jsx";
 import { CP } from "../engine/constants.js";
 import { ChevronIcon, GAMES, GameIcon, TitleBall, accentForGame, badgeTone, iconForGame } from "./games.jsx";
@@ -58,6 +60,9 @@ export function LandingScreen({
   onChampBoard = null,
   loadChampBoard = null,
   onNotifyMe = null,
+  initialNotify = false,
+  justListed = false,
+  now = Date.now(),
   loadStartWeeks,
   loadRenewal = null,
   onRenew = null,
@@ -66,7 +71,12 @@ export function LandingScreen({
 }) {
   // An invite link (/join/<code>) lands here with the code already in hand, so the
   // redeem door opens itself rather than making someone find it.
-  const [mode, setMode] = useState(initialCode ? "code" : initialMode);
+  const [openMode, setMode] = useState(initialCode ? "code" : initialMode);
+  /* The sign-in card is for somebody signed out: it closes itself once they are in. */
+  const mode = account && openMode === "signin" ? null : openMode;
+  /* Signing in because they asked to hear when leagues open (Scott, 2026-12-24): the
+   * emailed link then lands on /notify, which ticks the box for them (App.jsx). */
+  const [forNews, setForNews] = useState(initialNotify);
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState(initialCode);
@@ -127,6 +137,10 @@ export function LandingScreen({
   }, [mode, leagueMode, account, startOptions, tz]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const signedIn = !!account;
+  /* THE TOUR: the headline and the games' own screens. For a visitor, and for somebody
+   * signed in who is not in a league yet - still deciding what to play (2026-12-24). Not
+   * while the leagues are being read, or a member would see it flash past. */
+  const tour = !signedIn || (leagues.length === 0 && !leaguesLoading && !leaguesFailed);
   /* OQ-44: closed to this person (never to an admin, never for a Weekly table), and the
    * last week a Last Digit game may start in. */
   /* OQ-48: before June 1 every game is closed, Weekly included. OQ-52: a Weekly league
@@ -137,8 +151,19 @@ export function LandingScreen({
   const ldLast = startOptions?.publicLatest ?? 18;
   const ldStart = Math.min(startWeek, ldLast);
 
+  const listed = !!profile?.newsEmails;
+  const anyClosed = GAMES.some((g) => g.mode && !gameDoor(g.mode, now).open);
+  const signIn = (news) => { setForNews(news); setSent(false); setMode("signin"); setError(null); };
+  const [notifyError, setNotifyError] = useState(null);
+  const notify = async () => {
+    if (!signedIn) { signIn(true); window.scrollTo?.(0, 0); return; }
+    setNotifyError(null);
+    const r = await onNotifyMe();
+    if (r?.ok === false) setNotifyError(r.message || "That did not save - try again.");
+  };
+
   const submitEmail = async () => {
-    const r = await onSignInWithEmail(email);
+    const r = await onSignInWithEmail(email, { forNews: mode === "signin" && forNews });
     if (r?.ok) setSent(true);
   };
 
@@ -212,8 +237,8 @@ export function LandingScreen({
   );
 
   return (
-    <div className="pp-login-wrap">
-      <div className="pp-login-card">
+    <div className={"pp-login-wrap" + (mode ? "" : " pp-home-wrap")}>
+      <div className={mode ? "pp-login-card" : "pp-home" + (tour ? "" : " pp-home-in")}>
         {/* THE HEADER (Scott, 2026-12-16, from the Week to Week mockups): the Crest and
           * the name on the left - no separate DUBS tag, the Crest's band carries it -
           * and your initials, the way into My Account (2026-12-15), on the right. */}
@@ -229,11 +254,17 @@ export function LandingScreen({
               {initialsOf(profile?.firstName, profile?.lastName)}
             </button>
           ) : null}
+          {!signedIn && !mode ? (
+            <button type="button" className="pp-btn pp-home-tap" onClick={() => signIn(false)}>Sign In</button>
+          ) : null}
         </header>
-        <div style={{ marginBottom: 16 }}>
-          <div className="pp-eyebrow">{signedIn ? (profile?.firstName ? "Welcome back, " + profile.firstName : "Welcome back") : "Welcome to Week to Week"}</div>
-          <p className="pp-sub" style={{ margin: "2px 0 0" }}>A fresh roster every week. Work the scheme, stack the dubs.</p>
-        </div>
+        {signedIn ? (
+          <div style={{ marginBottom: 16 }}>
+            <div className="pp-eyebrow">{profile?.firstName ? "Welcome back, " + profile.firstName : "Welcome back"}</div>
+            <p className="pp-sub" style={{ margin: "2px 0 0" }}>A fresh roster every week. Work the scheme, stack the dubs.</p>
+          </div>
+        ) : null}
+        {justListed && !mode ? <p className="pp-home-listed" role="status"><strong>You're on the list.</strong> We'll email you when leagues open.</p> : null}
 
         {error ? <ErrorBanner message={error} onDismiss={() => setError(null)} /> : null}
 
@@ -296,29 +327,46 @@ export function LandingScreen({
 
         {/* BEAT THE CHAMP (Scott, 2026-12-22): something to play with no league and no
           * sign-in. First thing a visitor sees; under your own leagues once you have some. */}
-        {!mode && onPlayChamp ? <ChampCard key={account ? "in" : "out"} onPlay={onPlayChamp} onBoard={onChampBoard} loadBoard={loadChampBoard} /> : null}
-
-        {!signedIn && !mode && (
-          <div className="pp-card">
-            {/* "As long as a create an account is listed somewhere" (Scott, 2026-12-20). It
-              * was always the same door - a new email makes an account on its first link -
-              * but nothing said so. */}
-            <button className="pp-btn pp-btn-gold pp-btn-block pp-home-tap" style={{ marginBottom: 6 }} onClick={() => { setMode("signin"); setError(null); }}>
-              Sign In / Create Account
-            </button>
-            <p className="pp-sub" style={{ margin: "0 0 10px", textAlign: "center" }}>New here? Just your email - no password. Look around first if you like.</p>
-            <button className="pp-btn pp-btn-block pp-home-tap" onClick={() => { setMode("code"); setError(null); }}>
-              I Have An Invite Code
-            </button>
+        {!mode ? (
+          <div className="pp-home-hero">
+            {/* THE FRONT PAGE FOR A VISITOR (Scott, 2026-12-24, from the mockup): what this
+              * is in one line, the quick game to get them playing, then the weekly game,
+              * which is the one he wants people in. Once you are in a league, your leagues
+              * come first and the pictures go: you know what it looks like. */}
+            {tour ? (
+              <div className="pp-home-pitch">
+                <h2 className="pp-home-headline">Fantasy football with a new team every week.</h2>
+                <p className="pp-home-copy">No draft. Everybody gets 12 random NFL players every Tuesday, makes one move, and the high score wins the week.</p>
+              </div>
+            ) : null}
+            {onPlayChamp ? <ChampCard key={account ? "in" : "out"} onPlay={onPlayChamp} onBoard={onChampBoard} loadBoard={loadChampBoard} picture={tour} /> : null}
           </div>
-        )}
+        ) : null}
 
         {/* Shown signed out as well: a first-time visitor sees what there is to play
           * before being asked for an email. PLAY on a game opens its create screen, which
           * asks them to sign in if they have not. */}
         {!mode && (
-          <GameList onPlay={(g) => { setLeagueMode(g.mode); setMode("create"); setError(null); }} onPreviewOpened={onPreviewOpened} />
+          <GameList onPlay={(g) => { setLeagueMode(g.mode); setMode("create"); setError(null); }} onPreviewOpened={onPreviewOpened}
+            pictures={tour} now={now} anyway={siteAdmin} onNotify={listed || (signedIn && !onNotifyMe) ? null : notify} />
         )}
+        {!mode ? (
+          <div className="pp-home-foot">
+            {signedIn ? null : (
+              <>
+                {/* "As long as create an account is listed somewhere" (Scott, 2026-12-20). */}
+                <button type="button" className="pp-pv-link pp-home-link" onClick={() => signIn(false)}>Sign in or create an account</button>
+                <button type="button" className="pp-pv-link pp-home-link" onClick={() => { setMode("code"); setError(null); }}>I have an invite code</button>
+              </>
+            )}
+            {!anyClosed ? null : listed ? (
+              <p className="pp-sub" style={{ margin: 0 }}>You're on the list for when leagues open. Change it any time in My Account.</p>
+            ) : signedIn && !onNotifyMe ? null : (
+              <button type="button" className="pp-pv-link pp-home-link" onClick={notify}>Notify me when leagues open</button>
+            )}
+            {notifyError ? <div className="pp-hint-bad" role="alert">{notifyError}</div> : null}
+          </div>
+        ) : null}
 
         {/* LOG OUT LIVES HERE, and only here (Scott, 2026-11-04). Inside a league the
           * header's corner is Home, which brings you to this page still signed in; this is
@@ -335,7 +383,7 @@ export function LandingScreen({
 
         {mode === "signin" && (
           <div className="pp-card">
-            <h3 className="pp-h3">Sign In or Create Account</h3>
+            <h3 className="pp-h3">{forNews ? "Get An Email When Leagues Open" : "Sign In or Create Account"}</h3>
             {sent ? (
               <p className="pp-sub">
                 Check your email - we sent a sign-in link to <strong>{email}</strong>. Open it on
@@ -344,7 +392,9 @@ export function LandingScreen({
               </p>
             ) : (
               <>
-                <p className="pp-sub" style={{ marginBottom: 10 }}>No password. We email you a link and you tap it. New here? The same link makes your account.</p>
+                <p className="pp-sub" style={{ marginBottom: 10 }}>{forNews
+                  ? "New leagues open June 1. Type your email and tap the link we send, and you're on the list. It makes you a free account, with no password."
+                  : "No password. We email you a link and you tap it. New here? The same link makes your account."}</p>
                 <div className="pp-field">
                   <label className="pp-label">Email</label>
                   <input className="pp-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
@@ -755,48 +805,113 @@ function NotifyMe({ on, onNotifyMe }) {
   );
 }
 
-function GameList({ onPlay, onPreviewOpened }) {
-  /* "How it plays" on each card (Scott, 2026-12-20) - a few drawn screens and the rules,
-   * for visitors from an ad while Full Season and Last Digit are closed to new leagues.
+/* A picture of the game under its card, drawn only once it is nearly on screen: the
+ * sample league behind it takes a moment to deal, and most visitors start at the top. */
+function Picture({ height, children }) {
+  const box = useRef(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") { setNear(true); return undefined; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setNear(true); io.disconnect(); } }, { rootMargin: "400px" });
+    io.observe(box.current);
+    return () => io.disconnect();
+  }, []);
+  return <div ref={box} style={{ minHeight: height }}>{near ? children : null}</div>;
+}
+
+/* The weekly game in three pictures, in the order a week happens. */
+const WEEKLY_STEPS = [
+  ["Tuesday, a new team", "Everybody in the league gets 12 random players.", <DealScreen key="deal" height={420} />],
+  ["Make one move", "Block a player, steal one from a friend, or redraw.", <SchemeScreen key="scheme" height={420} />],
+  ["High score wins", "Points come from the real games that weekend.", <WeekScreen key="week" height={420} />],
+];
+const CARD_PICTURES = {
+  season: <StandingsScreen height={330} />,
+  lastdigit: <LastDigitScreen height={330} />,
+};
+
+function GameList({ onPlay, onPreviewOpened, pictures, now, anyway, onNotify }) {
+  /* "How it plays" on each card (Scott, 2026-12-20) - the real screens and the rules, for
+   * visitors from an ad while Full Season and Last Digit are closed to new leagues.
    * Each open is counted for the admin console, never awaited. */
   const [previewing, setPreviewing] = useState(null);
   const openPreview = (g) => {
     setPreviewing(g);
     onPreviewOpened?.(g.mode);
   };
+  const howTo = (g) => (
+    <button type="button" className="pp-pv-link pp-home-link" onClick={() => openPreview(g)}>
+      How it plays <span aria-hidden="true">{CP(0x203a)}</span>
+    </button>
+  );
+  /* A closed game says so where its PLAY was (Scott, 2026-12-24). A site admin may still
+   * start one, so theirs is a quiet link under the words everybody else sees. */
+  const playOf = (g) => gameDoor(g.mode, now).open ? (
+    <button type="button" className="pp-play-btn" aria-label={"Play " + g.name} onClick={() => onPlay(g)}>PLAY</button>
+  ) : (
+    <div className="pp-home-closed">
+      <strong>{CLOSED_HEAD}</strong>
+      <span>{CLOSED_WORDS}</span>
+      {anyway ? <button type="button" className="pp-pv-link" onClick={() => onPlay(g)}>Start one anyway (admins)</button> : null}
+    </div>
+  );
+  const weekly = GAMES.find((g) => g.mode === "table");
+  const others = GAMES.filter((g) => g !== weekly);
   return (
-    <section className="pp-home-section">
-      <div>
-        <h2 className="pp-h2 pp-home-h">Start a Game</h2>
-        <p className="pp-sub" style={{ margin: 0 }}>Pick a game, set the rules, invite your crew.</p>
-      </div>
-      {GAMES.map((g) =>
-        g.comingSoon ? (
-          <div key={g.key} className="pp-game-card pp-game-soon">
-            <span className="pp-game-badge pp-game-badge-soon"><GameIcon icon={g.icon} size={30} tone="dim" /></span>
-            <span className="pp-home-row-text">
-              <span className="pp-game-name">{g.name}</span>
-              <span className="pp-home-row-sub">{g.blurb}</span>
-            </span>
-            <span className="pp-soon-tag">Coming soon</span>
+    <>
+      <section className={"pp-home-weekly pp-accent pp-accent-" + weekly.accent} aria-labelledby="home-weekly">
+        <div className="pp-home-weekly-top">
+          <div>
+            <div className="pp-home-kicker"><span className="pp-game-badge"><GameIcon icon={weekly.icon} size={30} tone={badgeTone(weekly.accent)} /></span>The weekly game, with your friends</div>
+            <h2 id="home-weekly" className="pp-home-big">{weekly.name}</h2>
+            <p className="pp-home-copy">This is the league game. Get your group together, 2 to 12 players, and everybody gets a new team every week. Play the weeks you want, skip the ones you don't, and stack the dubs.</p>
           </div>
-        ) : (
-          <div key={g.key} className={"pp-game-card pp-accent pp-accent-" + (g.accent || "gold")}>
-            <span className="pp-game-badge"><GameIcon icon={g.icon} size={30} tone={badgeTone(g.accent)} /></span>
-            <span className="pp-home-row-text">
-              <span className="pp-game-eyebrow">{g.eyebrow}</span>
-              <span className="pp-game-name">{g.name}</span>
-              <span className="pp-home-row-sub">{g.blurb}</span>
-              {g.great ? <span className="pp-game-great"><b>Great for</b>{g.great}</span> : null}
-              <button type="button" className="pp-pv-link" onClick={() => openPreview(g)}>
-                How it plays <span aria-hidden="true">{CP(0x203a)}</span>
-              </button>
-            </span>
-            <button type="button" className="pp-play-btn" aria-label={"Play " + g.name} onClick={() => onPlay(g)}>PLAY</button>
-          </div>
-        )
-      )}
-      {previewing ? <GamePreview game={previewing} onClose={() => setPreviewing(null)} onPlay={onPlay} /> : null}
-    </section>
+          <div className="pp-home-actions">{playOf(weekly)}{howTo(weekly)}</div>
+        </div>
+        {pictures ? (
+          <ol className="pp-home-steps">
+            {WEEKLY_STEPS.map(([head, text, picture], i) => (
+              <li key={head}>
+                <h3>{i + 1}. {head}</h3>
+                <p>{text}</p>
+                <Picture height={420}>{picture}</Picture>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </section>
+      <section className="pp-home-more" aria-labelledby="home-more">
+        <h2 id="home-more" className="pp-home-big">More games</h2>
+        <div className="pp-home-cards">
+          {others.map((g) =>
+            g.comingSoon ? (
+              <div key={g.key} className="pp-home-game pp-home-game-soon">
+                <div className="pp-home-game-top">
+                  <span className="pp-game-badge pp-game-badge-soon"><GameIcon icon={g.icon} size={30} tone="dim" /></span>
+                  <h3>{g.name}</h3>
+                  <span className="pp-soon-tag">Coming soon</span>
+                </div>
+                <p>{g.blurb}</p>
+              </div>
+            ) : (
+              <div key={g.key} className={"pp-home-game pp-accent pp-accent-" + (g.accent || "gold")}>
+                <div className="pp-home-game-top">
+                  <span className="pp-game-badge"><GameIcon icon={g.icon} size={30} tone={badgeTone(g.accent)} /></span>
+                  <h3>{g.name}</h3>
+                </div>
+                <p>{g.blurb}</p>
+                {g.great ? <span className="pp-game-great"><b>Great for</b>{g.great}</span> : null}
+                {pictures ? <Picture height={330}>{CARD_PICTURES[g.mode]}</Picture> : null}
+                <div className="pp-home-actions">{playOf(g)}{howTo(g)}</div>
+              </div>
+            )
+          )}
+        </div>
+      </section>
+      {previewing ? (
+        <GamePreview game={previewing} onClose={() => setPreviewing(null)} onPlay={onPlay}
+          closed={!gameDoor(previewing.mode, now).open} onNotify={onNotify} />
+      ) : null}
+    </>
   );
 }

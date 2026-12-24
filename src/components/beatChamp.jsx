@@ -27,6 +27,8 @@ import {
 import {
   addResult, champRulesSeen, keepWaiting, markChampRulesSeen, readChampRecord, readWaitingHands, saveChampRecord, saveWaitingHands,
 } from "../storage/champRecord.js";
+import { SAMPLE_HAND } from "../champ/sampleHand.js";
+import { Screen } from "./gamePreviewScreens.jsx";
 import { previewVisitorId } from "../storage/previews.js";
 import { dayOf } from "../storage/traffic.js";
 
@@ -45,8 +47,9 @@ export function champBestLine(record, accountBest = 0) {
   return "Your best: " + pts(best) + "." + (record.played ? " Won " + record.won + " of " + record.played + "." : "");
 }
 
-/** The homepage card. `loadBoard` asks for today's leader; without an answer, no board. */
-export function ChampCard({ onPlay, onBoard = null, loadBoard = null }) {
+/** The homepage card. `loadBoard` asks for today's leader; without an answer, no board.
+ * `picture` draws the game's own first screen under it, for a visitor. */
+export function ChampCard({ onPlay, onBoard = null, loadBoard = null, picture = false }) {
   const [record] = useState(readChampRecord);
   const [board, setBoard] = useState(null);
   useEffect(() => {
@@ -58,26 +61,23 @@ export function ChampCard({ onPlay, onBoard = null, loadBoard = null }) {
   const best = champBestLine(record, board?.best?.score);
   const leader = board?.today?.[0];
   return (
-    <section className="pp-home-section">
-      <div>
-        <h2 className="pp-h2 pp-home-h">Quick Game</h2>
-        <p className="pp-sub" style={{ margin: 0 }}>Free, about a minute, no sign-in.</p>
-      </div>
-      <div className="pp-game-card">
-        <span className="pp-game-badge"><CrownIcon /></span>
-        <span className="pp-home-row-text">
-          <span className="pp-game-eyebrow">Play now</span>
-          <span className="pp-game-name">Beat the Champ</span>
-          <span className="pp-home-row-sub">Real players, real games since 1999, hidden points. Steal one, redraw one, block one, and outscore the Champ.</span>
-          {leader ? <span className="pp-game-great"><b>Today's best</b>{leader.me ? "You" : leader.name}, {pts(leader.score)}</span> : null}
-          {board?.me && !leader?.me ? <span className="pp-game-great">You are number {board.me.place} today, {pts(board.me.score)}.</span> : null}
-          {best ? <span className="pp-game-great">{best}</span> : null}
-          {board && onBoard ? (
-            <button type="button" className="pp-pv-link" onClick={onBoard}>See the leaderboard <span aria-hidden="true">{CP(0x203a)}</span></button>
-          ) : null}
-        </span>
-        <button type="button" className="pp-play-btn" aria-label="Play Beat the Champ" onClick={onPlay}>PLAY</button>
-      </div>
+    <section className="pp-home-champ" aria-labelledby="home-champ">
+      <div className="pp-home-kicker"><span className="pp-game-badge"><CrownIcon /></span>Quick game, just for fun</div>
+      <h2 id="home-champ" className="pp-home-big">Beat the Champ</h2>
+      <p className="pp-home-copy">Real players from real games since 1999, points hidden. Steal one, redraw one, block one, and outscore the Champ.</p>
+      <button type="button" className="pp-play-btn pp-home-play" aria-label="Play Beat the Champ" onClick={onPlay}>PLAY</button>
+      <p className="pp-home-fine">Free, about a minute, no sign-in.</p>
+      {leader || best ? (
+        <p className="pp-home-fine">
+          {leader ? <>Today's best: <b>{leader.me ? "you" : leader.name}, {pts(leader.score)}</b>. </> : null}
+          {board?.me && !leader?.me ? <>You are number {board.me.place} today, {pts(board.me.score)}. </> : null}
+          {best}
+        </p>
+      ) : null}
+      {board && onBoard ? (
+        <button type="button" className="pp-pv-link pp-home-link" onClick={onBoard}>See the leaderboard <span aria-hidden="true">{CP(0x203a)}</span></button>
+      ) : null}
+      {picture ? <ChampScreen height={350} /> : null}
     </section>
   );
 }
@@ -496,7 +496,7 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
   if (game.step === STEP.STEAL) {
     say = mine && theirs ? ["Ready to trade?", "You get " + theirs.name + ". The Champ gets " + mine.name + "."]
       : theirs ? ["Now tap the " + theirs.pos + " you will give up", "He goes to the Champ for " + theirs.name + "."]
-        : ["Steal one of the Champ's players", "You trade back one of yours at the same position."];
+        : STEAL_SAY;
     body = <Squads game={game} sel={sel} want={want} onMine={tapMine} onChamp={tapChamp} />;
     buttons = (
       <button type="button" className="btc-btn btc-go" disabled={!(mine && theirs)} onClick={() => { setMoves({ ...moves, give: sel, take: want }); go(steal(game, sel, want)); }}>
@@ -549,13 +549,18 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
       : <button type="button" className="btc-btn" disabled>Scoring...</button>;
   }
 
+  return <HandScreen onHome={onHome} onRules={onRules} record={shownRecord} step={game.step} say={say} body={body} buttons={buttons} />;
+}
+
+/* One screen of the hand. The homepage's picture of the game is this same screen. */
+function HandScreen({ onHome, onRules, record, step, say, body, buttons }) {
   return (
     <>
       <main className="btc-main">
-        <Header onHome={onHome} onRules={onRules} record={shownRecord} />
+        <Header onHome={onHome} onRules={onRules} record={record} />
         <ol className="btc-steps" aria-label="Steps">
           {STEPS.map((s, i) => (
-            <li key={s} className={i === game.step ? "on" : i < game.step ? "done" : ""} aria-current={i === game.step ? "step" : undefined}>{s}</li>
+            <li key={s} className={i === step ? "on" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>{s}</li>
           ))}
         </ol>
         <section className="btc-say" aria-live="polite"><b>{say[0]}</b><p>{say[1]}</p></section>
@@ -565,8 +570,23 @@ function Table({ pool, version, store, signedIn, boardUp, accountBest, onHome, o
           receiving yards, 4 for a passing touchdown, 6 for any other.
         </footer>
       </main>
-      <div className="btc-bar"><div>{buttons}</div></div>
+      {buttons ? <div className="btc-bar"><div>{buttons}</div></div> : null}
     </>
+  );
+}
+
+const STEAL_SAY = ["Steal one of the Champ's players", "You trade back one of yours at the same position."];
+const noop = () => {};
+
+/** The homepage's picture of the game: the real opening screen, on one real hand. */
+export function ChampScreen({ height }) {
+  return (
+    <Screen height={height}>
+      <div className="btc">
+        <HandScreen onHome={noop} onRules={noop} record={null} step={STEP.STEAL} say={STEAL_SAY}
+          body={<Squads game={SAMPLE_HAND} sel={null} onMine={noop} onChamp={noop} />} />
+      </div>
+    </Screen>
   );
 }
 

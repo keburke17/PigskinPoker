@@ -4,7 +4,9 @@
 
 import { TEAM_ROWS } from "../data/teamRows.js";
 
-export function generatePlayerPool() {
+/* `rows` is only ever given by the homepage's sample league (src/preview/sampleRows.js),
+ * which needs today's players. Everything else takes the artifact's own. */
+export function generatePlayerPool(rows = TEAM_ROWS) {
   const pool = [];
   let counter = 1;
   const push = (name, position, team) => {
@@ -16,7 +18,7 @@ export function generatePlayerPool() {
       status: "Active", // Active | OUT | IR | BYE
     });
   };
-  TEAM_ROWS.forEach(([team, coach, qb, rbs, wrs, tes]) => {
+  rows.forEach(([team, coach, qb, rbs, wrs, tes]) => {
     push(coach, "Coach", team);
     push(qb, "QB", team);
     rbs.forEach((n) => push(n, "RB", team));

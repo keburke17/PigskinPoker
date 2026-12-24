@@ -5,8 +5,10 @@
  * up names", and the drawn roster looked nothing like the roster he plays on. So every
  * screen here is the game's own component - the My Team lineup, the scheme picker, the
  * scored roster, the standings, the Last Digit board - drawn from a sample league that
- * the engine deals out of the real player pool (src/data/teamRows.js, today's NFL
- * players). Restyle a screen and the preview follows it.
+ * the engine deals out of real, current players (src/preview/sampleRows.js, from the live
+ * depth charts - `npm run pool:sample` refreshes it; until 2026-12-24 it was the artifact's
+ * hand-typed list, which had players on teams they had left). Restyle a screen and the
+ * preview follows it. The homepage shows the same screens under each game.
  *
  * The sample league is src/preview/previewLeague.js, the weekly-recap preview's: twelve
  * teams, ten weeks dealt, schemed, scored and finalized by the real engine, with Week 11
@@ -21,8 +23,9 @@
  */
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { emptyCumulative, rankTeamsWithTiebreak, seasonStandingsRows, teamPeriodScore } from "../engine/index.js";
+import { emptyCumulative, generatePlayerPool, rankTeamsWithTiebreak, seasonStandingsRows, teamPeriodScore } from "../engine/index.js";
 import { createPreviewLeague } from "../preview/previewLeague.js";
+import { SAMPLE_ROWS } from "../preview/sampleRows.js";
 import { LineupEditor } from "./lineup.jsx";
 import { SchemeForm } from "./scheme.jsx";
 import { SchemeBox } from "./schemeTicket.jsx";
@@ -35,6 +38,9 @@ const noop = () => {};
 
 /* "You" in the sample league. */
 const ME = 1;
+/* Which shuffle. Picked for a team people will recognise, with one spot worth upgrading;
+ * after `npm run pool:sample` look at the homepage and pick another if it reads oddly. */
+const SAMPLE_SEED = 206;
 
 /* The recap preview's team names are poker words ("Pocket Aces", "Royal Flush Runners"),
  * which is exactly what Scott took off the site on 2026-12-15 - so the public previews
@@ -67,13 +73,13 @@ const rename = (state) => {
 let sample = null;
 function sampleLeague() {
   if (sample) return sample;
-  const league = createPreviewLeague();
+  const league = createPreviewLeague({ pool: generatePlayerPool(SAMPLE_ROWS), seed: SAMPLE_SEED });
   const state = rename(league.state);
   const me = state.teams[ME];
   /* The scheme picker shows a Steal already chosen - the move people come for - rather
    * than an empty "No Action". */
   const picked = Object.assign({}, state, {
-    schemes: { [me.id]: { type: "steal", position: "WR", playerId: me.roster.starters.WR, submittedAt: "2026-11-17T15:00:00.000Z" } },
+    schemes: { [me.id]: { type: "steal", position: "RB", playerId: me.roster.starters.RB, submittedAt: "2026-11-17T15:00:00.000Z" } },
   });
   /* The scored week is the sample team's best one, so the screen shows what a good week
    * looks like rather than whichever random week came last. */
@@ -107,7 +113,7 @@ export function Screen({ label, height = 360, theme = "", children }) {
       <div className="pp-pv-screen-in" style={{ width: PHONE_WIDTH, transform: "scale(" + scale + ")" }}>
         {children}
       </div>
-      <span className="pp-pv-screen-tag">{label}</span>
+      {label ? <span className="pp-pv-screen-tag">{label}</span> : null}
     </div>
   );
 }
@@ -126,15 +132,15 @@ function MyTeamCard({ state, team, stats }) {
   );
 }
 
-export function DealScreen() {
+export function DealScreen({ height }) {
   const { state, me } = useMemo(sampleLeague, []);
-  return <Screen label="Sample league - Week 11, just dealt"><MyTeamCard state={state} team={me} /></Screen>;
+  return <Screen height={height} label="Sample league - Week 11, just dealt"><MyTeamCard state={state} team={me} /></Screen>;
 }
 
-export function SchemeScreen() {
+export function SchemeScreen({ height }) {
   const { picked, me } = useMemo(sampleLeague, []);
   return (
-    <Screen label="Sample league - the scheme picker">
+    <Screen height={height} label="Sample league - the scheme picker">
       <SchemeBox state={picked} team={me}>
         <SchemeForm state={picked} team={me} onSubmit={noop} disabled={false} disabledReason={null} />
       </SchemeBox>
@@ -142,18 +148,18 @@ export function SchemeScreen() {
   );
 }
 
-export function ScoreScreen() {
+export function ScoreScreen({ height }) {
   const { scored, scoredWeek } = useMemo(sampleLeague, []);
   const me = scored.teams[ME];
-  return <Screen label={"Sample league - Week " + scoredWeek + " scored"}><MyTeamCard state={scored} team={me} stats /></Screen>;
+  return <Screen height={height} label={"Sample league - Week " + scoredWeek + " scored"}><MyTeamCard state={scored} team={me} stats /></Screen>;
 }
 
-export function WeekScreen() {
+export function WeekScreen({ height }) {
   const { scored, scoredWeek } = useMemo(sampleLeague, []);
-  return <Screen label={"Sample league - Week " + scoredWeek + " results"}><ScoreboardTab state={scored} myTeam={scored.teams[ME]} onSeeAllActivity={noop} onGoTo={noop} view={{ tab: "score" }} onView={noop} /></Screen>;
+  return <Screen height={height} label={"Sample league - Week " + scoredWeek + " scores"}><ScoreboardTab state={scored} myTeam={scored.teams[ME]} onSeeAllActivity={noop} onGoTo={noop} view={{ tab: "score" }} onView={noop} /></Screen>;
 }
 
-export function StandingsScreen() {
+export function StandingsScreen({ height }) {
   const { state } = useMemo(sampleLeague, []);
   const ranked = useMemo(() => {
     const rows = seasonStandingsRows(state);
@@ -163,7 +169,7 @@ export function StandingsScreen() {
     });
   }, [state]);
   return (
-    <Screen label="Sample league - after Week 10">
+    <Screen height={height} label="Sample league - after Week 10">
       <div className="pp-card">
         <div className="pp-eyebrow" style={{ marginBottom: 8 }}>Regular Season</div>
         <StandingsTable rows={ranked} teams={state.teams} />
@@ -199,7 +205,7 @@ const LD_PLAYERS = [
   ["Jordan P.", "KC"], ["Riley S.", "PHI"], ["Casey W.", "BAL"], ["Morgan B.", "SF"], ["Drew H.", "MIN"],
 ];
 
-export function LastDigitScreen({ week = 4 }) {
+export function LastDigitScreen({ week = 4, height = 380 }) {
   const { state, data } = useMemo(() => {
     const teams = LD_PLAYERS.map(([name], i) => ({ id: "ld_" + i, name, roster: null }));
     const nflTeams = Object.fromEntries(LD_PLAYERS.map(([, nfl], i) => ["ld_" + i, nfl]));
@@ -210,7 +216,7 @@ export function LastDigitScreen({ week = 4 }) {
     };
   }, []);
   return (
-    <Screen label={"Sample pool - real scores, Week " + week} theme=" ld-theme" height={380}>
+    <Screen label={"Sample pool - real scores, Week " + week} theme=" ld-theme" height={height}>
       <LastDigitBoardTab state={state} myTeam={state.teams[0]} data={data} onSeeSchedule={noop} initialWeek={week} />
     </Screen>
   );

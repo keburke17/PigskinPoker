@@ -20,6 +20,7 @@ import {
 import { dayBefore, lineupWords, untilReset } from "../src/champ/board.js";
 import { DOUBTS, checkUsername, usernameDoubt, usernameKey } from "../src/champ/username.js";
 import { TrophyCase } from "../src/components/offseason.jsx";
+import { SAMPLE_HAND } from "../src/champ/sampleHand.js";
 import { BeatTheChamp, ChampCard, boardWords, champBestLine } from "../src/components/beatChamp.jsx";
 import { LandingScreen } from "../src/components/LandingScreen.jsx";
 
@@ -264,6 +265,15 @@ describe("what the device remembers", () => {
     expect(draw()).not.toContain("I understand");
   });
 
+  it("pictures a real hand on the homepage, copied right, with no points in it", () => {
+    for (const c of [...SAMPLE_HAND.mine, ...SAMPLE_HAND.champ]) {
+      expect(pool.cards[c.id]).toMatchObject(c);
+      expect(c.pts).toBeUndefined();
+    }
+    const html = renderToStaticMarkup(React.createElement(ChampCard, { onPlay: () => {}, picture: true }));
+    expect(html).toContain("Tom Brady");
+  });
+
   it("puts your best on the homepage card once you have played", () => {
     const draw = () => renderToStaticMarkup(React.createElement(ChampCard, { onPlay: () => {} }));
     expect(draw()).not.toContain("Your best");
@@ -279,13 +289,13 @@ describe("the homepage", () => {
   it("offers it first to a visitor, with no sign-in", () => {
     const html = draw(null);
     expect(html).toContain('aria-label="Play Beat the Champ"');
-    expect(html.indexOf("Beat the Champ")).toBeLessThan(html.indexOf("Sign In / Create Account"));
+    expect(html.indexOf("Beat the Champ")).toBeLessThan(html.indexOf("Grab Bag"));
   });
 
   it("puts it under your own leagues once you are signed in", () => {
     const html = draw({ email: "scott@example.com" });
     expect(html.indexOf("My Leagues")).toBeLessThan(html.indexOf("Beat the Champ"));
-    expect(html.indexOf("Beat the Champ")).toBeLessThan(html.indexOf("Start a Game"));
+    expect(html.indexOf("Beat the Champ")).toBeLessThan(html.indexOf("More games"));
   });
 });
 

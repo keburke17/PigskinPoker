@@ -17,7 +17,9 @@
  *   /beat-the-champ/leaderboard            its daily leaderboard
  *   /beat-the-champ/leaderboard/<handId>   the same, from the sign-in email: the hand to post
  *
- * That is six shapes and no nesting. `/admin` sits outside `/l/` deliberately: the head
+ *   /notify                  "email me when leagues open", from its sign-in email
+ *
+ * That is seven shapes and no nesting. `/admin` sits outside `/l/` deliberately: the head
  * coaches are one list shared by every league, so hanging it off a league id would be a
  * lie about what it edits. It is a route rather than a tab for the same reason, even
  * though the app draws a nav pill for it. A router that also does data loading, lazy routes
@@ -68,6 +70,8 @@ export function parsePath(pathname) {
     return parts[2] ? { name: "champ", view: "board", hand: parts[2] } : { name: "champ", view: "board" };
   }
 
+  if (parts[0] === "notify") return { name: "notify" };
+
   if (parts[0] === "join") {
     // The code may legitimately be absent - /join is still the redeem screen, just with
     // an empty box.
@@ -94,6 +98,7 @@ export function buildPath(route) {
     return "/admin";
   }
   if (route.name === "champ") return "/beat-the-champ" + (route.view === "board" ? "/leaderboard" + (route.hand ? "/" + encodeURIComponent(route.hand) : "") : "");
+  if (route.name === "notify") return "/notify";
   if (route.name === "join") return route.code ? "/join/" + encodeURIComponent(route.code) : "/join";
   if (route.name === "league") {
     const tab = route.tab && route.tab !== DEFAULT_TAB ? "/" + route.tab : "";

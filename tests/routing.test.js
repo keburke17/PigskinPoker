@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { pageOfRoute } from "../src/storage/traffic.js";
 import { DEFAULT_TAB, TABS, buildPath, parsePath } from "../src/routing/index.js";
 
 describe("parsePath", () => {
@@ -39,6 +40,12 @@ describe("parsePath", () => {
     for (const r of [{ name: "admin", section: "champ" }, { name: "champ", view: "board" }, { name: "champ", view: "board", hand: "abc-123" }]) {
       expect(parsePath(buildPath(r))).toEqual(r);
     }
+  });
+
+  it("reads the leagues-open sign-up, which is counted as the homepage", () => {
+    expect(parsePath("/notify")).toEqual({ name: "notify" });
+    expect(buildPath({ name: "notify" })).toBe("/notify");
+    expect(pageOfRoute({ name: "notify" })).toBe("home");
   });
 
   it("reads the site-admin screen, which is not inside a league", () => {

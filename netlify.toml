@@ -192,6 +192,13 @@
   to = "/.netlify/functions/api"
   status = 200
 
+# Invite links: the same app, with its own words for the preview a text message shows
+# (invitePage in vite.config.js). Above the fallback, which would hand it the homepage's.
+[[redirects]]
+  from = "/join/*"
+  to = "/join.html"
+  status = 200
+
 # SPA fallback - the app has no router yet (P6), but this is correct either way.
 [[redirects]]
   from = "/*"
