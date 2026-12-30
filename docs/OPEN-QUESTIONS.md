@@ -3874,8 +3874,8 @@ leaving free agents.
     With managers giving up their weakest player and blocking their best, 99% of steals
     worked with 12 teams, 98% with 8, 94% with 4 and 92% with 2.
 
-**The Super Bowl: Block and Steal, like for like. [PROPOSED 2026-12-30, Scott to confirm in
-the tryout.]** With two teams left the ordinary steal breaks: both going for an RB means both
+**The Super Bowl: Block and Steal, 1 for 1. [ANSWERED 2026-12-30 by Scott: "i like the swap
+1 for 1".]** With two teams left the ordinary steal breaks: both going for an RB means both
 fail, and a lucky one could leave a team holding both RB1s. A draft from ranked lists was
 offered and he turned it down: "everyone is used to getting a deal and selecting a scheme".
 
@@ -3886,6 +3886,13 @@ offered and he turned it down: "everyone is used to getting a deal and selecting
 - Each names **one Block, a first-choice steal and a second**, three different spots. A Block
   can only stop one of the two, so a steal never fails.
 - **Both landing on the same spot is one trade, not two**: each wanted the other's man.
+
+**It has to be said in the app, more than once** (Scott): "otherwise they will be confused as to
+why they are trying to steal a player and having to give up a star in return". Short and
+plain, in four places: the rules shown when the league starts, the conference results, the
+final's scheme picker, and the final's scheme results. The words in the tryout: "Super Bowl
+steals are 1 for 1. There are only two NFL teams left, so you trade the same spot. Want their
+WR1? You give up yours." The picker also spells out each trade: who you get and who they get.
 
 Every legal pair of choices was tried (44,100): nobody lost a blocked player and the rosters
 stayed the same shape every time.
