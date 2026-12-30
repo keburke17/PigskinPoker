@@ -21,6 +21,8 @@
  * tests/weekMoves.test.js pins each template against the engine's real output.
  */
 
+import { getPlayer, isNflPlayoffs } from "../engine/index.js";
+
 /* Kept here rather than imported from activity.jsx, which imports this file. */
 function periodEntries(log, period) {
   if (!period) return [];
@@ -127,6 +129,7 @@ function blankTeam(team) {
  */
 export function weekMoves(state, period) {
   const p = period || (state && state.currentPeriod);
+  if (isNflPlayoffs(state)) return playoffMoves(state, p);
   const teams = (state && state.teams) || [];
   const byName = new Map(teams.map((t) => [t.name, blankTeam(t)]));
   const names = teams.map((t) => t.name);
@@ -171,6 +174,46 @@ export function weekMoves(state, period) {
   });
 
   return { any, teams: teams.map((t) => byName.get(t.name)), unread };
+}
+
+/* Grab Bag - Playoffs (OQ-55): a team plays a Block AND a Steal, and a steal is a trade.
+ * The league keeps what every scheme did (`scheme_moves`), so nothing is read back out of
+ * a sentence here. `tag` is the word on the line where the usual one would be wrong. */
+function playoffMoves(state, period) {
+  const teams = state.teams.map(blankTeam);
+  const byId = new Map(teams.map((t) => [t.teamId, t]));
+  const entry = ((state._meta && state._meta.chatLog) || []).find((e) => period && e.type === period.type && e.number === period.number);
+  const moves = (entry && entry.moves) || [];
+  const nameOf = (id) => (getPlayer(state, id) || {}).name || "A player";
+  /* A quarterback or tight end dealt with his backup brings him along. */
+  const past = ((state._meta && state._meta.pastPeriods) || []).find((x) => period && x.type === period.type && x.number === period.number);
+  const deal = (past && past.playoffDeal) || ((period && state.currentPeriod.number === period.number) ? state._meta.playoffDeal : null);
+  const plus = (at) => (deal && deal.packages && (at === "QB" || at === "TE") ? " + backup" : "");
+  moves.forEach((m) => {
+    const mine = byId.get(m.teamId);
+    if (!mine) return;
+    const at = m.position;
+    if (m.type === "block") {
+      if (!mine.scheme) mine.scheme = "block";
+      mine.lines.push({ kind: "block", player: nameOf(m.playerId), plus: plus(at), position: at, note: "blocked - could not be stolen" });
+      return;
+    }
+    if (m.skipped) {
+      mine.scheme = "steal-failed";
+      mine.lines.push({ kind: "none", player: "No " + at + " to steal", position: at, note: "nobody was left to take - roster unchanged" });
+      return;
+    }
+    const other = byId.get(m.fromTeamId);
+    const them = other ? other.teamName : "another team";
+    mine.scheme = "steal";
+    mine.lines.push({ kind: "add", player: nameOf(m.gotId), plus: plus(at), position: at, note: "stolen from " + them + (m.second ? " - second choice, their " + m.blockedSpot + " was blocked" : m.same ? " - you both picked " + m.spot + ", so one trade" : "") });
+    mine.lines.push({ kind: "drop", tag: "GAVE", player: nameOf(m.playerId), plus: plus(at), position: at, note: "traded to " + them });
+    if (!other || m.same) return;
+    other.hit = true;
+    other.lines.push({ kind: "stolen", player: nameOf(m.gotId), plus: plus(at), position: at, note: "stolen by " + mine.teamName });
+    other.lines.push({ kind: "add", tag: "GOT", player: nameOf(m.playerId), plus: plus(at), position: at, note: "from " + mine.teamName + " in the trade" });
+  });
+  return { any: moves.length > 0, teams, unread: [] };
 }
 
 /** The ticket's headline for one team's week. */

@@ -26,6 +26,7 @@
  */
 
 import { kickoffAt, kickoffsFor } from "./lineupLock.js";
+import { ROUND_CLOCK, isNflPlayoffs } from "./nflPlayoffs.js";
 
 /**
  * The two deadlines, in the league's own local time. 0 = Sunday, hour is 0-23.
@@ -125,6 +126,7 @@ export function schemeDeadlineFor({ kickoffs, tz = "America/New_York", dealtAt =
 
 /** The deadline for the week a hydrated league is on. */
 export function schemeDeadlineOf(state) {
+  if (isNflPlayoffs(state)) return ROUND_CLOCK.schemes;
   return schemeDeadlineFor({
     kickoffs: kickoffsFor(state),
     tz: leagueTimeZone(state),
@@ -137,6 +139,7 @@ export function schemeDeadlineOf(state) {
  * deadline is, so nobody discovers the early close by losing their scheme.
  */
 export function wednesdayDeadlineNote(state) {
+  if (isNflPlayoffs(state)) return null;
   if (!hasWednesdayGame(kickoffsFor(state), leagueTimeZone(state))) return null;
   const d = schemeDeadlineOf(state);
   return d.weekday === WEDNESDAY_SCHEME_DEADLINE.weekday
@@ -227,10 +230,16 @@ export function schemeDeadlineWords(state, at = Date.now()) {
  * its own banner, not by rewriting the rules for that week.
  */
 export function standardSchemeDeadlineWords(state, at = Date.now()) {
-  return describeDeadline(CYCLE_DEADLINES.schemes) + " " + zoneLabel(leagueTimeZone(state), at);
+  return describeDeadline(isNflPlayoffs(state) ? ROUND_CLOCK.schemes : CYCLE_DEADLINES.schemes) + " " + zoneLabel(leagueTimeZone(state), at);
 }
 
 /** The same, for the Tuesday morning finalize-and-deal. */
 export function advanceDeadlineWords(state, at = Date.now()) {
   return describeDeadline(CYCLE_DEADLINES.advance) + " " + zoneLabel(leagueTimeZone(state), at);
+}
+
+/** When the next rosters are dealt: Friday morning in a playoffs league, and the same
+ * Tuesday morning the last week is scored everywhere else. */
+export function dealDeadlineWords(state, at = Date.now()) {
+  return describeDeadline(isNflPlayoffs(state) ? ROUND_CLOCK.deal : CYCLE_DEADLINES.advance) + " " + zoneLabel(leagueTimeZone(state), at);
 }

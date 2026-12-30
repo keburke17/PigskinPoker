@@ -12,7 +12,7 @@
  * status line rather than a wrong one.
  */
 
-import { describeDeadline, schemeDeadlineFor, zoneLabel } from "../engine/index.js";
+import { ROUND_CLOCK, describeDeadline, playoffRoundName, schemeDeadlineFor, zoneLabel } from "../engine/index.js";
 import { CP } from "../engine/constants.js";
 
 const SEP = " - ";
@@ -24,12 +24,12 @@ const SEP = " - ";
  * line, and the site's own name (Pigskin Poker) may change separately. It was Fresh
  * Twelve for a day (2026-12-15) and came back to Grab Bag on 2026-12-16 (Scott). */
 export const GAME_FAMILY = "Grab Bag";
-const GAME_LENGTH = { season: "Full Season", table: "Weekly" };
+const GAME_LENGTH = { season: "Full Season", table: "Weekly", playoffs: "Playoffs" };
 
 /** The game's name in two parts - ["Grab Bag", "Weekly"], or ["Last Digit"]. */
 export function gameNameParts(game) {
   if (game === "lastdigit") return ["Last Digit"];
-  return [GAME_FAMILY, GAME_LENGTH[game === "table" ? "table" : "season"]];
+  return [GAME_FAMILY, GAME_LENGTH[game] || GAME_LENGTH.season];
 }
 
 /** "Grab Bag . Full Season", "Grab Bag . Weekly" or "Last Digit" - as the cards name it. */
@@ -57,7 +57,7 @@ export function leagueSubtitle(league) {
  * rule that does not exist (the email says the same thing, server/notifyFacts.js).
  */
 export function leagueStatus(league, now = Date.now()) {
-  /* OQ-48: closed for the off-season, two weeks after the Super Bowl. A commissioner's
+  /* OQ-48: closed for the off-season, two weeks after the season ends. A commissioner's
    * row carries Renew underneath while renewal is open (June 1 to its deadline). */
   if (league.closed) {
     return "Off-season - see you next season";
@@ -73,7 +73,9 @@ export function leagueStatus(league, now = Date.now()) {
 
   const table = league.game === "table";
   const when =
-    p.type === "playoff"
+    league.game === "playoffs"
+      ? playoffRoundName(p.number)
+      : p.type === "playoff"
       ? "Playoffs round " + p.number
       : "Week " + (table && Number.isInteger(p.nflWeek) ? p.nflWeek : p.number);
 
@@ -85,7 +87,7 @@ export function leagueStatus(league, now = Date.now()) {
     case "dealt":
       what = league.autoProcessSchemes
         ? "Schemes due " +
-          describeDeadline(schemeDeadlineFor({ kickoffs: p.kickoffs, tz: league.tz || "America/New_York", dealtAt: p.dealtAt })) +
+          describeDeadline(league.game === "playoffs" ? ROUND_CLOCK.schemes : schemeDeadlineFor({ kickoffs: p.kickoffs, tz: league.tz || "America/New_York", dealtAt: p.dealtAt })) +
           " " + zoneLabel(league.tz || "America/New_York", now)
         : "Schemes open";
       break;

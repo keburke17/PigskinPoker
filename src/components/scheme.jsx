@@ -21,6 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   SCHEME_POSITIONS,
   getPlayer,
+  isNflPlayoffs,
   nowStamp,
   periodTitle,
   playerLabel,
@@ -28,6 +29,7 @@ import {
   teamRosterPlayerIds,
 } from "../engine/index.js";
 import { EmptyState } from "./atoms.jsx";
+import { PlayoffSchemeForm } from "./nflPlayoffs.jsx";
 
 export function eligibleBenchForSlot(state, team, slot) {
   return team.roster.bench
@@ -35,7 +37,12 @@ export function eligibleBenchForSlot(state, team, slot) {
     .filter((b) => b.player && slotAcceptsPosition(slot, b.player.position));
 }
 
-export function SchemeForm({ state, team, onSubmit, disabled, disabledReason }) {
+/* Grab Bag - Playoffs plays a Block and a Steal together, on a form of its own (OQ-55). */
+export function SchemeForm(props) {
+  return isNflPlayoffs(props.state) ? <PlayoffSchemeForm {...props} /> : <OneSchemeForm {...props} />;
+}
+
+function OneSchemeForm({ state, team, onSubmit, disabled, disabledReason }) {
   const existing = state.schemes[team.id];
   const [type, setType] = useState(existing ? existing.type : "noaction");
   const [position, setPosition] = useState(existing ? existing.position : "");

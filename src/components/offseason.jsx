@@ -21,8 +21,8 @@ import { lineupWords } from "../champ/board.js";
 import { placeWord } from "../engine/index.js";
 import { FAVORITE_TEAMS } from "../storage/profile.js";
 
-const GAME_TAG = { season: "SEASON", table: "WEEKLY", lastdigit: "LAST DIGIT" };
-const GAME_ACCENT = { season: "orange", table: "blue", lastdigit: "scarlet" };
+const GAME_TAG = { season: "SEASON", table: "WEEKLY", lastdigit: "LAST DIGIT", playoffs: "PLAYOFFS" };
+const GAME_ACCENT = { season: "orange", table: "blue", lastdigit: "scarlet", playoffs: "violet" };
 
 /* ------------------------------------------------------------ player card -- */
 
@@ -101,7 +101,7 @@ export function trophyLine(t) {
   return null;
 }
 
-export function TrophyCase({ trophies = [], stats = null, champ = null, withTitles = true, empty = "No finished seasons yet - a season's finish lands here two weeks after the Super Bowl." }) {
+export function TrophyCase({ trophies = [], stats = null, champ = null, withTitles = true, empty = "No finished seasons yet - a season's finish lands here two weeks after the championship game." }) {
   return (
     <div className="pp-settings-section">
       <TrophyStats stats={stats} withTitles={withTitles} />

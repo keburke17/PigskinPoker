@@ -7,14 +7,21 @@
  * ticking so that happens at kickoff rather than at the next reload.
  */
 
-import { LINEUP_LOCK, lineupLockMode, teamPeriodScore } from "../engine/index.js";
+import { LINEUP_LOCK, isNflPlayoffs, lineupLockMode, teamPeriodScore } from "../engine/index.js";
 import { SchemeStatus } from "./atoms.jsx";
 import { LineupEditor } from "./lineup.jsx";
 import { SchemeForm } from "./scheme.jsx";
+import { KnockedOutCard, NextRoundCard, mySeasonState } from "./nflPlayoffs.jsx";
 import { YourSeasonCard } from "./playoffs.jsx";
 import { SchemeBox, schemesOpenFor } from "./schemeTicket.jsx";
 
 export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, onGoTo, onFinalStandings }) {
+  /* Grab Bag - Playoffs (OQ-55): out is out, and between rounds there is nothing to set. */
+  if (isNflPlayoffs(state)) {
+    const s = mySeasonState(state, team);
+    if (s && s.kind !== "in") return <><KnockedOutCard state={state} team={team} /><p className="pp-sub" style={{ marginTop: 8 }}>Your rosters from every round are on the Rosters tab.</p></>;
+    if (state.currentPeriod.phase === "pre-deal") return <NextRoundCard state={state} team={team} />;
+  }
   /* Once the champion is crowned the season is over and nothing more is dealt (Scott,
    * 2026-12-14), so there is no lineup to set and no scheme to pick - just your season. */
   if (state.playoffConfig && state.playoffConfig.completed) {

@@ -28,6 +28,7 @@ import { previewVisitorId } from "./storage/previews.js";
 import { pageOfRoute, sourceOf } from "./storage/traffic.js";
 import { useLeague } from "./hooks/useLeague.js";
 import {
+  isNflPlayoffs,
   ICON,
   hostTitle,
   isLastDigit,
@@ -35,6 +36,7 @@ import {
   leagueTimeZone,
   withLiveStats,
 } from "./engine/index.js";
+import { OneForOneNote, championshipAhead } from "./components/nflPlayoffs.jsx";
 import { EmptyState, ErrorBanner } from "./components/atoms.jsx";
 import { LoginScreen } from "./components/LoginScreen.jsx";
 import { LeagueHomeTab } from "./components/LeagueHomeTab.jsx";
@@ -618,6 +620,7 @@ export default function App() {
    * Playoffs button with a nominated NFL week, and finalize seeds the bracket when it
    * arrives - so this writes the rule and nothing starts. The values were already
    * validated by the engine's savePlayoffSettings before they got here. */
+  const onSavePlayoffsFormat = (format) => ops.setPlayoffsFormat(format);
   const onSavePlayoffSettings = (settings) => ops.setPlayoffSettings(settings);
 
   /* Deleting the league, OQ-18. NOT an ops.mutate() like its neighbours above, and it
@@ -1198,7 +1201,7 @@ export default function App() {
             badgeRow={lastDigit ? (
               <div className="pp-track"><div className="pp-track-line"><span className="pp-track-left"><span className="pp-mode-badge">Last Digit</span></span></div></div>
             ) : <LeagueTracker state={state} badge={<ModeBadge state={state} />} />}
-            below={lastDigit || table ? null : <PlayoffBanner state={state} />}
+            below={lastDigit || table || isNflPlayoffs(state) ? null : <PlayoffBanner state={state} />}
             leagues={myLeagues}
             currentLeagueId={routeLeagueId}
             onSwitchLeague={onOpenLeague}
@@ -1275,6 +1278,9 @@ export default function App() {
               <span><strong>{wedBanner.headline}</strong> {wedBanner.detail}</span>
             </div>
           ) : null}
+          {/* OQ-55: the Championship's 1-for-1 rule on every tab until its schemes run. My
+            * Team's picker, and the card between rounds, carry it themselves. */}
+          {championshipAhead(state) && !["myteam", "results", "home"].includes(tab) ? <OneForOneNote style={{ marginBottom: 12 }} /> : null}
           {/* Your scheme on every tab until it processes, and on My Team and Rosters a small
             * line saying what it did (Scott, 2026-10-16). The Week screen carries the full
             * answer in Around the league, so the strip is left off it on purpose. See
@@ -1329,6 +1335,7 @@ export default function App() {
               
               onSaveScoring={onSaveScoring}
               onSavePlayoffSettings={onSavePlayoffSettings}
+              onSavePlayoffsFormat={onSavePlayoffsFormat}
               onSaveStandingsLadder={onSaveStandingsLadder}
               onDeleteLeague={onDeleteLeague}
             />

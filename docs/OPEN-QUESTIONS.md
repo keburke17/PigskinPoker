@@ -3816,7 +3816,7 @@ stored: what the screen opens on is read from the week's phase (`src/components/
 so a Wednesday-game week moves on when ITS schemes run. A playing count needs the live feed;
 without it a started game is only "no longer left". Tests in `tests/weekView.test.js`.
 
-### OQ-55. A playoff game, played on the NFL playoffs. **[RULES ANSWERED 2026-12-24 by Scott; NOT BUILT]**
+### OQ-55. A playoff game, played on the NFL playoffs. **[ANSWERED 2026-12-24 to 2026-12-30 by Scott; BUILT 2026-12-30]**
 
 **How it came up.** Scott: other fantasy sites run "an entire new season using the teams in
 playoffs". This is a game of its own, separate from Full Season and Weekly, played the same
@@ -3825,8 +3825,9 @@ way: a deal, schemes, lineups, scoring. Nothing in the other games changes. He w
 
 **The week**
 
-1. **Rosters are dealt Friday morning and schemes run Saturday morning.** The exact times
-   are still to set.
+1. **Rosters are dealt Friday morning and schemes run Saturday morning.** The times
+   are Claude's, not yet Scott's: dealt **6am Friday**, schemes **3am Saturday**, scored **6am
+   Tuesday**, in the league's own time zone.
 2. **Only NFL teams with a game that round are dealt.** Byes and knocked-out teams are not.
 3. **Fresh rosters every round.** Players lock at their own kickoff, as now.
 
@@ -3874,7 +3875,7 @@ leaving free agents.
     With managers giving up their weakest player and blocking their best, 99% of steals
     worked with 12 teams, 98% with 8, 94% with 4 and 92% with 2.
 
-**The Super Bowl: Block and Steal, 1 for 1. [ANSWERED 2026-12-30 by Scott: "i like the swap
+**The Championship: Block and Steal, 1 for 1. [ANSWERED 2026-12-30 by Scott: "i like the swap
 1 for 1".]** With two teams left the ordinary steal breaks: both going for an RB means both
 fail, and a lucky one could leave a team holding both RB1s. A draft from ranked lists was
 offered and he turned it down: "everyone is used to getting a deal and selecting a scheme".
@@ -3890,7 +3891,7 @@ offered and he turned it down: "everyone is used to getting a deal and selecting
 **It has to be said in the app, more than once** (Scott): "otherwise they will be confused as to
 why they are trying to steal a player and having to give up a star in return". Short and
 plain, in four places: the rules shown when the league starts, the conference results, the
-final's scheme picker, and the final's scheme results. The words in the tryout: "Super Bowl
+final's scheme picker, and the final's scheme results. The words in the tryout: "Championship
 steals are 1 for 1. There are only two NFL teams left, so you trade the same spot. Want their
 WR1? You give up yours." The picker also spells out each trade: who you get and who they get.
 
@@ -3899,7 +3900,7 @@ stayed the same shape every time.
 
 **Who goes home**
 
-| Teams at the start | Wild card | Divisional | Conference | Super Bowl |
+| Teams at the start | Wild card | Divisional | Conference | Championship |
 |---|---|---|---|---|
 | 9 to 12 | cut to 8 | cut to 4 | cut to 2 | champion |
 | 5 to 8 | nobody | cut to 4 | cut to 2 | champion |
@@ -3923,9 +3924,15 @@ sends nobody home adds to the next one.
     After rounds that add up, the tiebreakers add up too.
 20. **Steals keep the 3-to-1 lean** toward an NFL team's top healthy WR and RB. Everybody
     steals and everybody blocks, so it evens out.
-21. **It is called Grab Bag - Playoffs.**
+21. **It is called Grab Bag - Playoffs, and the last round is the Championship** (Scott,
+    2026-12-30, asking "can i even use the name superbowl": "yes use championship"). No
+    screen says "Super Bowl", no league logo is used, and "NFL" is never part of the game's
+    name. `tests/nflPlayoffsScreens.test.js` reads every screen for it.
+22. **Two details that follow the other games, not asked for by name:** a TE may still be
+    moved into the FLEX (OQ-33), and stat corrections run until Thursday 3am (OQ-45) and may
+    change who went through.
 
-**What building it needs, for Kyle.** A migration, so a `db:push` before it can open: a new
+**What it needs from Kyle: one `db:push`**, `20261230000000_nfl_playoffs.sql`. As planned: a migration, so a `db:push` before it can open: a new
 `leagues.mode`; room for two schemes per team in a period (the engine holds one,
 `state.schemes[teamId]`); and `nfl_week` is capped at 18 on several tables. The stats,
 schedule and injury readers in `server/feed/nflverse.js` skip postseason rows on purpose.

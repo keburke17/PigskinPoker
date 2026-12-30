@@ -95,6 +95,16 @@ export const NFL_TEAM_NAMES = [...new Set(Object.values(NFL_TEAMS))].sort();
  * in a league: 192 from here plus the 32 coaches nobody but him touches. */
 export const POOL_DEPTH = { QB: 1, RB: 2, WR: 2, TE: 1 };
 
+/* Grab Bag - Playoffs (OQ-55) deals each team's QB and TE with a backup, and the next
+ * healthy man moves up when somebody on the injury report is out - so its pool is deeper
+ * than anything it deals. */
+export const PLAYOFFS_POOL_DEPTH = { QB: 3, RB: 5, WR: 6, TE: 3 };
+
+/* The regular season and the playoffs. nflverse numbers the playoffs straight on - weeks
+ * 19 to 22 - so the two never share a week number; only the PRESEASON does, and its rows
+ * are never wanted. */
+const COUNTS = (seasonType) => !seasonType || seasonType === "REG" || seasonType === "POST";
+
 /* nflverse roster status -> the pool status the game already understands.
  *
  * `status` is the NFL's own roster designation, not an injury report: ACT is the active
@@ -535,7 +545,7 @@ export function coachesFromGames(rows, season) {
  *
  * HEAD COACHES ARE NOT PRODUCED HERE. They are the commissioner's, see GAMES_URL above.
  */
-export function buildPool({ depthPlayers, rosterStatus }) {
+export function buildPool({ depthPlayers, rosterStatus, depth: depths = POOL_DEPTH }) {
   const wanted = [];
   const gaps = [];
   const sidelined = [];
@@ -549,7 +559,7 @@ export function buildPool({ depthPlayers, rosterStatus }) {
 
   const teams = NFL_TEAM_NAMES;
   for (const team of teams) {
-    for (const [position, depth] of Object.entries(POOL_DEPTH)) {
+    for (const [position, depth] of Object.entries(depths)) {
       const list = (byTeamPos.get(team + "|" + position) || [])
         .slice()
         .sort((a, b) => a.depthRank - b.depthRank);
@@ -615,8 +625,8 @@ const statNum = (v) => {
 /** One CSV row as a stat line, or null when it is not one this project scores. */
 function statLineFrom(r, wanted) {
   if (wanted !== null && String(r.week) !== wanted) return null;
-  // Preseason and postseason both carry week numbers that collide with the regular one.
-  if (r.season_type && r.season_type !== "REG") return null;
+  // The preseason carries week numbers that collide with the regular season's.
+  if (!COUNTS(r.season_type)) return null;
   if (!r.player_id) return null;
   return {
     gsis: r.player_id,
@@ -700,10 +710,9 @@ export async function fetchWeeklyStats({ season, week, fetchImpl = fetch } = {})
     onEnough: () => controller && controller.abort(),
     onRow: (row) => {
       const w = Number(row.week);
-      /* Ordered ascending, so a REGULAR-SEASON week beyond the one wanted means the
-       * rest of the file is no use. Postseason rows repeat low week numbers under a
-       * different season_type, which is why the check is not on `week` alone. */
-      if ((!row.season_type || row.season_type === "REG") && Number.isFinite(w) && w > wanted) {
+      /* Ordered ascending, so a week beyond the one wanted means the rest of the file is
+       * no use. */
+      if (COUNTS(row.season_type) && Number.isFinite(w) && w > wanted) {
         return true;
       }
       const line = statLineFrom(row, asWeek);
@@ -751,7 +760,7 @@ export async function fetchSeasonStats({ season, throughWeek, fetchImpl = fetch 
     onEnough: () => controller && controller.abort(),
     onRow: (row) => {
       const w = Number(row.week);
-      if ((!row.season_type || row.season_type === "REG") && Number.isFinite(w) && w > last) {
+      if (COUNTS(row.season_type) && Number.isFinite(w) && w > last) {
         return true;
       }
       const line = statLineFrom(row, null);
@@ -1057,9 +1066,7 @@ export function parseInjuries(text, { weeks = null } = {}) {
   const out = [];
   for (const r of parseCsv(text)) {
     if (!POSITIONS_WANTED.has(r.position)) continue;
-    /* Regular season only. The playoffs reuse week numbers under another season_type,
-     * and this league's weeks are 1-18. */
-    if (r.season_type && r.season_type !== "REG") continue;
+    if (!COUNTS(r.season_type)) continue;
     const week = Number(r.week);
     if (!Number.isFinite(week) || (wanted && !wanted.has(week))) continue;
     out.push({

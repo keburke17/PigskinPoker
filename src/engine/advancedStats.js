@@ -28,6 +28,7 @@ import { STARTER_SLOTS } from "./constants.js";
 import { periodLabel } from "./helpers.js";
 import { computeStarterPoints, roundPoints } from "./scoring.js";
 import { isTable } from "./table.js";
+import { isNflPlayoffs } from "./nflPlayoffs.js";
 import { abbrFor } from "./nflTeams.js";
 
 const POSITIONS = ["QB", "RB", "WR", "TE"];
@@ -44,7 +45,7 @@ export function ordinal(n) {
 
 /** Does this league get the tab? Season leagues only - a Weekly league has a Leaderboard. */
 export function hasAdvancedStats(state) {
-  return !!state && !isTable(state);
+  return !!state && !isTable(state) && !isNflPlayoffs(state);
 }
 
 /* The scored regular-season weeks, oldest first, each with everything this file reads.

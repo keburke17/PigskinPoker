@@ -61,6 +61,8 @@ export function createDefaultState() {
  */
 export function isSeasonOpening(state) {
   const p = state && state.currentPeriod;
+  /* Grab Bag - Playoffs opens on its first round, not on a week (OQ-55). */
+  if (p && state._meta && state._meta.mode === "playoffs") return p.number === 1 && p.phase === "pre-deal";
   return !!p && p.type === "week" && p.phase === "pre-deal" && ((state.weeklyResults || []).length === 0);
 }
 

@@ -5,7 +5,7 @@
  * reaches the browser bundle - tests/bundle.test.js).
  */
 
-export const GAME_LABEL = { season: "Full Season", table: "Weekly", lastdigit: "Last Digit" };
+export const GAME_LABEL = { season: "Full Season", table: "Weekly", lastdigit: "Last Digit", playoffs: "Playoffs" };
 
 const PHASE_WORDS = {
   "pre-deal": "not dealt",
@@ -18,7 +18,7 @@ const PHASE_WORDS = {
 /** "Week 12 - dealt, schemes open", "Playoff round 2 - finished", or "No week yet". */
 export function weekWords(week) {
   if (!week) return "No week yet";
-  const name = week.type === "playoff" ? "Playoff round " + week.number : "Week " + week.number;
+  const name = week.name ? week.name : week.type === "playoff" ? "Playoff round " + week.number : "Week " + week.number;
   return name + " - " + (PHASE_WORDS[week.phase] ?? week.phase);
 }
 

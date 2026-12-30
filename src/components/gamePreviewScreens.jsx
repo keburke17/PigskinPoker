@@ -23,9 +23,11 @@
  */
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { emptyCumulative, generatePlayerPool, rankTeamsWithTiebreak, seasonStandingsRows, teamPeriodScore } from "../engine/index.js";
+import { emptyCumulative, generatePlayerPool, pickableUnits, rankTeamsWithTiebreak, seasonStandingsRows, seededRng, teamPeriodScore } from "../engine/index.js";
 import { createPreviewLeague } from "../preview/previewLeague.js";
+import { deal, finish, newLeague, playGames, runSchemes } from "../preview/playoffsLeague.js";
 import { SAMPLE_ROWS } from "../preview/sampleRows.js";
+import { PlayoffsTablePanel } from "./nflPlayoffs.jsx";
 import { LineupEditor } from "./lineup.jsx";
 import { SchemeForm } from "./scheme.jsx";
 import { SchemeBox } from "./schemeTicket.jsx";
@@ -157,6 +159,44 @@ export function ScoreScreen({ height }) {
 export function WeekScreen({ height }) {
   const { scored, scoredWeek } = useMemo(sampleLeague, []);
   return <Screen height={height} label={"Sample league - Week " + scoredWeek + " scores"}><ScoreboardTab state={scored} myTeam={scored.teams[ME]} onSeeAllActivity={noop} onGoTo={noop} view={{ tab: "score" }} onView={noop} /></Screen>;
+}
+
+/* Grab Bag - Playoffs (OQ-55): its own sample league, stepped by the real engine through
+ * Wild Card and Divisional, so the ladder has somebody out and somebody still in. */
+let playoffs = null;
+function samplePlayoffs() {
+  if (playoffs) return playoffs;
+  const rng = seededRng(PLAYOFFS_SEED);
+  const dealt = deal(newLeague([8, 6, 4, 2, 1], rng), rng);
+  const me = dealt.teams[ME];
+  const at = (spot) => pickableUnits(dealt, me.roster).find((u) => u.spot === spot).id;
+  const picked = { ...dealt, schemes: { [me.id]: { type: "double", playerId: at("WR1"), stealPlayerId: at("RB2"), submittedAt: "2027-01-15T15:00:00.000Z" } } };
+  const round = (s) => finish(playGames(runSchemes(s, rng), rng), rng);
+  const later = round(deal(round(picked), rng));
+  playoffs = { dealt, picked, me, later };
+  return playoffs;
+}
+const PLAYOFFS_SEED = 11;
+
+export function PlayoffDealScreen({ height }) {
+  const { dealt, me } = useMemo(samplePlayoffs, []);
+  return <Screen height={height} label="Sample league - Wild Card, just dealt"><MyTeamCard state={dealt} team={me} /></Screen>;
+}
+
+export function PlayoffSchemeScreen({ height }) {
+  const { picked, me } = useMemo(samplePlayoffs, []);
+  return (
+    <Screen height={height} label="Sample league - Block and Steal">
+      <SchemeBox state={picked} team={me}>
+        <SchemeForm state={picked} team={me} onSubmit={noop} disabled={false} disabledReason={null} />
+      </SchemeBox>
+    </Screen>
+  );
+}
+
+export function PlayoffLadderScreen({ height }) {
+  const { later, me } = useMemo(samplePlayoffs, []);
+  return <Screen height={height} label="Sample league - after Divisional"><div className="pp-card"><PlayoffsTablePanel state={later} myTeam={me} /></div></Screen>;
 }
 
 export function StandingsScreen({ height }) {

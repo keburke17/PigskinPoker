@@ -55,8 +55,12 @@ import { deepClone, nowStamp, periodLabel, shuffle, uid } from "./helpers.js";
 import { allRosteredPlayerIds, getPlayer, slotForPlayer } from "./state.js";
 import { POSITIONS } from "./constants.js";
 import { pickWeighted } from "./deal.js";
+import { isNflPlayoffs } from "./nflPlayoffs.js";
+import { processPlayoffSchemes } from "./nflPlayoffsSchemes.js";
 
 export function processSchemes(state, rng = defaultRng) {
+  /* A Block and a Steal each, and no Redraw, in Grab Bag - Playoffs (OQ-55). */
+  if (isNflPlayoffs(state)) return processPlayoffSchemes(state, rng);
   const next = deepClone(state);
   const activity = [];
   const teams = next.teams;

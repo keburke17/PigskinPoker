@@ -29,6 +29,8 @@
  * is in February 2027, and its renewal is for 2027.
  */
 
+import { NFL_PLAYOFFS } from "../src/engine/nflPlayoffs.js";
+import { roundDealAt } from "./playoffsClock.js";
 import { instantOf } from "./tz.js";
 import { PUBLIC_START_LAST, SEASON_START_LAST, startDealAt } from "./seasonStart.js";
 
@@ -77,6 +79,7 @@ export function closesAt(seasonYear, weekStarts, tz = SITE_TZ) {
  * schedule cannot say. Full Season and Last Digit: week 10's Tuesday deal. Weekly: the
  * last week a league can start in. */
 export function renewDeadline(mode, weekStarts, tz = SITE_TZ) {
+  if (mode === NFL_PLAYOFFS) return roundDealAt(1, weekStarts, tz);
   const week = mode === "table" ? SEASON_START_LAST : PUBLIC_START_LAST;
   return startDealAt(weekStarts, week, tz);
 }
@@ -106,6 +109,7 @@ export function renewalVerdict({ mode, seasonYear, now, tz = SITE_TZ, weekStarts
       can: false,
       why: mode === "table"
         ? "the " + year + " season has no week left to start in"
+        : mode === NFL_PLAYOFFS ? "the " + year + " Wild Card rosters have gone out"
         : "the last week to renew for " + year + " was Week " + PUBLIC_START_LAST,
       year,
     };
@@ -153,6 +157,8 @@ export const WEEK10_NOTICE_DAYS = 7;
 export function renewalReminderDue({ mode, seasonYear, now, tz = SITE_TZ, weekStarts, nextWeekStarts }) {
   const verdict = renewalVerdict({ mode, seasonYear, now, tz, weekStarts, nextWeekStarts });
   if (!verdict.can) return null;
+  /* A playoffs league is played in January, so only the June email makes sense. */
+  if (mode === NFL_PLAYOFFS) return "renew_open";
   const week1 = startDealAt(nextWeekStarts, 1, tz);
   const week10 = startDealAt(nextWeekStarts, PUBLIC_START_LAST, tz);
   if (mode !== "table" && week10 != null && now >= week10 - WEEK10_NOTICE_DAYS * DAY) return "renew_week10";

@@ -30,6 +30,7 @@ import {
   currentStandingsPointsArray,
   firstKickoff,
   formatKickoff,
+  isNflPlayoffs,
   isTable,
   kickoffsFor,
   lineupLockMode,
@@ -38,6 +39,7 @@ import {
   playoffWeekSpan,
   standardSchemeDeadlineWords as schemeDeadlineWords,
 } from "../engine/index.js";
+import { playoffRules } from "./nflPlayoffs.jsx";
 
 /**
  * Who finishes where, by how far they got - the table in Rules -> Playoffs (Scott's
@@ -124,7 +126,7 @@ export function RulesTab({ state, role, initialOpen }) {
     }
   }
 
-  const quick = [
+  let quick = [
     dealClock
       ? <>Every <strong>{advanceDeadlineWords(state)}</strong> you&apos;re dealt a new <strong>random</strong> 12-man roster.</>
       : <>Every {word} you&apos;re dealt a new <strong>random</strong> 12-man roster.</>,
@@ -142,7 +144,7 @@ export function RulesTab({ state, role, initialOpen }) {
     playoffLine,
   ].filter(Boolean);
 
-  const sections = [
+  let sections = [
     {
       id: "scoring",
       title: "Scoring",
@@ -296,6 +298,17 @@ export function RulesTab({ state, role, initialOpen }) {
       ],
     },
   ].filter(Boolean);
+
+  if (isNflPlayoffs(state)) {
+    const part = (id) => sections.find((s) => s.id === id);
+    const app = part("app");
+    ({ quick, sections } = playoffRules(state, {
+      scoring: part("scoring"),
+      usingApp: { ...app, body: app.body.map((line, i) => (i === 2
+        ? <><strong>Week</strong> is the live scoreboard. <strong>League</strong> has the standings, the activity log - every block and steal - and every stat correction.</>
+        : line)) },
+    }));
+  }
 
   return (
     <div>

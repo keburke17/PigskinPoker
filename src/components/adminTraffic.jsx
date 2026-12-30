@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 
 const NUM = { textAlign: "right", whiteSpace: "nowrap" };
-const GAME = { season: "Full Season", table: "Weekly", lastdigit: "Last Digit" };
+const GAME = { season: "Full Season", table: "Weekly", lastdigit: "Last Digit", playoffs: "Playoffs" };
 
 export function Tile({ label, value, sub }) {
   return (

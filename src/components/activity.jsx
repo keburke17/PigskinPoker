@@ -32,8 +32,9 @@
  * doing one day; it is an engine change and an OQ, not a thing to sneak in here.
  */
 
-import { ICON, abbrFor, isTable, periodTeams, periodWord } from "../engine/index.js";
+import { ICON, abbrFor, isChampionship, isNflPlayoffs, isTable, periodTeams, periodWord } from "../engine/index.js";
 import { moveChip, moveHeadline, weekMoves } from "./weekMoves.js";
+import { OneForOneNote } from "./nflPlayoffs.jsx";
 import { OwnerName, WithOwners } from "./profile.jsx";
 
 /* The chip is the whole point of the redesign: colour tells you which scheme fired
@@ -176,9 +177,9 @@ export function TxLines({ lines, state, compact }) {
         const nfl = l.kind === "none" || l.kind === "empty" ? null : nflTeamOf(state, l.player, l.position);
         return (
           <div key={i} className="pp-tx-row">
-            <span className={"pp-tx-tag pp-tx-" + l.kind}>{TAG[l.kind]}</span>
+            <span className={"pp-tx-tag pp-tx-" + l.kind}>{l.tag || TAG[l.kind]}</span>
             <span className="pp-tx-text">
-              <b>{l.player}</b>
+              <b>{l.player}{l.plus || ""}</b>
               {l.kind !== "none" && l.kind !== "empty" ? <span className="pp-tx-pos">{" " + l.position + (nfl ? " " + nfl : "")}</span> : null}
               <small>{l.note}</small>
             </span>
@@ -224,16 +225,17 @@ export function WeekActivityCard({ state, myTeam, onSeeAll, onOpenTeam = null })
       <div className="pp-card-head">
         <h3 className="pp-h3" style={{ marginBottom: 0 }}>Around the league</h3>
         {onSeeAll ? (
-          <button type="button" className="pp-linkbtn" onClick={onSeeAll}>All weeks {ICON.caretRight}</button>
+          <button type="button" className="pp-linkbtn" onClick={onSeeAll}>All {roundWord}s {ICON.caretRight}</button>
         ) : null}
       </div>
       {!any ? (
         <p className="pp-sub" style={{ margin: 0 }}>
-          Nothing yet this {roundWord}. Every {isTable(state) ? "player" : "team"}&apos;s steals, blocks and redraws appear
+          Nothing yet this {roundWord}. Every {isTable(state) ? "player" : "team"}&apos;s {isNflPlayoffs(state) ? "steals and blocks" : "steals, blocks and redraws"} appear
           here the moment schemes are processed.
         </p>
       ) : (
         <>
+          {isChampionship(state) ? <OneForOneNote style={{ marginBottom: 12 }} /> : null}
           <div className="pp-mtiles">
             {mine ? <MoveTile state={state} tm={mine} mine onOpenTeam={onOpenTeam} /> : null}
             {others.map((tm) => <MoveTile key={tm.teamId} state={state} tm={tm} onOpenTeam={onOpenTeam} />)}

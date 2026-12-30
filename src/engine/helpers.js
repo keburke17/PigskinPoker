@@ -73,6 +73,9 @@ export function emptyCumulative() {
 
 export function periodLabel(period) {
   if (!period) return "";
+  /* A playoffs league's rounds have names - "Wild Card" (nflPlayoffs.js). Nothing else's
+   * periods carry one. */
+  if (period.name) return period.name;
   return (period.type === "playoff" ? "Playoff Round " : "Week ") + period.number;
 }
 

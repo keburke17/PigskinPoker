@@ -22,6 +22,13 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { STARTER_SLOTS, computeStarterPoints, createDefaultState, isSeasonOpening, roundPoints, seasonFinishes, seasonTeamsLocked } from "../src/engine/index.js";
 import { emptyCumulative, uid } from "../src/engine/helpers.js";
 import { DEFAULT_SCORING } from "../src/engine/constants.js";
+import {
+  NFL_PLAYOFFS, PLAYOFFS_MIN_TEAMS, isNflPlayoffs, pickableUnits, playoffFormatProblem,
+  playoffSchemeProblem,
+} from "../src/engine/nflPlayoffs.js";
+import { roundPeriod } from "../src/engine/nflPlayoffsRounds.js";
+import { nflSeasonOf, playoffsCreation, roundDealVerdict } from "./playoffsClock.js";
+import { PLAYOFFS_POOL_DEPTH } from "./feed/nflverse.js";
 import { savePlayoffSettings } from "../src/engine/playoffs.js";
 import { LADDER, LADDER_LABELS, LADDER_MAX_PLACES, cleanLadder, ladderFor } from "../src/engine/standingsLadder.js";
 import { playoffPlanProblem } from "../src/engine/playoffFormats.js";
@@ -125,7 +132,7 @@ import {
   WEEKLY_CLOSED, WEEKLY_JOIN_CLOSED, weeklySeasonClosed,
 } from "./seasonStart.js";
 import {
-  beforeOpening, closesAt, OFF_SEASON_CREATION, removalVerdict, renewalReminderDue, renewalVerdict, SITE_TZ,
+  beforeOpening, closesAt, OFF_SEASON_CREATION, opensAt, removalVerdict, renewalReminderDue, renewalVerdict, SITE_TZ,
 } from "./offseason.js";
 import { sendEmail, siteUrl } from "./email/resend.js";
 import { pruneCopies, removalSparedUntil, saveCopy } from "./safetyNet.js";
@@ -524,7 +531,7 @@ export async function whoami(db, { leagueId, token }) {
  * a league whose owner is "whoever holds this string" is the thing this phase exists to
  * get away from.
  */
-export async function createLeague(db, { accountToken, name, year, visibility = "members", mode = "season", seats = null, fill = null, teamName = null, startWeek = null, teamDraw = null, maxTeams = null, tz = null, standingsLadder = null, customLadder = null, playoffs = null, scoring = null, feed, now = Date.now() }) {
+export async function createLeague(db, { accountToken, name, year, visibility = "members", mode = "season", seats = null, fill = null, teamName = null, startWeek = null, teamDraw = null, maxTeams = null, tz = null, standingsLadder = null, customLadder = null, playoffs = null, scoring = null, format = null, feed, now = Date.now() }) {
   const user = await verifyAccount(db, accountToken);
   if (!user) return fail(401, "Sign in to create a league.");
   /* The league's own time zone, chosen on the create screen (Scott, 2026-12-01). It is
@@ -540,9 +547,14 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
   /* Issue #75. A table is chosen here and only here - nothing changes a league's mode
    * later, because a season's history means something a table's does not. Last Digit
    * (OQ-37) is chosen the same way, with its start week and how teams are handed out. */
-  if (!["season", "table", LAST_DIGIT].includes(mode)) return fail(400, "Unknown league type.");
+  if (!["season", "table", LAST_DIGIT, NFL_PLAYOFFS].includes(mode)) return fail(400, "Unknown league type.");
   const table = mode === "table";
   const lastDigit = mode === LAST_DIGIT;
+  const nflPlayoffs = mode === NFL_PLAYOFFS;
+  if (nflPlayoffs) {
+    const problem = playoffFormatProblem(format);
+    if (problem) return fail(400, problem);
+  }
   const seatCount = table ? Number(seats) : null;
   if (table && !(Number.isInteger(seatCount) && seatCount >= TABLE_SEATS_MIN && seatCount <= TABLE_SEATS_MAX)) {
     return fail(400, "A weekly league is " + TABLE_SEATS_MIN + " to " + TABLE_SEATS_MAX + " teams.");
@@ -562,7 +574,9 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
    * their season (OQ-35). */
   const ownTeamName = cleanTeamName(teamName) || defaultTeamName(user);
 
-  const seasonYear = Number(year) || new Date().getFullYear();
+  /* Grab Bag - Playoffs is played in January, by the season that began the September
+   * before - so its year is worked out here rather than taken from the browser's calendar. */
+  const seasonYear = nflPlayoffs ? nflSeasonOf(now) : Number(year) || new Date().getFullYear();
 
   /* A blank league: one season, week 1 pre-deal, and no teams yet - the creator's own
    * is added below, after the league row exists. Sharing
@@ -570,6 +584,10 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
    * identical to one made anywhere else. */
   const blank = createDefaultState();
   blank.leagueName = trimmed;
+  if (nflPlayoffs) {
+    blank.currentPeriod = roundPeriod(1);
+    blank.playoffConfig = { ...blank.playoffConfig, bracketSize: format[0], advancement: format.slice() };
+  }
   const rows = decomposeLeague(blank, {
     leagueKey: trimmed.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ":" + seasonYear + ":" + user.id,
     year: seasonYear,
@@ -593,7 +611,12 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
   const creatorIsAdmin = !!(await verifySiteAdmin(db, accountToken));
   /* OQ-48 (Scott, 2026-12-17): nobody but a site admin makes a league of ANY game before
    * June 1 - the off-season, and a buffer after the NFL schedule comes out. */
-  if (!creatorIsAdmin && beforeOpening(now, tz ?? SITE_TZ)) {
+  /* A playoffs league is this season's until its Wild Card deal, New Year's Day or not -
+   * and closed to everybody after it, admins included: there is no round to give them. */
+  if (nflPlayoffs) {
+    const can = playoffsCreation({ weekStarts, now, tz: tz ?? SITE_TZ, opensAt: creatorIsAdmin ? 0 : opensAt(seasonYear, tz ?? SITE_TZ) });
+    if (!can.open) return fail(403, can.message, { reason: "closed" });
+  } else if (!creatorIsAdmin && beforeOpening(now, tz ?? SITE_TZ)) {
     return fail(403, OFF_SEASON_CREATION, { reason: "closed" });
   }
   if (CUTOFF_MODES.includes(mode) && !creatorIsAdmin) {
@@ -686,7 +709,8 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
    * week that is being played" (Scott, 2026-11-30) - and every week after counts on from
    * there, so the league's week and the NFL's are always the same number. */
   rows.periods = (rows.periods ?? []).map((p) => (
-    seasonStart && p.type === "week" && p.number === 1
+    nflPlayoffs ? { ...p, nfl_week: 19 }
+    : seasonStart && p.type === "week" && p.number === 1
       ? { ...p, number: Number(startWeek), nfl_week: Number(startWeek) }
       : { ...p, nfl_week: nextNflWeek({ periods: [], period: p, weekStarts }) }
   ));
@@ -734,6 +758,10 @@ export async function createLeague(db, { accountToken, name, year, visibility = 
         } : {}),
       }
         : lastDigit ? { visibility, mode, start_week: firstWeek, team_draw: teamDraw }
+        : nflPlayoffs ? {
+          visibility, mode, max_teams: format[0],
+          auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true,
+        }
         : seasonStart
           ? {
             visibility,
@@ -1316,7 +1344,7 @@ export function leagueHomeFacts({ league, seasons = [], periods = [], seated = 0
     : [];
   const current = own.find((p) => p.phase !== "finalized") ?? own[own.length - 1] ?? null;
   return {
-    game: table ? "table" : league?.mode === LAST_DIGIT ? LAST_DIGIT : "season",
+    game: table ? "table" : [LAST_DIGIT, NFL_PLAYOFFS].includes(league?.mode) ? league.mode : "season",
     startWeek: league?.mode === LAST_DIGIT ? (league?.start_week ?? null) : null,
     seats: table ? (league?.table_seats ?? null) : null,
     seated: table ? seated : null,
@@ -2116,6 +2144,23 @@ async function submitSchemeWith(db, leagueId, ctx, team, { teamId, scheme, expec
   if (isTable(ctx.view) && !periodTeamIds(ctx.view).includes(teamId)) {
     return fail(409, "You are not playing this week.", { reason: "not-in-hand" });
   }
+  /* Grab Bag - Playoffs (OQ-55): a Block and a Steal in one, checked by the engine. */
+  let double = null;
+  if (isNflPlayoffs(ctx.view) && !periodTeamIds(ctx.view).includes(teamId)) {
+    return fail(409, "Your season is over, so there is no scheme to play.", { reason: "knocked-out" });
+  }
+  if (isNflPlayoffs(ctx.view) && scheme.type !== "noaction") {
+    const mine = ctx.view.teams.find((t) => t.id === teamId);
+    const pick = { playerId: scheme.playerId || null, stealPlayerId: scheme.stealPlayerId || null, secondPlayerId: scheme.secondPlayerId || null };
+    const problem = playoffSchemeProblem(ctx.view, mine, pick);
+    if (problem) return fail(400, problem);
+    const unit = pickableUnits(ctx.view, mine.roster).find((u) => u.ids.includes(pick.playerId || pick.stealPlayerId));
+    const idOf = (id) => (id ? playerRow(ctx.rows, id)?.id ?? null : null);
+    double = {
+      type: "double", position: unit.position, player_id: idOf(pick.playerId),
+      steal_player_id: idOf(pick.stealPlayerId), second_player_id: idOf(pick.secondPlayerId),
+    };
+  } else if (scheme.type === "double") return fail(400, "Unknown scheme.");
 
   /* OQ-B: a Block must protect one of your OWN players. The artifact's form allowed
    * nothing else but the engine never re-checked, which stops being harmless the
@@ -2143,6 +2188,7 @@ async function submitSchemeWith(db, leagueId, ctx, team, { teamId, scheme, expec
     position: scheme.type === "noaction" ? null : scheme.position,
     player_id: scheme.type === "noaction" ? null : (playerRow(ctx.rows, scheme.playerId)?.id ?? null),
     submitted_at: new Date().toISOString(),
+    ...(double ?? {}),
   };
   if (existing) {
     const { data, error } = await db
@@ -2267,7 +2313,9 @@ export async function myScheme(db, { leagueId, token }) {
   if (!session.teamId) return good({ schemes: [] });
   const { data, error } = await db
     .from("schemes")
-    .select("id,period_id,team_id,type,position,player_id,resolved_at,outcome,version,submitted_at")
+    /* The whole row: it is the caller's own, and naming the playoffs columns here would
+     * fail on a database that has not had their migration yet. */
+    .select("*")
     .eq("team_id", session.teamId)
     .is("resolved_at", null)
     .order("id");
@@ -2444,6 +2492,10 @@ function applyDeal({ poolRefresh, feed, by = "commissioner", now = null }) {
     const tableProblem = tableDealProblem(v);
     if (tableProblem) return { error: tableProblem };
     if (teamIds.length === 0) return { error: "Add at least one team before dealing rosters." };
+    const nflPlayoffs = isNflPlayoffs(v);
+    if (nflPlayoffs && isSeasonOpening(v) && teamIds.length < PLAYOFFS_MIN_TEAMS) {
+      return { error: "A playoffs league needs at least " + PLAYOFFS_MIN_TEAMS + " teams." };
+    }
 
     /* THE SCHEDULE IS READ BEFORE THE DEAL, NOT AFTER (OQ-25, 2026-09-08). It used to be
      * read only in `afterPersist` below, which was fine when nothing about the deal
@@ -2492,6 +2544,8 @@ function applyDeal({ poolRefresh, feed, by = "commissioner", now = null }) {
     /* A table's hand is fixed at the deal: the snapshot decompose writes as the period's
      * participants, so nothing about the lobby afterwards can change who is in it. */
     if (isTable(v)) blob._meta = { ...(blob._meta || {}), seatedTeamIds: teamIds };
+    /* The same for a playoffs league: whoever is dealt the first round is who is in it. */
+    if (nflPlayoffs) blob.playoffConfig.activeTeamIds = teamIds;
     blob.schemes = {};
     blob.statsEntry = {};
     blob.lockedPlayerIds = {};
@@ -2537,7 +2591,10 @@ function applyDeal({ poolRefresh, feed, by = "commissioner", now = null }) {
            * clock - the same reason `rng` is injected into the engine. In production
            * the two are the same instant; in a test with a frozen clock they are not,
            * and a week dealt "now" must not immediately look overdue. */
-          .update({ deal_seed: seed, dealt_at: new Date(now ?? Date.now()).toISOString() })
+          .update({
+            deal_seed: seed, dealt_at: new Date(now ?? Date.now()).toISOString(),
+            ...(nflPlayoffs ? { playoff_deal: result.deal } : {}),
+          })
           .eq("id", ctx.period.id);
         /* Store the week's kickoff times, because dealing is when the week starts and the
          * lock needs a clock from that moment on. These are the SAME times the deal just
@@ -2904,7 +2961,10 @@ async function runPoolRefresh(db, { leagueId, rows, feed }) {
     ]);
     snapshot = {
       at: chart.snapshotAt,
-      ...source.buildPool({ depthPlayers: chart.players, rosterStatus }),
+      ...source.buildPool({
+        depthPlayers: chart.players, rosterStatus,
+        ...(rows.leagues[0]?.mode === NFL_PLAYOFFS ? { depth: PLAYOFFS_POOL_DEPTH } : {}),
+      }),
     };
   } catch (err) {
     /* A feed that is down, late, or has changed shape must not take the league with it.
@@ -3902,6 +3962,17 @@ async function dealIfDue(db, { league, now, feed, ctx: known = null }) {
       return { steps: [{ step: "move start", did: moved, why: moved ? first.why + " - now NFL week " + first.to : LOST_CLAIM }] };
     }
     verdict = { eligible: true, why: first.why };
+  } else if (league.mode === NFL_PLAYOFFS) {
+    if (!league.auto_advance_week) return { steps: [{ step: "deal", did: false, why: "automatic week advance is off" }] };
+    if (ctx.period?.phase !== "pre-deal") return { steps: [{ step: "deal", did: false, why: "no round is waiting to be dealt" }] };
+    const round = roundDealVerdict({
+      period: ctx.period,
+      teamCount: periodTeamCount(ctx.view),
+      weekStarts: await readWeekStarts(ctx.rows.seasons[0]?.year, feed),
+      now, tz: zoneOf(league),
+      completed: ctx.view?.playoffConfig?.completed === true,
+    });
+    verdict = { eligible: round.act === "deal", why: round.why };
   } else {
     verdict = dealEligibility({
       league,
@@ -3925,6 +3996,10 @@ async function dealIfDue(db, { league, now, feed, ctx: known = null }) {
    * 2026-09-06 answer was that a deal should be off live rosters every time, and an
    * automatic deal is no less a deal. A feed failure notes itself and deals anyway. */
   const refreshed = await runPoolRefresh(db, { leagueId: league.id, rows: ctx.rows, feed });
+  /* Not in a playoffs league (OQ-55): its pool is only as deep as its last refresh, and a
+   * first round dealt from last summer's would be the wrong players. The clock tries again
+   * every hour until the round kicks off. */
+  if (refreshed.error && league.mode === NFL_PLAYOFFS) return { steps: [], failure: "deal waiting: " + refreshed.error.message };
   const poolRefresh = refreshed.error
     ? { ok: false, why: refreshed.error.message }
     : { ok: true, report: refreshed.report };
@@ -4091,7 +4166,18 @@ export async function seasonStartOptions(db, { accountToken, year, tz = null, fe
    * table ignores both. */
   const admin = !!(await verifySiteAdmin(db, accountToken));
   const closed = admin ? false : await creationClosedFor(season, weekStarts, now, zoneOf({ tz }), feed);
+  /* OQ-55: Grab Bag - Playoffs has its own door - open until this season's Wild Card deal,
+   * when every other game is shut. */
+  const playoffsYear = nflSeasonOf(now);
+  const playoffsDoor = playoffsCreation({
+    weekStarts: playoffsYear === season ? weekStarts : await readWeekStarts(playoffsYear, feed),
+    now, tz: zoneOf({ tz }), opensAt: admin ? 0 : opensAt(playoffsYear, zoneOf({ tz })),
+  });
   return good({
+    playoffs: {
+      closedMessage: playoffsDoor.message,
+      dealsAt: playoffsDoor.dealsAt == null ? null : new Date(playoffsDoor.dealsAt).toISOString(),
+    },
     /* OQ-48: before June 1 every game is closed, Weekly included. */
     offSeasonMessage: !admin && beforeOpening(now, zoneOf({ tz })) ? OFF_SEASON_CREATION : null,
     earliest,
@@ -4335,6 +4421,7 @@ export async function setScoring(db, { leagueId, token, config }) {
  */
 async function playoffSettingsWith(db, ctx, leagueId, { startNflWeek, bracketSize, advancement }, { admin = false } = {}) {
   if (isTable(ctx.view) || ctx.rows.leagues[0].mode === "lastdigit") return fail(400, "This league has no playoffs.");
+  if (isNflPlayoffs(ctx.view)) return fail(400, "This league's rounds are the NFL's - change its format instead.");
   const next = savePlayoffSettings(ctx.view, { startNflWeek, bracketSize, advancement });
   if (next.error) return fail(409, next.error);
   const was = ctx.view.playoffConfig?.startNflWeek ?? null;
@@ -4378,6 +4465,27 @@ export async function setPlayoffSettings(db, { leagueId, token, startNflWeek, br
   const out = await playoffSettingsWith(db, ctx, leagueId, { startNflWeek, bracketSize, advancement });
   if (out.status !== 200) return out;
   return good({ view: out.body.view });
+}
+
+/**
+ * Grab Bag - Playoffs (OQ-55): how many teams the league takes and how many go through each
+ * round - [8, 6, 4, 2, 1]. The commissioner's until the first deal, like every league's
+ * playoff setup (OQ-51), and never smaller than the teams already in.
+ */
+export async function setPlayoffsFormat(db, { leagueId, token, format }) {
+  const ctx = await commissionerContext(db, leagueId, token);
+  if (ctx.error) return ctx.error;
+  if (!isNflPlayoffs(ctx.view)) return fail(400, "Only a Grab Bag - Playoffs league has a format.");
+  if (!isSeasonOpening(ctx.view)) return fail(409, "The first rosters are out, so the format is fixed.", { reason: "started" });
+  const problem = playoffFormatProblem(format);
+  if (problem) return fail(400, problem);
+  if (format[0] < ctx.view.teams.length) return fail(409, "The league already has " + ctx.view.teams.length + " teams.");
+  const { error } = await db.from("seasons")
+    .update({ playoff_bracket_size: format[0], playoff_advancement: format }).eq("id", ctx.rows.seasons[0].id);
+  if (error) return fail(500, error.message);
+  const { error: sizeError } = await db.from("leagues").update({ max_teams: format[0] }).eq("id", leagueId);
+  if (sizeError) return fail(500, sizeError.message);
+  return good({ view: await freshView(db, leagueId, ctx) });
 }
 
 const PLAYOFFS_LOCKED = "The season has started, so the playoff settings are fixed for the season.";
@@ -5438,11 +5546,11 @@ export async function renewLeague(db, { leagueId, token, startWeek = null, feed,
     if (!(Number.isInteger(week) && week >= 1 && week <= PUBLIC_START_LAST)) {
       return fail(400, "Pick a starting week from 1 to " + PUBLIC_START_LAST + ".");
     }
-  } else {
+  } else if (mode !== NFL_PLAYOFFS) {
     const problem = startWeekProblem(week, can.nextWeekStarts, now, tz);
     if (problem) return fail(400, problem);
   }
-  if (mode !== "table" && week > PUBLIC_START_LAST) {
+  if (mode !== "table" && mode !== NFL_PLAYOFFS && week > PUBLIC_START_LAST) {
     return fail(400, "The last week a league can start in is Week " + PUBLIC_START_LAST + ".");
   }
 
@@ -5484,6 +5592,7 @@ export async function renewLeague(db, { leagueId, token, startWeek = null, feed,
 
   const firstWeek = mode === LAST_DIGIT
     ? { number: 1, nfl_week: nextNflWeek({ periods: [], period: { type: "week", number: 1 }, weekStarts: can.nextWeekStarts, now }) }
+    : mode === NFL_PLAYOFFS ? { number: 1, nfl_week: 19 }
     : { number: week, nfl_week: week };
   await saveCopy(db, leagueId, "renewed", String(old.year));
   const { error: swapError } = await db.rpc("pp_renew_league", {
@@ -5498,10 +5607,17 @@ export async function renewLeague(db, { leagueId, token, startWeek = null, feed,
     return fail(500, "Could not renew the league: " + swapError.message);
   }
 
+  /* The renewal step opens a season on a week; a playoffs league opens on its first round. */
+  if (mode === NFL_PLAYOFFS) {
+    const { error: roundError } = await db.from("periods").update({ type: "playoff" }).eq("season_id", newSeason.id);
+    if (roundError) return fail(500, "Could not open the first round: " + roundError.message);
+  }
+
   /* The league itself: its start week, and the clock on - a renewed league is born like a
    * new one (OQ-41), whatever it was before start weeks existed. */
   const leagueUpdate = mode === LAST_DIGIT
     ? { start_week: week }
+    : mode === NFL_PLAYOFFS ? { auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true }
     : { season_start_week: week, auto_process_schemes: true, auto_advance_week: true, auto_pull_stats: true };
   const { error: leagueError } = await db.from("leagues").update(leagueUpdate).eq("id", leagueId);
   if (leagueError) console.warn("renewLeague: start week not written - " + leagueError.message);

@@ -363,6 +363,10 @@ export function decomposeLeague(state, opts) {
       type: sc.type,
       position: sc.type === "noaction" ? null : sc.position,
       player_id: sc.type === "noaction" || !sc.playerId ? null : playerId(sc.playerId),
+      ...(sc.type === "double" ? {
+        steal_player_id: sc.stealPlayerId ? playerId(sc.stealPlayerId) : null,
+        second_player_id: sc.secondPlayerId ? playerId(sc.secondPlayerId) : null,
+      } : {}),
       submitted_at: sc.submittedAt || null,
       resolved_at: null,
       outcome: null,

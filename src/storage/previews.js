@@ -7,7 +7,7 @@
  * Pure, so the server's check and the admin numbers can be tested without a database.
  */
 
-export const PREVIEW_GAMES = ["season", "table", "lastdigit"];
+export const PREVIEW_GAMES = ["season", "table", "lastdigit", "playoffs"];
 
 /* Opens from one device in an hour beyond this are not counted - plenty for someone
  * flicking between the three games, and a ceiling on a script. Signed out, a device is

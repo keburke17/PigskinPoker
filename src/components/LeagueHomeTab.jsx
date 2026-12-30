@@ -8,11 +8,12 @@
  */
 
 import { useState } from "react";
-import { emptyCumulative, isTable, periodTitle, rankTeamsWithTiebreak, seasonStandingsRows } from "../engine/index.js";
+import { emptyCumulative, isNflPlayoffs, isTable, periodTitle, rankTeamsWithTiebreak, seasonStandingsRows } from "../engine/index.js";
 import { ActivityPanel, StandingsTable } from "./standings.jsx";
 import { FinalStandingsPanel, PlayoffsPanel } from "./playoffs.jsx";
 import { StatCorrectionsPanel } from "./statCorrections.jsx";
 import { AdvancedStatsPanel } from "./advancedStats.jsx";
+import { PlayoffsTablePanel } from "./nflPlayoffs.jsx";
 import { TableRecordPanel } from "./table.jsx";
 
 /* `initialSub` lets the week card's "All weeks" link land on the activity log rather
@@ -27,11 +28,12 @@ export function LeagueHomeTab({ state, myTeam, initialSub, onRules, onStatsView 
   /* A table has no season standings and no playoffs (issue #75): its record is hands won
    * and lost, in the place standings would be. "regular" stays the key so the week
    * screen's links land in the same place for both. */
-  if (isTable(state)) {
+  const nfl = isNflPlayoffs(state);
+  if (isTable(state) || nfl) {
     return (
       <div>
         <div className="pp-subnav">
-          <button className={"pp-subnav-btn" + (sub !== "activity" && sub !== "corrections" ? " active" : "")} onClick={() => setSub("regular")}>Leaderboard</button>
+          <button className={"pp-subnav-btn" + (sub !== "activity" && sub !== "corrections" ? " active" : "")} onClick={() => setSub("regular")}>{nfl ? "Standings" : "Leaderboard"}</button>
           <button className={"pp-subnav-btn" + (sub === "activity" ? " active" : "")} onClick={() => setSub("activity")}>Activity</button>
           <button className={"pp-subnav-btn" + (sub === "corrections" ? " active" : "")} onClick={() => setSub("corrections")}>Stat Corrections</button>
         </div>
@@ -40,7 +42,7 @@ export function LeagueHomeTab({ state, myTeam, initialSub, onRules, onStatsView 
             ? <ActivityPanel state={state} myTeam={myTeam} onSeeCorrections={() => setSub("corrections")} />
             : sub === "corrections"
               ? <StatCorrectionsPanel state={state} />
-              : <TableRecordPanel state={state} myTeam={myTeam} />}
+              : nfl ? <PlayoffsTablePanel state={state} myTeam={myTeam} /> : <TableRecordPanel state={state} myTeam={myTeam} />}
         </div>
       </div>
     );

@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { TableSeatsPanel } from "./table.jsx";
 import { TIME_ZONES } from "./timeZones.js";
 import {
+  isNflPlayoffs,
   isSeasonOpening,
   DEFAULT_SCORING,
   TABLE_MIN_PLAYERS,
@@ -38,6 +39,7 @@ import {
   LADDER_LABELS,
   ARROW,
 } from "../engine/index.js";
+import { PlayoffFormatPanel, PlayoffSetupChecklist } from "./nflPlayoffs.jsx";
 import { MyTeamTab } from "./MyTeamTab.jsx";
 import { ConfirmButton, EmptyState, Tag, TypedConfirm } from "./atoms.jsx";
 import { StandingsLadderPanel } from "./standingsLadder.jsx";
@@ -740,7 +742,7 @@ function SeasonInvitePanel({ state, invites, onCreateInvite, onRevokeInvite }) {
         {" " + state.teams.length + " of " + maxTeamsOf(state) + " so far."}
         {!open
           ? " The season has started, so the link no longer makes new teams - it closed when the first week was dealt."
-          : full ? " The league is full, so it will turn people away." : " It stops taking new teams once the first week is dealt."}
+          : full ? " The league is full, so it will turn people away." : " It stops taking new teams once the first " + (isNflPlayoffs(state) ? "round" : "week") + " is dealt."}
       </p>
       <button className="pp-btn pp-btn-gold" onClick={() => issue(null, "manager")}>Create Invite Link</button>
       {error ? <div className="pp-hint pp-hint-bad">{error}</div> : null}
@@ -1058,7 +1060,7 @@ function TableSetupChecklist({ state }) {
 export function CommSetupScreen(props) {
   return (
     <>
-      <CommSetupChecklist state={props.state} />
+      {isNflPlayoffs(props.state) ? <PlayoffSetupChecklist state={props.state} /> : <CommSetupChecklist state={props.state} />}
       {/* The invite comes first since OQ-35: it is how a season fills up, and the teams
         * below are the people who have come in through it. */}
       <CommInvitePanel
@@ -1087,14 +1089,17 @@ export function CommSetupScreen(props) {
         <h3 className="pp-h3">League settings</h3>
         <p className="pp-sub">
           Set the league up in full now. Every one of them is also under its own tab once
-          the first week is dealt.{" "}
-          {isTable(props.state)
+          the first {isNflPlayoffs(props.state) ? "round" : "week"} is dealt.{" "}
+          {isNflPlayoffs(props.state)
+            ? "The format is fixed once the first rosters are dealt. Scoring changes from the next round dealt."
+            : isTable(props.state)
             ? "Scoring changes from the next week dealt."
             : <><strong>The standings points and the playoff settings are fixed once the first week is dealt.</strong> Scoring changes from the next week dealt.</>}
         </p>
       </div>
-      {isTable(props.state) ? null : <StandingsLadderPanel state={props.state} onSave={props.onSaveStandingsLadder} />}
-      {isTable(props.state) ? null : <CommPlayoffsPanel state={props.state} onSave={props.onSavePlayoffSettings} />}
+      {isNflPlayoffs(props.state) ? <PlayoffFormatPanel state={props.state} onSave={props.onSavePlayoffsFormat} /> : null}
+      {isTable(props.state) || isNflPlayoffs(props.state) ? null : <StandingsLadderPanel state={props.state} onSave={props.onSaveStandingsLadder} />}
+      {isTable(props.state) || isNflPlayoffs(props.state) ? null : <CommPlayoffsPanel state={props.state} onSave={props.onSavePlayoffSettings} />}
       <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />
       <CommTimeZonePanel state={props.state} onSetTimeZone={props.onSetTimeZone} />
       <CommNotifyPanel state={props.state} onSetNotifyMembers={props.onSetNotifyMembers} />
@@ -1144,6 +1149,7 @@ export function CommissionerTab(props) {
           onCreateInvite={props.onCreateInvite}
           onRevokeInvite={props.onRevokeInvite}
           onSavePlayoffSettings={props.onSavePlayoffSettings}
+          onSavePlayoffsFormat={props.onSavePlayoffsFormat}
           onSaveScoring={props.onSaveScoring}
           onSaveStandingsLadder={props.onSaveStandingsLadder}
           onSetNotifyMembers={props.onSetNotifyMembers}
@@ -1162,9 +1168,10 @@ export function CommissionerTab(props) {
       {openSub === "teams" && <CommTeamsPanel state={props.state} onAddTeam={props.onAddTeam} onRenameTeam={props.onRenameTeam} onRemoveTeam={props.onRemoveTeam} />}
       {openSub === "weeks" && <CommWeeksPanel state={props.state} onSetNotifyMembers={props.onSetNotifyMembers} onSetTimeZone={props.onSetTimeZone} />}
       {openSub === "roster-mgmt" && <CommManageRostersPanel state={props.state} onSwap={props.onSwap} onMoveStarter={props.onMoveStarter} onSubmitScheme={props.onSubmitScheme} />}
-      {openSub === "scoring" && !table && <StandingsLadderPanel state={props.state} onSave={props.onSaveStandingsLadder} />}
+      {openSub === "scoring" && !table && !isNflPlayoffs(props.state) && <StandingsLadderPanel state={props.state} onSave={props.onSaveStandingsLadder} />}
       {openSub === "scoring" && <CommScoringPanel state={props.state} onSave={props.onSaveScoring} />}
-      {openSub === "playoffs" && <CommPlayoffsPanel state={props.state} onSave={props.onSavePlayoffSettings} />}
+      {openSub === "playoffs" && isNflPlayoffs(props.state) && <PlayoffFormatPanel state={props.state} onSave={props.onSavePlayoffsFormat} />}
+      {openSub === "playoffs" && !isNflPlayoffs(props.state) && <CommPlayoffsPanel state={props.state} onSave={props.onSavePlayoffSettings} />}
       {openSub === "invite" && <CommInvitePanel state={props.state} invites={props.invites} onCreateInvite={props.onCreateInvite} onRevokeInvite={props.onRevokeInvite} onNameCoCommissioner={props.onNameCoCommissioner} myTeamId={props.myTeamId} />}
       {openSub === "delete" && <CommDeleteLeaguePanel state={props.state} onDeleteLeague={props.onDeleteLeague} />}
     </div>

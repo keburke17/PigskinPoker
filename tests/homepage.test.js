@@ -158,8 +158,10 @@ describe("the homepage screen", () => {
     expect(html).toContain('aria-label="Play Grab Bag \u00b7 Weekly"');
     expect(html).not.toContain('aria-label="Play Grab Bag \u00b7 Full Season"');
     expect(html).not.toContain('aria-label="Play Last Digit"');
+    /* OQ-55: the playoff game is open until its own first deal, in January. */
+    expect(html).toContain('aria-label="Play Grab Bag \u00b7 Playoffs"');
     expect((html.match(/new leagues open June 1/g) || []).length).toBe(2);
-    expect((html.match(/>How it plays /g) || []).length).toBe(3);
+    expect((html.match(/>How it plays /g) || []).length).toBe(4);
     expect(html).toContain("Notify me when leagues open");
     expect(html).toContain("I have an invite code");
     expect(html).toContain("create an account");

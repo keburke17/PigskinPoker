@@ -44,6 +44,8 @@ import {
   zoneOf,
 } from "./autoCycle.js";
 import { firstWeekVerdict } from "./seasonStart.js";
+import { roundDealVerdict, roundKickoffAt } from "./playoffsClock.js";
+import { NFL_PLAYOFFS, playoffRoundName } from "../src/engine/nflPlayoffs.js";
 
 /** How late a step may be before it counts as stuck. Two hourly runs. */
 export const GRACE_MS = 2 * 60 * 60 * 1000;
@@ -52,7 +54,8 @@ export const EMAIL_SLACK_MS = 60 * 1000;
 
 const OPEN_PHASES = ["dealt", "schemes-processed", "stats"];
 
-const label = (p) => (p.type === "playoff" ? "Playoff Round " : "Week ") + p.number;
+const label = (p, league) => (league?.mode === NFL_PLAYOFFS ? "The " + playoffRoundName(p.number) + " round"
+  : (p.type === "playoff" ? "Playoff Round " : "Week ") + p.number);
 
 /** The current period, chosen exactly as hydrate.js chooses it. */
 export function currentPeriodOf(periods) {
@@ -104,7 +107,7 @@ export function resultsFromSeasonGames(games, week) {
  */
 export function findLeagueProblems({
   league, season, periods = [], current, lastResults = [], teamCount = 0,
-  dealtEmailAt = null, games = null, now,
+  dealtEmailAt = null, games = null, weekStarts = null, now,
 }) {
   const out = [];
   if (!league || league.mode === "lastdigit") return out; // nothing is ever dealt there
@@ -115,13 +118,13 @@ export function findLeagueProblems({
   if (last && lastResults.length >= 2 && lastResults.every((r) => Number(r.raw_score) === 0)) {
     const undealt = !last.dealt_at && !last.deal_seed;
     add("empty_week", last.id,
-      label(last) + " was finished with every team on 0 points" +
+      label(last, league) + " was finished with every team on 0 points" +
       (undealt ? ", and it was never dealt." : ".") +
       " Its standings points and week win were handed out on nothing.");
   }
 
   if (!current || current.phase === "finalized" || season?.playoff_completed) return out;
-  const name = label(current);
+  const name = label(current, league);
   const week = current.nfl_week;
 
   /* ---- a step that stopped halfway ---- */
@@ -182,7 +185,15 @@ export function findLeagueProblems({
   }
   /* Not for a table: a hand waiting for players is the lobby working, not the clock
    * stuck (tableDealProblem in server/operations.js). */
-  if (current.phase === "pre-deal" && league.auto_advance_week && league.mode !== "table") {
+  if (current.phase === "pre-deal" && league.auto_advance_week && league.mode === NFL_PLAYOFFS) {
+    /* Asked at the last moment that would have worked, too: a round never dealt before its
+     * first kickoff is stuck for good, and a person has to deal it from Tools. */
+    const ask = (at) => roundDealVerdict({ period: current, teamCount, weekStarts, now: at, tz });
+    const kickoff = roundKickoffAt(current.number, weekStarts);
+    if (ask(then).act === "deal" || (kickoff != null && now >= kickoff && ask(kickoff - 1).act === "deal")) {
+      add("deal_overdue", current.id, name + " should have been dealt by now and has not.");
+    }
+  } else if (current.phase === "pre-deal" && league.auto_advance_week && league.mode !== "table") {
     const stamps = periods.map((p) => p.finalized_at).filter(Boolean).sort();
     const v = dealEligibility({
       league, next: current, teamCount,

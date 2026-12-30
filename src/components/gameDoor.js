@@ -10,6 +10,7 @@
  *   Full Season,    closes at the Week 10 deal
  *   Last Digit
  *   Weekly          closes at the Week 18 deal
+ *   Playoffs        closes at the Wild Card deal
  *
  * ONLY WHAT IS DRAWN. The server still decides who may make a league, and
  * tests/homepage.test.js checks the two agree on this season's real schedule.
@@ -29,10 +30,18 @@ function dealAt(year, week) {
 /* June 1, midnight Eastern. */
 const opensAt = (year) => Date.UTC(year, 5, 1, 4);
 
+/* The Friday 6am Eastern a Grab Bag - Playoffs round is dealt (OQ-55), rounds 1 to 4. The
+ * Championship is two weeks after the Conference round, not one. */
+export function playoffDealAt(season, round) {
+  return dealAt(season, [19, 20, 21, 23][round - 1]) + 3 * 24 * 3600 * 1000;
+}
+
 /** @returns {{ open: boolean }} for a game's `mode` */
 export function gameDoor(mode, now = Date.now()) {
   const y = new Date(now).getUTCFullYear();
   const season = now >= opensAt(y) ? y : y - 1;
+  /* OQ-55: until the Wild Card round is dealt, the Friday after Week 18. */
+  if (mode === "playoffs") return { open: now < playoffDealAt(season, 1) };
   return { open: now < dealAt(season, LAST_START[mode] ?? 18) };
 }
 

@@ -19,7 +19,9 @@
  * been set, which is what the UI actually needs to decide what to render.
  */
 
-import { SEAT, SEAT_STATES, emptyCumulative, normalizeLineupLock } from "../engine/index.js";
+import {
+  NFL_PLAYOFFS, SEAT, SEAT_STATES, emptyCumulative, normalizeLineupLock, periodLabel, playoffRoundName,
+} from "../engine/index.js";
 import { SPLIT_COLUMN, SPLIT_STAT_FIELDS } from "./statLine.js";
 
 const STARTER_SLOTS = ["Coach", "QB", "WR", "RB", "TE", "FLEX"];
@@ -164,6 +166,11 @@ function tableMeta(league, teamRows, current, teamLegacy, season) {
       createdAt: league.created_at ?? null,
     };
   }
+  /* OQ-55. Grab Bag - Playoffs: its size, and what this round's deal decided. Its format is
+   * playoffConfig.advancement, as a season's bracket is. */
+  if (league.mode === NFL_PLAYOFFS) {
+    return { mode: NFL_PLAYOFFS, maxTeams: league.max_teams ?? 12, playoffDeal: current?.playoff_deal ?? null };
+  }
   /* OQ-41: a season made since 2026-12-01 names its start week and team limit, and the
    * clock deals its Week 1. An older season has neither, and its _meta is unchanged. */
   if (league.mode !== "table") {
@@ -239,6 +246,11 @@ export function hydrateLeague(db, opts = {}) {
     : db.seasons[0];
   if (!league || !season) return null;
 
+  /* OQ-55. A playoffs league's rounds have names, and its bench is four deep. */
+  const nflPlayoffs = league.mode === NFL_PLAYOFFS;
+  const named = (p) => (nflPlayoffs ? { name: playoffRoundName(p.number) } : {});
+  const labelOf = (p) => periodLabel({ type: p.type, number: p.number, ...named(p) });
+
   const teamRows = db.teams.filter((t) => t.league_id === league.id && t.active);
   const playerRows = db.players.filter((p) => p.league_id === league.id && p.active);
 
@@ -289,7 +301,7 @@ export function hydrateLeague(db, opts = {}) {
       const row = mine.find((r) => r.area === "starter" && r.slot === slot);
       starters[slot] = row ? legacyOf(row.player_id, playerLegacy) : null;
     });
-    const bench = [null, null, null, null, null, null];
+    const bench = Array(nflPlayoffs ? 4 : 6).fill(null);
     mine
       .filter((r) => r.area === "bench")
       .forEach((r) => {
@@ -368,6 +380,10 @@ export function hydrateLeague(db, opts = {}) {
           type: s.type,
           position: s.position ?? null,
           playerId: legacyOf(s.player_id, playerLegacy),
+          ...(s.type === "double" ? {
+            stealPlayerId: legacyOf(s.steal_player_id, playerLegacy),
+            secondPlayerId: legacyOf(s.second_player_id, playerLegacy),
+          } : {}),
           submittedAt: s.submitted_at ?? null,
         };
       });
@@ -379,12 +395,12 @@ export function hydrateLeague(db, opts = {}) {
     .filter((r) => periodById.has(r.period_id))
     .map((r) => {
       const p = periodById.get(r.period_id);
-      const period = { type: p.type, number: p.number, phase: "finalized" };
+      const period = { type: p.type, number: p.number, phase: "finalized", ...named(p) };
       const teamKey = legacyOf(r.team_id, teamLegacy);
       return {
         id: r.id,
         period,
-        periodLabel: (p.type === "playoff" ? "Playoff Round " : "Week ") + p.number,
+        periodLabel: labelOf(p),
         teamId: teamKey,
         teamName: teamRows.find((t) => t.id === r.team_id)?.name ?? "",
         rank: r.rank,
@@ -407,8 +423,8 @@ export function hydrateLeague(db, opts = {}) {
       const p = e.period_id ? periodById.get(e.period_id) : null;
       return {
         id: e.id,
-        period: p ? { type: p.type, number: p.number, phase: p.phase } : null,
-        periodLabel: p ? (p.type === "playoff" ? "Playoff Round " : "Week ") + p.number : "",
+        period: p ? { type: p.type, number: p.number, phase: p.phase, ...named(p) } : null,
+        periodLabel: p ? labelOf(p) : "",
         ts: e.created_at,
         type: e.type,
         text: e.text,
@@ -435,7 +451,7 @@ export function hydrateLeague(db, opts = {}) {
     scoringConfig: season.scoring_config,
     standingsPointsOverride: season.standings_points_override ?? null,
     currentPeriod: current
-      ? { type: current.type, number: current.number, phase: current.phase }
+      ? { type: current.type, number: current.number, phase: current.phase, ...named(current) }
       : { type: "week", number: 1, phase: "pre-deal" },
     schemes,
     rosterLocked: current ? current.roster_locked : false,
@@ -505,6 +521,7 @@ export function hydrateLeague(db, opts = {}) {
             .map((s) => s.resolved_at)
             .sort();
           return {
+            ...named(p),
             type: p.type,
             number: p.number,
             nflWeek: p.nfl_week ?? null,
@@ -571,7 +588,7 @@ export function hydrateLeague(db, opts = {}) {
           const p = periodRows.find((x) => x.id === c.period_id);
           return {
             id: c.id,
-            period: p ? { type: p.type, number: p.number } : null,
+            period: p ? { type: p.type, number: p.number, ...named(p) } : null,
             nflWeek: c.nfl_week,
             player: c.player_name,
             position: c.position,
@@ -612,6 +629,8 @@ export function hydrateLeague(db, opts = {}) {
             if (roster) rosters[t.legacy_id] = roster;
           });
           return {
+            ...named(p),
+            ...(nflPlayoffs ? { playoffDeal: p.playoff_deal ?? null } : {}),
             type: p.type,
             number: p.number,
             nflWeek: p.nfl_week ?? null,

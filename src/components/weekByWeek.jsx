@@ -23,8 +23,9 @@
  */
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { CP, ICON, correctionsOpen, firstKickoff, formatKickoffDay, isTable, kickoffsFor, periodLabel, periodTitle, playoffLadder, playoffPicture, playoffRoundSize, projectCurrentPeriod, roundPoints, standingsThrough } from "../engine/index.js";
+import { CP, ICON, correctionsOpen, firstKickoff, formatKickoffDay, isNflPlayoffs, isTable, kickoffsFor, periodLabel, periodTitle, playoffLadder, playoffPicture, playoffRoundSize, projectCurrentPeriod, roundPoints, standingsThrough, teamsLeftAfter } from "../engine/index.js";
 import { EmptyState } from "./atoms.jsx";
+import { roundShort, roundTotals } from "./nflPlayoffs.jsx";
 import { OwnerName } from "./profile.jsx";
 import { defaultPageIndex, startersInPlay, weekKickedOff } from "./weekView.js";
 
@@ -99,7 +100,7 @@ export function scoreboardPages(state) {
   return pages;
 }
 
-const stripLabel = (p) => (p.type === "playoff" ? "R" + p.number : String(p.number));
+const stripLabel = (p, nfl) => (nfl ? roundShort(p.number) : p.type === "playoff" ? "R" + p.number : String(p.number));
 
 /* The no-break space keeps the trophy on the line with the last word of a long name. */
 function TeamCell({ row, onOpen, won = false, inPlay = null }) {
@@ -139,6 +140,9 @@ export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onO
   /* A table (issue #75) keeps no running points, so the card drops the standings-points
    * column and the "season through this week" view, and calls each page a hand. */
   const table = isTable(state);
+  /* Grab Bag - Playoffs (OQ-55): one group, a line where the cut falls, and a Total only
+   * when the round before sent nobody home and its scores carried over. */
+  const nfl = isNflPlayoffs(state);
 
   const chosen = picked ? pages.findIndex((p) => samePeriod(p, picked)) : -1;
   const at = chosen >= 0 ? chosen : defaultPageIndex(state, pages);
@@ -160,7 +164,7 @@ export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onO
    * where the top teams move on, then the consolation group, each team with its running
    * total through this round. No standings points and no week win - only the bracket's
    * order and the consolation totals mean anything. */
-  const po = page.type === "playoff";
+  const po = page.type === "playoff" && !nfl;
   const poSize = po
     ? page.live ? ((state.playoffConfig && state.playoffConfig.activeTeamIds) || []).length : playoffRoundSize(state, page.number)
     : 0;
@@ -192,10 +196,14 @@ export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onO
     : page.live
       ? waiting ? (first ? "Kicks off " + first : "") : "In progress"
       : lastFinished && between
-        ? "Last " + (po ? "round" : "week")
+        ? "Last " + (nfl || po ? "round" : "week")
         : correctionsOpen(state, page) ? "" : "Final";
   const open = (teamId) => (onOpenTeam ? () => onOpenTeam(teamId, page.live ? null : { type: page.type, number: page.number }) : null);
-  const cols = table ? 6 : 7;
+  const totals = nfl ? roundTotals(state, page) : null;
+  const cutAt = nfl ? teamsLeftAfter(state, page.number, rows.length) : 0;
+  const noStd = table || (nfl && !totals);
+  const cols = noStd ? 6 : 7;
+  const word = nfl || po ? "round" : "week";
 
   return (
     <div className="pp-card pp-sb">
@@ -209,7 +217,7 @@ export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onO
       </div>
       <div className="pp-wk-strip" ref={strip}>
         {pages.map((p, i) => (
-          <button key={p.type + p.number} type="button" aria-pressed={i === at} className={"pp-wk-pick" + (i === at ? " active" : "")} onClick={() => setPicked(i)}>{stripLabel(p)}</button>
+          <button key={p.type + p.number} type="button" aria-pressed={i === at} className={"pp-wk-pick" + (i === at ? " active" : "")} onClick={() => setPicked(i)}>{stripLabel(p, nfl)}</button>
         ))}
       </div>
       {seasonTo ? (
@@ -232,7 +240,7 @@ export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onO
                 <th className="pp-sb-rank">#</th>
                 <th className="pp-sb-team">{table ? "Player" : "Team"}</th>
                 <th className="pp-sb-score">{seasonView ? "Std Pts" : "Score"}</th>
-                {table ? null : <th className="pp-sb-std">{seasonView ? "Wins" : po ? "Total" : "Std"}</th>}
+                {noStd ? null : <th className={"pp-sb-std" + (nfl ? " pp-sb-total" : "")}>{seasonView ? "Wins" : po || nfl ? "Total" : "Std"}</th>}
                 <th className="pp-sb-coach">Coach</th>
                 <th className="pp-sb-tds">TDs</th>
                 <th className="pp-sb-yds">Yds</th>
@@ -254,14 +262,17 @@ export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onO
                 {po && r.rank === poNext + 1 && poNext > 1 && poNext < poSize ? (
                   <tr className="pp-po-cutrow"><td colSpan={cols}>{"Top " + poNext + (page.live ? " move on" : " moved on")}</td></tr>
                 ) : null}
+                {nfl && r.rank === cutAt + 1 ? (
+                  <tr className="pp-po-cutrow"><td colSpan={cols}>{cutAt === 1 ? "Highest score wins it all" : "Top " + cutAt + (page.live ? " go through" : " went through")}</td></tr>
+                ) : null}
                 {po && r.rank === poSize + 1 ? (
                   <tr className="pp-po-consrow"><td colSpan={cols}>Consolation - playing for final place</td></tr>
                 ) : null}
-                <tr className={(r.teamId === myId ? "pp-wk-me" : "") + (po && r.rank > poSize ? " pp-po-dimrow" : "")}>
+                <tr className={(r.teamId === myId ? "pp-wk-me" : "") + ((po && r.rank > poSize) || (nfl && !page.live && r.rank > cutAt) ? " pp-po-dimrow" : "")}>
                   <td className="pp-sb-rank">{waiting ? "-" : po && r.rank > poSize ? r.rank - poSize : r.rank}</td>
-                  <TeamCell row={r} onOpen={open(r.teamId)} won={!page.live && !po && r.rank === 1} inPlay={page.live ? startersInPlay(state, r.teamId) : null} />
+                  <TeamCell row={r} onOpen={open(r.teamId)} won={!page.live && !po && r.rank === 1 && (!nfl || cutAt === 1)} inPlay={page.live ? startersInPlay(state, r.teamId) : null} />
                   <td className="pp-sb-score">{r.rawScore}</td>
-                  {table ? null : <td>{po ? (r.rank > poSize ? poTotal(r.teamId) : "-") : waiting ? "-" : sp(r.standingsPoints)}</td>}
+                  {noStd ? null : <td>{nfl ? (waiting ? "-" : totals[r.teamId]) : po ? (r.rank > poSize ? poTotal(r.teamId) : "-") : waiting ? "-" : sp(r.standingsPoints)}</td>}
                   <td className={"pp-wk-coach-" + (COACH[r.coachResult] || "none")}>{COACH[r.coachResult] || "-"}</td>
                   <td>{r.tds}</td>
                   <td>{r.yards}</td>
@@ -270,7 +281,7 @@ export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onO
               ))}
             </tbody>
           </table>
-          {onOpenTeam ? <p className="pp-sb-hint">Tap a {table ? "name" : "team name"} to see {page.live ? "that" : "that " + (po ? "round" : "week") + "'s"} roster.</p> : null}
+          {onOpenTeam ? <p className="pp-sb-hint">Tap a {table ? "name" : "team name"} to see {page.live ? "that" : "that " + word + "'s"} roster.</p> : null}
         </>
       )}
     </div>

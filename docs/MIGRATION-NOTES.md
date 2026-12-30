@@ -2586,3 +2586,20 @@ no longer maps INA (game-day inactive) to OUT. `dealRosters` puts the injured ba
 position too thin to deal without them. The artifact never read an injury report, and
 parity states carry none, so `tests/parity.test.js` did not move. Scott asked that Kyle
 be told it may need reverting - OQ-53.
+
+## Grab Bag - Playoffs (2026-12-30, OQ-55)
+
+A fourth `leagues.mode`, `playoffs`. The rules are `src/engine/nflPlayoffs*.js`, reached from
+the shared deal / schemes / finalize by one branch each, so parity did not move.
+
+- Rounds are ordinary `periods` of type `playoff`, numbered 1 to 4, on NFL weeks 19 to 22.
+  `playoffConfig.started` stays FALSE for the life of the league: true would send every
+  shared screen and check into Full Season's bracket code.
+- A team's Block and Steal are one `schemes` row of type `double`. What happened is read from
+  `periods.scheme_moves`, never back out of the activity log's sentences.
+- `periods.playoff_deal` records how the round was dealt (packages or not, and each player's
+  number), so a finished round is drawn as it was played.
+- **Needs Kyle's `db:push`** (`20261230000000_nfl_playoffs.sql`). Without it every other game
+  is untouched and creating one of these fails with an error.
+- `/playoffs-preview.html` in development plays a whole league in the browser with the real
+  screens and the real engine.

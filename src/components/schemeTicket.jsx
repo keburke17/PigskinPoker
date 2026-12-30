@@ -25,22 +25,27 @@
 import {
   ICON,
   autoProcessSchemes,
+  isNflPlayoffs,
   getPlayer,
   periodTeams,
   schemeDeadlineWords,
 } from "../engine/index.js";
+import { doubleWords } from "./nflPlayoffs.jsx";
 import { moveChip, moveHeadline, weekMoves } from "./weekMoves.js";
 
-const SCHEME_CLASS = { block: "pp-tk-block", steal: "pp-tk-steal", redraw: "pp-tk-redraw", noaction: "pp-tk-quiet" };
-const SCHEME_LABEL = { block: "Block", steal: "Steal", redraw: "Redraw", noaction: "No Action" };
+const SCHEME_CLASS = { block: "pp-tk-block", steal: "pp-tk-steal", redraw: "pp-tk-redraw", double: "pp-tk-steal", noaction: "pp-tk-quiet" };
+const SCHEME_LABEL = { block: "Block", steal: "Steal", redraw: "Redraw", double: "Block + Steal", noaction: "No Action" };
 
 function roundWord(state) {
   return state.currentPeriod.type === "playoff" ? "round" : "week";
 }
 
+const pickWords = (state) => (isNflPlayoffs(state) ? "One Block and one Steal" : "Block, Steal or Redraw") + " - or nothing happens to your roster this " + roundWord(state);
+
 /** The words on the ticket, as plain data so they can be tested. */
-export function schemeTicketWords(state, sc) {
+export function schemeTicketWords(state, sc, team = null) {
   if (!sc) return null;
+  if (sc.type === "double") return doubleWords(state, team, sc);
   const player = getPlayer(state, sc.playerId);
   const who = player ? player.name : "?";
   if (sc.type === "block") return { big: "Blocking " + who, sub: (player ? player.position + " - " : "") + "nobody can steal him this " + roundWord(state) };
@@ -53,7 +58,7 @@ export function SchemeTicket({ state, team, onOpen }) {
   if (!team || state.currentPeriod.phase !== "dealt") return null;
   const sc = state.schemes[team.id];
   if (!sc) return null;
-  const words = schemeTicketWords(state, sc);
+  const words = schemeTicketWords(state, sc, team);
   const clock = autoProcessSchemes(state);
   return (
     <button type="button" className={"pp-ticket " + (SCHEME_CLASS[sc.type] || "pp-tk-quiet")} onClick={onOpen}>
@@ -90,15 +95,15 @@ export function schemesOpenFor(state, team) {
 export function SchemeBox({ state, team, children }) {
   const sc = state.schemes[team.id];
   const clock = autoProcessSchemes(state);
-  const words = sc ? schemeTicketWords(state, sc) : null;
+  const words = sc ? schemeTicketWords(state, sc, team) : null;
   return (
     <div className={"pp-ticket pp-scheme-box " + (sc ? (SCHEME_CLASS[sc.type] || "pp-tk-quiet") : "pp-tk-miss")} id="pp-play-scheme">
       <div className="pp-scheme-box-head">
         <span className="pp-ticket-main">
           <span className="pp-tk-chip">{sc ? SCHEME_LABEL[sc.type] || "Scheme" : "No scheme yet"}</span>
-          <span className="pp-ticket-big">{sc ? words.big : "Pick your scheme"}</span>
+          <span className="pp-ticket-big">{sc ? words.big : isNflPlayoffs(state) ? "Pick your schemes" : "Pick your scheme"}</span>
           <span className="pp-ticket-sub">
-            {sc ? <><span className="pp-ticket-dot" />Locked in - {words.sub}</> : "Block, Steal or Redraw - or nothing happens to your roster this " + roundWord(state)}
+            {sc ? <><span className="pp-ticket-dot" />Locked in - {words.sub}</> : pickWords(state)}
           </span>
         </span>
         <span className="pp-ticket-when">
@@ -123,8 +128,8 @@ export function NoSchemeTicket({ state, team, onOpen }) {
     <button type="button" className="pp-ticket pp-tk-miss" onClick={onOpen}>
       <span className="pp-ticket-main">
         <span className="pp-tk-chip">No scheme yet</span>
-        <span className="pp-ticket-big">Pick your scheme</span>
-        <span className="pp-ticket-sub">Block, Steal or Redraw - or nothing happens to your roster this {roundWord(state)}</span>
+        <span className="pp-ticket-big">{isNflPlayoffs(state) ? "Pick your schemes" : "Pick your scheme"}</span>
+        <span className="pp-ticket-sub">{pickWords(state)}</span>
       </span>
       <span className="pp-ticket-when">
         <b>{clock ? "Due" : "Open"}</b>
@@ -164,7 +169,7 @@ export function ResultStrip({ state, team, onSeeWeek }) {
         <span className="pp-tk-chip">{chip.label}</span>
         <span className="pp-strip-head">{headline}</span>
         {onSeeWeek ? (
-          <button type="button" className="pp-linkbtn" onClick={onSeeWeek}>See the week {ICON.caretRight}</button>
+          <button type="button" className="pp-linkbtn" onClick={onSeeWeek}>See the {roundWord(state)} {ICON.caretRight}</button>
         ) : null}
       </div>
       {tags.length > 0 ? (

@@ -205,6 +205,7 @@ const ROUTES = {
   nameCoCommissioner: (db, p) => ops.nameCoCommissioner(db, p),
   setScoring: (db, p) => ops.setScoring(db, p),
   setPlayoffSettings: (db, p) => ops.setPlayoffSettings(db, p),
+  setPlayoffsFormat: (db, p) => ops.setPlayoffsFormat(db, p),
   setStandingsLadder: (db, p) => ops.setStandingsLadder(db, { leagueId: p.leagueId, token: p.token, kind: p.kind, custom: p.custom }),
   /* No refreshPlayerPool or setNflWeek since 2026-12-11 (OQ-41, #8c): adminStep
    * "refreshPool" and adminSetNflWeek above. */

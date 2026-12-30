@@ -22,7 +22,7 @@
 import { CLOSED_HEAD, CLOSED_WORDS } from "./gameDoor.js";
 import { useEffect, useState } from "react";
 import { GameIcon, badgeTone } from "./games.jsx";
-import { DealScreen, LastDigitScreen, SchemeScreen, ScoreScreen, StandingsScreen, WeekScreen } from "./gamePreviewScreens.jsx";
+import { DealScreen, LastDigitScreen, PlayoffDealScreen, PlayoffLadderScreen, PlayoffSchemeScreen, SchemeScreen, ScoreScreen, StandingsScreen, WeekScreen } from "./gamePreviewScreens.jsx";
 
 /* ------------------------------------------------------------------ the drawings -- */
 
@@ -95,6 +95,23 @@ export const PREVIEWS = {
       head: "Win the week, stack the dubs",
       text: "The top score of the week takes the win. Join any time, even mid-season, and sit in or sit out any week - your spot is kept. The Leaderboard counts every win. 2 to 12 players.",
       draw: <WeekScreen />,
+    },
+  ],
+  playoffs: [
+    {
+      head: "A new 10 every round",
+      text: "Four rounds, Wild Card to Championship. Before each one every team is dealt a random 10-player roster from the teams still playing - 6 starting, 4 on the bench.",
+      draw: <PlayoffDealScreen />,
+    },
+    {
+      head: "One Block, one Steal",
+      text: "Every round you protect one player and steal another. A Steal is a trade: give up a running back, get a random running back from another team. In the Championship steals are 1 for 1 - want their WR1? You give up yours.",
+      draw: <PlayoffSchemeScreen />,
+    },
+    {
+      head: "High scores go through",
+      text: "The top scores move on and the rest go home - 8, 6, 4, 2, then a champion. You pick the league size and how many are left each round. 5 to 12 teams.",
+      draw: <PlayoffLadderScreen />,
     },
   ],
   lastdigit: [

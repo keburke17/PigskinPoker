@@ -46,11 +46,13 @@ import {
   autoAdvanceWeek,
   autoProcessSchemes,
   hostTitle,
+  isNflPlayoffs,
   isTable,
   lineupLockMode,
   schemeDeadlineWords,
 } from "../engine/index.js";
 import { ICON, SUIT_CH } from "../engine/constants.js";
+import { PlayoffsWelcome } from "./nflPlayoffs.jsx";
 import { nextStep, welcomeMove } from "./guidance.js";
 
 /* The scheme line both season welcome cards share. "From being stolen" is Scott's
@@ -70,6 +72,7 @@ export function WelcomeOverlay({ state, role, team, leagueName, alreadyMember, o
     onDismiss();
   };
   if (closing) return null;
+  if (isNflPlayoffs(state)) return <PlayoffsWelcome {...{ state, role, team, leagueName, alreadyMember, onGoTo }} onClose={close} />;
 
   /* A season commissioner gets a welcome rather than a chore list (Scott, 2026-11-14):
    * what the game is, in four lines, then "set up your league". App.jsx shows it only in

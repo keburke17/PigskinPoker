@@ -45,6 +45,8 @@
  * ---------------------------------------------------------------------------
  */
 
+import { NFL_PLAYOFFS, ROUND_CLOCK } from "../src/engine/nflPlayoffs.js";
+import { roundSchemesAt } from "./playoffsClock.js";
 import { isValidNflWeek } from "./schedule.js";
 import { isValidTimeZone, lastLocalDeadline, nextLocalDeadline, wallClock } from "./tz.js";
 import { CYCLE_DEADLINES, describeDeadline, schemeDeadlineFor } from "../src/engine/weeklyClock.js";
@@ -84,6 +86,7 @@ export const deadlineWords = describeDeadline;
  * week with a Wednesday game (OQ-40, src/engine/weeklyClock.js has the rule).
  */
 export function schemeDeadlineOfPeriod(league, period) {
+  if (league?.mode === NFL_PLAYOFFS) return ROUND_CLOCK.schemes;
   return schemeDeadlineFor({
     kickoffs: period?.kickoffs ?? {},
     tz: zoneOf(league),
@@ -140,7 +143,8 @@ export function schemesEligibility({ league, period, teamCount, now }) {
   if (!teamCount) return { eligible: false, why: "the league has no teams" };
 
   const deadline = schemeDeadlineOfPeriod(league, period);
-  const { passed, at } = deadlinePassed(league, period.dealt_at, deadline, now);
+  const at = schemesRunAt(league, period, deadline, now);
+  const passed = at != null && now >= at;
   if (!passed) {
     return {
       eligible: false,
@@ -148,6 +152,17 @@ export function schemesEligibility({ league, period, teamCount, now }) {
     };
   }
   return { eligible: true, why: "the " + deadlineWords(deadline) + " deadline passed at " + new Date(at).toISOString() };
+}
+
+/** The deadline a dealt week's schemes run at, or null while it is still ahead. A playoffs
+ * league has one of its own (server/playoffsClock.js). */
+function schemesRunAt(league, period, deadline, now) {
+  if (league.mode === NFL_PLAYOFFS) {
+    const at = roundSchemesAt(period, zoneOf(league));
+    return at != null && at <= now ? at : null;
+  }
+  const { passed, at } = deadlinePassed(league, period.dealt_at, deadline, now);
+  return passed ? at : null;
 }
 
 /**
@@ -370,7 +385,9 @@ export function reminderEligibility({ league, period, now }) {
   const dealt = Date.parse(period.dealt_at ?? "");
   if (!Number.isFinite(dealt)) return { eligible: false, why: "the week has no deal time" };
 
-  const at = nextLocalDeadline(dealt, zoneOf(league), schemeDeadlineOfPeriod(league, period));
+  const at = league.mode === NFL_PLAYOFFS
+    ? roundSchemesAt(period, zoneOf(league))
+    : nextLocalDeadline(dealt, zoneOf(league), schemeDeadlineOfPeriod(league, period));
   const opens = at - REMINDER_LEAD_MS;
 
   if (now < opens) return { eligible: false, why: "more than 12 hours until the deadline" };

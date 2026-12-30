@@ -22,12 +22,15 @@
 import { isTable, tableRecord } from "./table.js";
 import { isLastDigit, lastDigitBoard } from "./lastDigit.js";
 import { playoffPicture } from "./playoffStandings.js";
+import { NFL_PLAYOFFS, isNflPlayoffs } from "./nflPlayoffs.js";
+import { playoffsTable } from "./nflPlayoffsRounds.js";
 import { rankTeamsWithTiebreak, seasonStandingsRows } from "./standings.js";
 
-/** The game a state is: "season" | "table" | "lastdigit", as leagues.mode spells it. */
+/** The game a state is: "season" | "table" | "lastdigit" | "playoffs", as leagues.mode spells it. */
 export function gameOf(state) {
   if (isLastDigit(state)) return "lastdigit";
   if (isTable(state)) return "table";
+  if (isNflPlayoffs(state)) return NFL_PLAYOFFS;
   return "season";
 }
 
@@ -55,6 +58,19 @@ export function seasonFinishes(state, { games = null, now = Date.now() } = {}) {
       rows: board.rows.map((r) => ({
         teamId: r.teamId, name: r.name, place: r.rank, of, champion: r.rank === 1,
         detail: { points: r.total, nflTeam: r.nflTeam },
+      })),
+    };
+  }
+
+  if (game === NFL_PLAYOFFS) {
+    /* The place each team finished in - see playoffsTable. A league that never played a
+     * round has no finishes. */
+    if (!(state.weeklyResults || []).length) return { game, rows: [] };
+    const { rows } = playoffsTable(state, { live: false });
+    return {
+      game,
+      rows: rows.map((r) => ({
+        teamId: r.teamId, name: r.name, place: r.place, of: rows.length, champion: r.champion, detail: { outRound: r.outRound },
       })),
     };
   }

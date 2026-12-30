@@ -5,10 +5,12 @@
 
 import { defaultRng } from "./rng.js";
 import { deepClone, defaultAdvancement, emptyCumulative, nowStamp, periodLabel, uid } from "./helpers.js";
-import { getPlayer } from "./state.js";
+import { getPlayer, isSeasonOpening } from "./state.js";
 import { computeStarterPoints, currentStandingsPointsArray, roundPoints, statLineTotals } from "./scoring.js";
 import { ICON, STARTER_SLOTS } from "./constants.js";
 import { handTeamIds, isTable } from "./table.js";
+import { isNflPlayoffs } from "./nflPlayoffs.js";
+import { finalizePlayoffsRound, projectPlayoffRound } from "./nflPlayoffsRounds.js";
 
 /**
  * Generic ranking with tiebreakers.
@@ -78,6 +80,12 @@ export function periodTeams(state) {
  * deal and the clock's head count each used to work it out for themselves.
  */
 export function periodTeamIds(state) {
+  /* Grab Bag - Playoffs (OQ-55): only the teams still in it, with nobody dealt for final
+   * place. Before the first deal, everybody who has joined. */
+  if (isNflPlayoffs(state)) {
+    if (isSeasonOpening(state)) return (state.teams || []).map((t) => t.id);
+    return ((state.playoffConfig && state.playoffConfig.activeTeamIds) || []).slice();
+  }
   if (state.currentPeriod.type === "playoff") {
     /* THE CONSOLATION GROUP (Scott, 2026-11-26, built 2026-12-14). Every team is dealt
      * every playoff week. The bracket comes first, in its own order, and everybody else
@@ -192,6 +200,7 @@ export function periodScoreRows(state) {
 export function projectCurrentPeriod(state) {
   const rows = periodScoreRows(state);
   if (rows.length === 0) return { rows: [] };
+  if (isNflPlayoffs(state)) return projectPlayoffRound(state);
   /* A playoff round awards no standings points: the bracket first, by score, then the
    * consolation group. `inPlayoffs` says which group a row is in. */
   if (state.currentPeriod.type === "playoff") {
@@ -329,6 +338,7 @@ export function finalizeCurrentPeriod(state, rng = defaultRng) {
   if (teams.length === 0) {
     return { error: "No teams to finalize for this period." };
   }
+  if (isNflPlayoffs(next)) return finalizePlayoffsRound(next, rng);
   if (isPlayoff) return finalizePlayoffRound(next, rng);
 
   const rows = periodScoreRows(next);

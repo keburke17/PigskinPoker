@@ -20,6 +20,7 @@
  * Sign-in itself is unchanged: the emailed link, no password.
  */
 
+import { playoffRoundName } from "../engine/index.js";
 import { createContext, useContext, useEffect, useState } from "react";
 import { BIO_MAX, FAVORITE_TEAMS, NAME_MAX, shortName } from "../storage/profile.js";
 import { TrophyCase, usePlayerCardOpener } from "./offseason.jsx";
@@ -272,12 +273,13 @@ export function NewsTick({ checked, onChange, id, disabled = false }) {
 
 /* ------------------------------ MyAccount ------------------------------- */
 
-const MODE_BADGE = { season: "SEASON", table: "WEEKLY", lastdigit: "LAST DIGIT" };
+const MODE_BADGE = { season: "SEASON", table: "WEEKLY", lastdigit: "LAST DIGIT", playoffs: "PLAYOFFS" };
 
 function leagueWhere(l) {
   if (l.seasonOver) return l.champion ? "Champion" : "Season over";
   const p = l.period;
   if (!p) return "Not started";
+  if (l.game === "playoffs") return playoffRoundName(p.number);
   if (p.type === "playoff") return "Playoffs";
   return "Week " + (l.game === "table" && p.nflWeek ? p.nflWeek : p.number);
 }

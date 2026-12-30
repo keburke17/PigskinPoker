@@ -1363,6 +1363,7 @@
 .pp-accent-gold{ --acc:var(--gold); --acc-hi:var(--gold-bright); --acc-text:var(--gold-bright); --acc-eyebrow:var(--ok); }
 .pp-accent-orange{ --acc:#ff7a1a; --acc-hi:#ff9645; --acc-text:#ffa25c; --acc-eyebrow:#ffa25c; }
 .pp-accent-blue{ --acc:#6b95ff; --acc-hi:#8fb0ff; --acc-text:#a3bfff; --acc-eyebrow:#a3bfff; }
+.pp-accent-violet{ --acc:#a06bff; --acc-hi:#bc93ff; --acc-text:#c9a9ff; --acc-eyebrow:#c9a9ff; }
 .pp-accent-scarlet{ --acc:#e8283c; --acc-hi:#f04f60; --acc-text:#ff7d8a; --acc-eyebrow:#ff7d8a; }
 .pp-accent .pp-game-badge, .pp-league-badge.pp-accent{ background: linear-gradient(180deg, var(--acc-hi), var(--acc)); }
 .pp-accent .pp-game-eyebrow{ color:var(--acc-eyebrow); }
@@ -2449,3 +2450,22 @@ body:has(> #root > .pp-root > .pp-login-wrap){ margin:0; background:#050607; }
   .pp-home:not(.pp-home-in) .pp-home-steps{ gap:22px; }
   .pp-home-weekly, .pp-home-more{ margin-bottom:80px; }
 }
+
+/* Grab Bag - Playoffs (OQ-55). The 1-for-1 reminder, the trade line in the picker, and the
+ * ladder of rounds. */
+.pp-1for1{ display:flex; flex-direction:column; gap:3px; border:1px solid var(--gold); border-left-width:5px; border-radius:var(--radius-sm); background:rgba(232,194,90,0.12); padding:11px 12px; font-size:13.5px; line-height:1.45; color:var(--text); }
+.pp-1for1 strong{ color:var(--gold-bright); font-size:15px; }
+.pp-trade{ margin:-6px 0 14px; padding-left:10px; border-left:3px solid var(--gold-dim); font-size:13.5px; line-height:1.45; color:var(--text-dim); }
+.pp-trade b{ color:var(--text); }
+.pp-ladder{ list-style:none; display:grid; grid-template-columns:1fr 1fr 1.05fr 1.3fr 1fr; gap:4px; margin:0; padding:0; }
+.pp-ladder li{ display:flex; flex-direction:column; align-items:center; gap:2px; padding:9px 0; border-radius:var(--radius-sm); background:var(--surface-3); color:var(--text-dim); text-align:center; min-width:0; }
+.pp-ladder li b{ font-family:var(--font-display); font-size:20px; line-height:1.1; }
+.pp-ladder li span{ font-size:9.5px; font-weight:700; }
+.pp-ladder li.done{ opacity:0.6; }
+.pp-ladder li.now{ box-shadow:inset 0 0 0 2px var(--gold); color:var(--text); }
+.pp-ladder li.now b{ color:var(--gold-bright); }
+.pp-po-table th:not(.pp-sb-rank):not(.pp-sb-team){ width:46px; }
+.pp-po-num{ font-family:var(--font-mono); font-size:12.5px; }
+.pp-po-state{ display:block; font-size:11.5px; color:var(--text-dim); }
+.pp-sb-table .pp-sb-total{ width:46px; }
+@media (max-width:360px){ .pp-ladder li span{ font-size:8.5px; } }

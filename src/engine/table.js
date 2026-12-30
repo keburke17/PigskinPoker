@@ -36,6 +36,7 @@
  * no room for them, which a league within its size never hits.
  */
 
+import { isNflPlayoffs, playoffRoundName } from "./nflPlayoffs.js";
 import { periodLabel } from "./helpers.js";
 
 export const SEAT = Object.freeze({
@@ -284,6 +285,7 @@ export function hostTitle(_state) {
 export function periodTitle(state, period) {
   const p = period || (state && state.currentPeriod);
   if (isTable(state) && p && p.type === "week") return handLabel(p, state);
+  if (isNflPlayoffs(state) && p) return playoffRoundName(p.number); // OQ-55: "Divisional"
   return periodLabel(p);
 }
 

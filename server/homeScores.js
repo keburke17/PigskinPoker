@@ -21,8 +21,11 @@
 
 import {
   isLastDigit,
+  isNflPlayoffs,
+  isSeasonOpening,
   isTable,
   lastDigitBoard,
+  playoffsTable,
   projectCurrentPeriod,
   rankTeamsWithTiebreak,
   seasonStandingsRows,
@@ -63,6 +66,15 @@ export function homeScore(view, teamId, { live = null, games = null, now = Date.
   }
 
   if (isTable(view)) return { kind: "table", week };
+
+  /* OQ-55: where you stand in the whole league - or finished - and whether you are in it. */
+  if (isNflPlayoffs(view)) {
+    const { rows, completed } = playoffsTable(state);
+    const mine = rows.find((r) => r.teamId === teamId);
+    if (!mine) return null;
+    if (isSeasonOpening(state)) return null; // nobody has a place yet
+    return { kind: "playoffs", week, place: mine.place, of: rows.length, alive: mine.alive, champion: mine.champion, completed };
+  }
 
   const ranked = rankTeamsWithTiebreak(seasonStandingsRows(view));
   const me = ranked.find((r) => r.teamId === teamId);

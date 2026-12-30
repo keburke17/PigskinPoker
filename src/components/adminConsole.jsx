@@ -253,7 +253,7 @@ export function FeedbackPanel({ store, onOpen, onCount = () => {} }) {
  * takes it, or a team in it, away; this lists them and puts one back. Putting one back
  * replaces the league if it is still there - everything since the copy is undone - and
  * saves the league as it is first, so that can be undone from this list too. */
-const GAME_WORD = { season: "Full Season", table: "Weekly", lastdigit: "Last Digit" };
+const GAME_WORD = { season: "Full Season", table: "Weekly", lastdigit: "Last Digit", playoffs: "Playoffs" };
 
 export function SavedCopiesPanel({ store, onOpen }) {
   const [query, setQuery] = useState("");
@@ -374,7 +374,7 @@ export function OverviewPanel({ store, onPeople }) {
             <Tile label="People playing" value={t.playing} sub={t.accounts + " accounts in all"} />
             <Tile label="Active this week" value={t.activeThisWeek} sub="opened a league in 7 days" />
             <Tile label="Leagues running" value={t.leaguesRunning}
-              sub={t.leaguesByMode.table + " Weekly - " + t.leaguesByMode.season + " Full Season - " + t.leaguesByMode.lastdigit + " Last Digit"} />
+              sub={t.leaguesByMode.table + " Weekly - " + t.leaguesByMode.season + " Full Season - " + t.leaguesByMode.lastdigit + " Last Digit" + (t.leaguesByMode.playoffs ? " - " + t.leaguesByMode.playoffs + " Playoffs" : "")} />
             <Tile label="New this week" value={t.newPeopleThisWeek} sub={"people - and " + t.newLeaguesThisWeek + " new league" + (t.newLeaguesThisWeek === 1 ? "" : "s")} />
           </div>
           <div className="pp-card pp-card-tight">
@@ -635,7 +635,7 @@ const PHASE_HELP = {
 function FixIt({ data, store, leagueId, onDone }) {
   const state = data.view;
   const cur = state?.currentPeriod ?? null;
-  const w = cur ? (cur.type === "playoff" ? "Playoff Round " : "Week ") + cur.number : "this week";
+  const w = cur ? (cur.name ? cur.name : (cur.type === "playoff" ? "Playoff Round " : "Week ") + cur.number) : "this week";
   const expect = state?._meta?.versions?.period != null ? { period: state._meta.versions.period } : null;
   const [busy, setBusy] = useState(null);
   const [result, setResult] = useState(null);
@@ -919,7 +919,7 @@ function StatCorrection({ data, store, leagueId, onDone }) {
 function PlayoffSettingsTool({ data, store, leagueId, onDone }) {
   const state = data.view;
   const [msg, setMsg] = useState(null);
-  if (!state || data.league?.mode === "lastdigit" || data.league?.mode === "table") return null;
+  if (!state || ["lastdigit", "table", "playoffs"].includes(data.league?.mode)) return null;
   const save = async (settings) => {
     setMsg(null);
     const r = await store.adminSetPlayoffSettings(leagueId, settings);
@@ -940,7 +940,7 @@ function PlayoffSettingsTool({ data, store, leagueId, onDone }) {
 function StandingsLadderTool({ data, store, leagueId, onDone }) {
   const state = data.view;
   const [msg, setMsg] = useState(null);
-  if (!state || data.league?.mode === "lastdigit" || data.league?.mode === "table") return null;
+  if (!state || ["lastdigit", "table", "playoffs"].includes(data.league?.mode)) return null;
   const save = async (kind, custom) => {
     setMsg(null);
     const r = await store.adminSetStandingsLadder(leagueId, kind, custom);

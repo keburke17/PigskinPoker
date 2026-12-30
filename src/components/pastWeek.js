@@ -46,7 +46,7 @@ export function finishedSeasonState(state) {
 function viewOf(state, past) {
   return {
     ...state,
-    currentPeriod: { type: past.type, number: past.number, phase: "finalized" },
+    currentPeriod: { type: past.type, number: past.number, phase: "finalized", ...(past.name ? { name: past.name } : {}) },
     /* A team that was not dealt in that week - added since, or out of the bracket - has
      * no roster, which is what the screens already draw for "not dealt". */
     teams: state.teams.map((t) => ({ ...t, roster: past.rosters[t.id] || null })),
@@ -58,6 +58,7 @@ function viewOf(state, past) {
       ...state._meta,
       nflWeek: past.nflWeek,
       kickoffs: past.kickoffs || {},
+      ...(past.playoffDeal ? { playoffDeal: past.playoffDeal } : {}),
       pastWeek: true,
     },
   };

@@ -14,6 +14,7 @@
  */
 
 import {
+  isNflPlayoffs,
   isSeasonOpening,
   LINEUP_LOCK,
   advanceDeadlineWords,
@@ -35,6 +36,7 @@ import {
   schemeDeadlineOf,
   WEDNESDAY_SCHEME_DEADLINE,
 } from "../engine/index.js";
+import { playoffNextStep } from "./nflPlayoffs.jsx";
 
 /**
  * The Wednesday-game banner (Scott, 2026-12-10). In a week with a Wednesday game, across
@@ -126,6 +128,7 @@ export function isBrandNewLeague(state) {
  * there is genuinely nothing to open, so the caller can render a button or not.
  */
 export function nextStep(state, role, team) {
+  if (isNflPlayoffs(state)) return playoffNextStep(state, role, team);
   /* A table (issue #75) gets its own wording: a dealer, players, seats and hands. A
    * season's sentences below are untouched by it. */
   if (isTable(state)) return role === "commissioner" ? dealerStep(state) : playerStep(state, team);

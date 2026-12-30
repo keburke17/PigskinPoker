@@ -1,0 +1,141 @@
+/* Grab Bag - Playoffs on screen (OQ-55): the 1-for-1 reminder is where Scott asked for it,
+ * the picker spells the trade out, and no screen says a name it must not. */
+
+import { createElement } from "react";
+import { readFileSync, readdirSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import {
+  NFL_TEAM_ABBR, ONE_FOR_ONE_TITLE, createDefaultState, dealRosters, isChampionship, pickableUnits, playoffsTable, processSchemes, roundPeriod, seededRng,
+} from "../src/engine/index.js";
+import { WeekActivityCard } from "../src/components/activity.jsx";
+import { gameDoor } from "../src/components/gameDoor.js";
+import { gameNameParts, leagueStatus } from "../src/components/homeStatus.js";
+import { LeagueHomeTab } from "../src/components/LeagueHomeTab.jsx";
+import { NextRoundCard, nextDealWords, PlayoffFormatPicker, PlayoffSchemeForm, PlayoffsWelcome } from "../src/components/nflPlayoffs.jsx";
+import { RulesTab } from "../src/components/RulesTab.jsx";
+import { weekMoves } from "../src/components/weekMoves.js";
+
+const NFL = Object.keys(NFL_TEAM_ABBR);
+const html = (el) => renderToStaticMarkup(el).replace(/&#x27;/g, "'");
+
+function league(number, nTeams, nflTeams, format = [8, 6, 4, 2, 1]) {
+  const playerPool = [];
+  const depthRanks = {};
+  NFL.slice(0, nflTeams).forEach((team, t) => Object.entries({ Coach: 1, QB: 2, RB: 3, WR: 4, TE: 2 }).forEach(([position, deep]) => {
+    for (let i = 1; i <= deep; i++) {
+      const id = position + i + "_" + t;
+      playerPool.push({ id, name: NFL_TEAM_ABBR[team] + " " + position + i, position, team, status: "Active", retired: false });
+      if (position !== "Coach") depthRanks[id] = i;
+    }
+  }));
+  const base = createDefaultState();
+  const teams = Array.from({ length: nTeams }, (_, i) => ({ id: "t" + i, name: "Team " + i, roster: null }));
+  const state = {
+    ...base, leagueName: "Test", playerPool, teams, currentPeriod: { ...roundPeriod(number), phase: "dealt" },
+    playoffConfig: { ...base.playoffConfig, bracketSize: format[0], advancement: format, activeTeamIds: teams.map((t) => t.id) },
+    _meta: { mode: "playoffs", depthRanks, pastPeriods: [], playerWeeks: {}, chatLog: [], autoProcessSchemes: true, autoAdvanceWeek: true,
+      kickoffs: Object.fromEntries(NFL.slice(0, nflTeams).map((t) => [t, { at: "2030-01-16T21:30:00.000Z", opp: "XXX", home: true }])) },
+  };
+  const out = dealRosters(state, teams.map((t) => t.id), seededRng(5));
+  expect(out.error).toBeUndefined();
+  return { ...state, teams: teams.map((t) => ({ ...t, roster: out.rosters[t.id] })), _meta: { ...state._meta, playoffDeal: out.deal } };
+}
+const spot = (s, team, name) => pickableUnits(s, team.roster).find((u) => u.spot === name).id;
+
+describe("the 1-for-1 reminder", () => {
+  const final = league(4, 2, 2);
+  const before = { ...final, currentPeriod: { ...final.currentPeriod, phase: "pre-deal" }, teams: final.teams.map((t) => ({ ...t, roster: null })) };
+
+  it("is in the welcome, the rules, before the Championship, in the picker and with its results", () => {
+    const early = league(1, 8, 12);
+    const props = { role: "manager", team: early.teams[0], leagueName: "Test", onClose() {}, onGoTo() {} };
+    expect(html(createElement(PlayoffsWelcome, { state: early, ...props }))).toContain("steals are 1 for 1");
+    expect(html(createElement(RulesTab, { state: early, role: "manager" }))).toContain(ONE_FOR_ONE_TITLE);
+    expect(html(createElement(NextRoundCard, { state: before, team: before.teams[0] }))).toContain(ONE_FOR_ONE_TITLE);
+    expect(html(createElement(LeagueHomeTab, { state: before, myTeam: before.teams[0] }))).toContain(ONE_FOR_ONE_TITLE);
+    expect(html(createElement(PlayoffSchemeForm, { state: final, team: final.teams[0], onSubmit() {} }))).toContain(ONE_FOR_ONE_TITLE);
+    const picks = (t) => ({ type: "double", playerId: spot(final, t, "QB"), stealPlayerId: spot(final, t, "WR1"), secondPlayerId: spot(final, t, "RB1") });
+    const ran = processSchemes({ ...final, schemes: { t0: picks(final.teams[0]), t1: picks(final.teams[1]) } }, seededRng(1));
+    const results = { ...ran, _meta: { ...ran._meta, chatLog: [{ type: "playoff", number: 4, moves: ran._meta.schemeMoves }] } };
+    const text = html(createElement(WeekActivityCard, { state: results, myTeam: results.teams[0] }));
+    expect(text).toContain(ONE_FOR_ONE_TITLE);
+    expect(text).toContain("you both picked WR1, so one trade");
+  });
+
+  it("is not in an ordinary round's picker, where a steal is random", () => {
+    const s = league(1, 8, 12);
+    const text = html(createElement(PlayoffSchemeForm, { state: s, team: s.teams[0], onSubmit() {} }));
+    expect(text).not.toContain(ONE_FOR_ONE_TITLE);
+    expect(text).not.toContain("Second choice");
+  });
+
+  it("names both players in the Championship picker", () => {
+    expect(isChampionship(final)).toBe(true);
+    const [me, them] = final.teams;
+    const s = { ...final, schemes: { t0: { type: "double", playerId: spot(final, me, "QB"), stealPlayerId: spot(final, me, "WR1"), secondPlayerId: spot(final, me, "RB1") } } };
+    /* The form fills itself from what is saved once it is on screen, so seed it the same way. */
+    const text = html(createElement(PlayoffSchemeForm, { state: s, team: me, onSubmit() {} }));
+    const name = (t, k) => s.playerPool.find((p) => p.id === spot(s, t, k)).name;
+    expect(text).toContain("You get <b>" + name(them, "WR1") + "</b>. They get <b>" + name(me, "WR1") + "</b>.");
+    expect(text).toContain("You get <b>" + name(them, "RB1") + "</b>. They get <b>" + name(me, "RB1") + "</b>.");
+  });
+});
+
+describe("what a week's moves say", () => {
+  it("shows a block, and both sides of a trade", () => {
+    const s = league(1, 8, 12);
+    const schemes = { t0: { type: "double", playerId: spot(s, s.teams[0], "QB"), stealPlayerId: spot(s, s.teams[0], "RB1") } };
+    const done = processSchemes({ ...s, schemes }, seededRng(3));
+    const state = { ...done, _meta: { ...done._meta, chatLog: [{ type: "playoff", number: 1, moves: done._meta.schemeMoves }] } };
+    const { teams } = weekMoves(state);
+    const mine = teams.find((t) => t.teamId === "t0");
+    expect(mine.scheme).toBe("steal");
+    expect(mine.lines.map((l) => l.tag || l.kind)).toEqual(["block", "add", "GAVE"]);
+    const robbed = teams.filter((t) => t.hit);
+    expect(robbed).toHaveLength(1);
+    expect(robbed[0].lines.map((l) => l.tag || l.kind)).toEqual(["stolen", "GOT"]);
+  });
+});
+
+describe("names", () => {
+  it("calls the rounds by name, never week or round 2", () => {
+    expect(playoffsTable(league(2, 6, 8)).round).toBe(2);
+    expect(leagueStatus({ game: "playoffs", role: "manager", team: "A", period: { type: "playoff", number: 2, phase: "pre-deal" } }, Date.now())).toMatch(/^Divisional/);
+    expect(gameNameParts("playoffs").join(" ")).toMatch(/Grab Bag.*Playoffs/);
+  });
+
+  it("never says Super Bowl on a screen, and never puts NFL in the game's name", () => {
+    const dir = new URL("../src/components/", import.meta.url);
+    readdirSync(dir).filter((f) => /\.jsx?$/.test(f)).forEach((f) => {
+      const code = readFileSync(new URL(f, dir), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+      expect(code, f).not.toMatch(/super bowl/i);
+      expect(code, f).not.toMatch(/NFL Playoffs/);
+    });
+  });
+});
+
+describe("making one", () => {
+  it("lists the presets, and says what a no-cut round does", () => {
+    const text = html(createElement(PlayoffFormatPicker, { value: [8, 8, 4, 2, 1], onChange() {} }));
+    expect(text).toContain("nobody goes home, scores carry over");
+    expect(text).toContain("Custom...");
+  });
+
+  it("stays open until Wild Card's deal, and is back June 1", () => {
+    expect(gameDoor("playoffs", Date.parse("2027-01-14T12:00:00Z")).open).toBe(true);
+    expect(gameDoor("playoffs", Date.parse("2027-01-16T12:00:00Z")).open).toBe(false);
+    expect(gameDoor("playoffs", Date.parse("2027-06-02T12:00:00Z")).open).toBe(true);
+    /* and it has not reopened anything else */
+    expect(gameDoor("table", Date.parse("2027-01-14T12:00:00Z")).open).toBe(false);
+  });
+});
+
+describe("the date of the next deal", () => {
+  it("is Wild Card's Friday, and two weeks after Conference for the Championship", () => {
+    const at = (number) => nextDealWords({ ...league(1, 8, 12), currentPeriod: roundPeriod(number), _meta: { mode: "playoffs", seasonYear: 2026, timeZone: "America/New_York" } });
+    expect(at(1)).toMatch(/^Friday, Jan 15 at 6am/);
+    expect(at(3)).toMatch(/^Friday, Jan 29 at 6am/);
+    expect(at(4)).toMatch(/^Friday, Feb 12 at 6am/);
+  });
+});

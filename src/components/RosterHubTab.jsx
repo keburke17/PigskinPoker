@@ -5,8 +5,9 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { correctionsOpen, periodTitle } from "../engine/index.js";
+import { correctionsOpen, isNflPlayoffs, periodTitle } from "../engine/index.js";
 import { AllRostersTab, FreeAgentsTab, RosterGridTab, TeamRosterPage } from "./rosterTabs.jsx";
+import { roundShort } from "./nflPlayoffs.jsx";
 import { finishedSeasonState, pastRosterPeriods, pastWeekState } from "./pastWeek.js";
 
 /* WHAT LEFT THIS HUB, AND WHY. "Live Stats" used to be the third sub-tab here, and it was
@@ -73,7 +74,8 @@ export function RosterHubTab({ state, liveState, myTeam, peek = null, onPeekBack
       <div className="pp-subnav">
         <button className={"pp-subnav-btn" + (sub === "grid" ? " active" : "")} onClick={() => setSub("grid")}>Roster Grid</button>
         <button className={"pp-subnav-btn" + (sub === "rosters" ? " active" : "")} onClick={() => setSub("rosters")}>Full Rosters</button>
-        <button
+        {/* OQ-55: nothing in Grab Bag - Playoffs ever comes from free agency. */}
+        {isNflPlayoffs(state) ? null : <button
           className={"pp-subnav-btn" + (sub === "fa" ? " active" : "")}
           onClick={() => {
             setSub("fa");
@@ -81,7 +83,7 @@ export function RosterHubTab({ state, liveState, myTeam, peek = null, onPeekBack
           }}
         >
           Free Agents
-        </button>
+        </button>}
       </div>
       {sub === "grid" && <RosterGridTab state={view} myTeam={myTeam} />}
       {sub === "rosters" && <AllRostersTab state={view} myTeam={myTeam} />}
@@ -98,7 +100,7 @@ export function WeekPicker({ state, pages, at, onPick }) {
   const last = pages.length;
   /* The last button is the week being played, by its number like the rest - Scott,
    * 2026-10-27, who did not want it called "Now". */
-  const label = (p) => (p.type === "playoff" ? "R" + p.number : String(p.number));
+  const label = (p) => (isNflPlayoffs(state) ? roundShort(p.number) : p.type === "playoff" ? "R" + p.number : String(p.number));
   /* By Week 10 the strip is wider than a phone, and the current week - where it opens - is off the
    * right edge. Keep the lit button in view. */
   const strip = useRef(null);
@@ -115,7 +117,7 @@ export function WeekPicker({ state, pages, at, onPick }) {
           {/* OQ-45: a past week says nothing until its stat corrections close at Thursday
             * 3am, then "Final" - the same as the Week screen. No "looking back" (Scott,
             * 2026-12-13: "that is not needed"). */}
-          <small>{at < last ? (correctionsOpen(state, pages[at]) ? "" : "Final") : state.currentPeriod.phase === "finalized" ? (correctionsOpen(state, state.currentPeriod) ? "" : "Final") : "This week"}</small>
+          <small>{at < last ? (correctionsOpen(state, pages[at]) ? "" : "Final") : state.currentPeriod.phase === "finalized" ? (correctionsOpen(state, state.currentPeriod) ? "" : "Final") : isNflPlayoffs(state) ? "This round" : "This week"}</small>
         </div>
         <button type="button" className="pp-wk-btn" onClick={() => onPick(at + 1)} disabled={at === last} aria-label="Next week">{">"}</button>
       </div>

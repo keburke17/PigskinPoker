@@ -20,9 +20,10 @@
  * commissioner-driven flow is unchanged.
  */
 
-import { ICON, autoProcessSchemes, firstKickoff, formatKickoffDay, hostTitle, isTable, kickoffsFor, periodTitle, periodWord, playoffRoundSize, projectCurrentPeriod, roundPoints, schemeDeadlineWords, showingLive, tableWeekNumber } from "../engine/index.js";
+import { ICON, autoProcessSchemes, firstKickoff, formatKickoffDay, hostTitle, isNflPlayoffs, isTable, kickoffsFor, periodTitle, periodWord, playoffRoundSize, projectCurrentPeriod, roundPoints, schemeDeadlineWords, showingLive, tableWeekNumber, teamsLeftAfter } from "../engine/index.js";
 import { EmptyState } from "./atoms.jsx";
 import { myPlayoffStanding } from "./playoffs.jsx";
+import { KnockedOutCard, NextRoundCard, mySeasonState, roundShort } from "./nflPlayoffs.jsx";
 import { finishedPeriods, resultsFor } from "./weekByWeek.jsx";
 import { weekMoves } from "./weekMoves.js";
 import { movedPlayerPoints, weekKickedOff, yourMoves } from "./weekView.js";
@@ -49,6 +50,7 @@ export function lastFinish(state, teamId) {
   const rows = resultsFor(state.weeklyResults, period);
   const mine = rows.find((r) => r.teamId === teamId);
   if (!mine) return null;
+  if (isNflPlayoffs(state)) return { label: roundShort(period.number), text: "You finished " + ordinal(mine.rank) + " of " + rows.length, score: mine.rawScore };
   if (period.type === "playoff") {
     const size = playoffRoundSize(state, period.number);
     const inBracket = mine.rank <= size;
@@ -73,6 +75,10 @@ function weekLine(state, team, row, rows) {
     }
     const first = formatKickoffDay(firstKickoff(kickoffsFor(state)));
     return first ? "First kickoff " + first : "Schemes are in";
+  }
+  if (isNflPlayoffs(state)) {
+    const left = teamsLeftAfter(state, state.currentPeriod.number, rows.length);
+    return ordinal(row.rank) + " of " + rows.length + " - " + (left === rows.length ? "nobody goes home, scores carry over" : left === 1 ? "highest score wins it all" : row.rank <= left ? "through, for now" : "top " + left + " go through");
   }
   /* In a playoff round your place is in your own group: the bracket, or the consolation
    * group playing for final place (2026-12-14). */
@@ -160,6 +166,12 @@ export function WeekTop({ state, myTeam, onGoTo }) {
   /* Pre-deal is a real state, not an absence of one, and it deserves a sentence that says
    * so. "No weeks finalized yet" was the old message here and it was answering a
    * different question. */
+  if (isNflPlayoffs(state)) {
+    const s = mySeasonState(state, myTeam);
+    const out = s && s.kind !== "in" ? <KnockedOutCard state={state} team={myTeam} /> : null;
+    if (period.phase === "pre-deal") return <>{out}<NextRoundCard state={state} team={myTeam} /></>;
+    if (out) return out;
+  }
   if (period.phase === "pre-deal") {
     return (
       <div>

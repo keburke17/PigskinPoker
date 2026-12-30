@@ -9,6 +9,8 @@
 
 import { useState } from "react";
 import {
+  isNflPlayoffs,
+  periodWord,
   FA_TABS,
   ICON,
   STARTER_SLOTS,
@@ -55,6 +57,7 @@ function gridMoveTag(tm, player) {
   const line = tm.lines.find((l) => l.player === player.name && (l.kind === "add" || l.kind === "block"));
   if (!line) return null;
   if (line.kind === "block") return { label: GRID_TAG.block, cls: "pp-tx-block" };
+  if (line.tag === "GOT") return { label: "TRADE", cls: "pp-tx-add" };
   return line.note.startsWith("stolen from ")
     ? { label: GRID_TAG.stolen, cls: "pp-tx-stolen" }
     : { label: GRID_TAG.fa, cls: "pp-tx-add" };
@@ -134,15 +137,23 @@ export function TeamRosterPage({ state, teamId, myTeam, onBack, backTo }) {
   );
 }
 
+/* Grab Bag - Playoffs (OQ-55): a knocked-out team is dealt nothing, so once a round is
+ * dealt it has no column - an empty one would sit first on its own manager's screen. */
+function rosterTeams(state) {
+  const dealt = isNflPlayoffs(state) ? state.teams.filter((t) => t.roster) : [];
+  return dealt.length ? dealt : state.teams;
+}
+
 /* Who has who. It is a browse, not a dashboard - the scoreboard tab is the dashboard now,
  * so this does not have to be the place anyone adds numbers up.
  *
  * `myTeam` first, then everybody else in the order the league stores them. The list stays
  * complete; your team is lifted out of it, not filtered from it. */
 export function AllRostersTab({ state, myTeam }) {
-  if (state.teams.length === 0) return <EmptyState>No teams yet.</EmptyState>;
-  const mine = myTeam ? state.teams.filter((t) => t.id === myTeam.id) : [];
-  const rest = state.teams.filter((t) => !myTeam || t.id !== myTeam.id);
+  const all = rosterTeams(state);
+  if (all.length === 0) return <EmptyState>No teams yet.</EmptyState>;
+  const mine = myTeam ? all.filter((t) => t.id === myTeam.id) : [];
+  const rest = all.filter((t) => !myTeam || t.id !== myTeam.id);
   const showStats = state.currentPeriod.phase !== "pre-deal";
   const moves = pastMovesByTeam(state);
   return (
@@ -231,11 +242,12 @@ function GridCell({ state, team, slot, pid, bench, showStats, filter, isMine, mo
 }
 
 export function RosterGridTab({ state, myTeam }) {
+  const all = rosterTeams(state);
   const [filter, setFilter] = useState("ALL");
-  if (state.teams.length === 0) return <EmptyState>No teams yet.</EmptyState>;
-  const mine = myTeam ? state.teams.filter((t) => t.id === myTeam.id) : [];
-  const teams = mine.concat(state.teams.filter((t) => !myTeam || t.id !== myTeam.id));
-  if (!teams.some((t) => t.roster)) return <EmptyState>No rosters dealt yet this period.</EmptyState>;
+  if (all.length === 0) return <EmptyState>No teams yet.</EmptyState>;
+  const mine = myTeam ? all.filter((t) => t.id === myTeam.id) : [];
+  const teams = mine.concat(all.filter((t) => !myTeam || t.id !== myTeam.id));
+  if (!teams.some((t) => t.roster)) return <EmptyState>No rosters dealt yet this {periodWord(state)}.</EmptyState>;
   const showStats = state.currentPeriod.phase !== "pre-deal";
   const moves = pastMovesByTeam(state);
   const benchSize = Math.max(0, ...teams.map((t) => (t.roster ? t.roster.bench.length : 0)));

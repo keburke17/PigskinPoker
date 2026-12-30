@@ -16,18 +16,19 @@
  * Last Digit gets neither - it is its own game with its own look, and App.jsx does not
  * draw these there.
  */
-import { CP, isTable, periodTitle, playoffWeekSpan } from "../engine/index.js";
+import { CP, PLAYOFF_ROUNDS, isNflPlayoffs, isTable, periodTitle, playoffWeekSpan } from "../engine/index.js";
 
 const REGULAR_SEASON_WEEKS = 18;
 const DOT = " " + CP(0x00b7) + " ";
 
 /** SEASON or WEEKLY, after the league's name. */
 export function ModeBadge({ state }) {
-  return <span className="pp-mode-badge">{isTable(state) ? "Weekly" : "Season"}</span>;
+  return <span className="pp-mode-badge">{isTable(state) ? "Weekly" : isNflPlayoffs(state) ? "Playoffs" : "Season"}</span>;
 }
 
 /** Where the year is: which week this is, and - in a season - when the playoffs come. */
 export function LeagueTracker({ state, badge = null }) {
+  if (isNflPlayoffs(state)) return <RoundTracker state={state} badge={badge} />;
   const table = isTable(state);
   const period = state.currentPeriod || { type: "week", number: 1, phase: "pre-deal" };
   const nfl = Number(state._meta ? state._meta.nflWeek : NaN);
@@ -90,6 +91,25 @@ export function LeagueTracker({ state, badge = null }) {
           {ticks}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/* Grab Bag - Playoffs (OQ-55): four rounds rather than eighteen weeks. */
+function RoundTracker({ state, badge }) {
+  const cfg = state.playoffConfig || {};
+  const now = state.currentPeriod.number;
+  const alive = now === 1 && state.currentPeriod.phase === "pre-deal" ? state.teams.length : (cfg.activeTeamIds || []).length;
+  const right = cfg.completed ? "Season over" : alive + (alive === 1 ? " team" : " teams") + (now === 1 ? " in" : " left");
+  return (
+    <div className="pp-track">
+      <div className="pp-track-line">
+        <span className="pp-track-left">{badge}<span><b>{periodTitle(state)}</b>{" - round " + now + " of 4"}</span></span>
+        <span>{right}</span>
+      </div>
+      <div className="pp-track-ticks" style={{ gridTemplateColumns: "repeat(4, 1fr)" }} role="img" aria-label={"Round " + now + " of 4"}>
+        {PLAYOFF_ROUNDS.map((r) => <i key={r.number} className={"pp-track-tick " + (r.number < now || cfg.completed ? "done" : r.number === now ? "now" : "")} />)}
+      </div>
     </div>
   );
 }

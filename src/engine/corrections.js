@@ -26,6 +26,8 @@
 
 import { deepClone, emptyCumulative } from "./helpers.js";
 import { currentStandingsPointsArray } from "./scoring.js";
+import { isNflPlayoffs } from "./nflPlayoffs.js";
+import { rescorePlayoffsRound } from "./nflPlayoffsRounds.js";
 import {
   periodScoreRows,
   playoffRoundSize,
@@ -96,6 +98,7 @@ export function scoreFinishedWeek(state, period, rosters, statsEntry) {
  *          the season totals moved by the difference.
  */
 export function rescoreFinishedWeek({ state, period, rosters, oldStats, newStats }) {
+  if (period && isNflPlayoffs(state)) return rescorePlayoffsRound({ state, period, rosters, oldStats, newStats });
   if (period && period.type === "playoff") return rescorePlayoffRound({ state, period, rosters, oldStats, newStats });
   if (!period || period.type !== "week") {
     return { error: "Only regular-season weeks and playoff rounds take corrections.", reason: "not-regular" };
@@ -260,6 +263,11 @@ function rescorePlayoffRound({ state, period, rosters, oldStats, newStats }) {
 export function playoffMoveWords(moves, champion, names) {
   const name = (id) => (names && names[id]) || "A team";
   const parts = (moves || []).map((m) => {
+    /* A playoffs league (OQ-55): the round's name, and a team knocked out is simply out. */
+    if (m.name) {
+      return m.in.map(name).join(" and ") + (m.in.length > 1 ? " go" : " goes") + " through to the " + m.name + " round, and " +
+        m.out.map(name).join(" and ") + (m.out.length > 1 ? " are" : " is") + " out";
+    }
     const where = m.round === 1 ? "the playoffs" : "Playoff Round " + m.round;
     const inn = m.in.map(name).join(" and ");
     const out = m.out.map(name).join(" and ");

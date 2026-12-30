@@ -142,7 +142,7 @@ function footerText({ leagueName, unsubscribeUrl }) {
  * @param {string} facts.deadline      the whole deadline sentence, from the league's settings
  */
 export function renderWeekDealt(facts) {
-  const { teamName, leagueName, periodLabel, recap, roster = [], bench = [], deadline, site } = facts;
+  const { teamName, leagueName, periodLabel, recap, roster = [], bench = [], deadline, rule = null, site } = facts;
   const subject = periodLabel + ": your new roster is dealt";
 
   const ordinal = (n) => {
@@ -153,8 +153,9 @@ export function renderWeekDealt(facts) {
 
   const recapText = recap
     ? recap.periodLabel + " is scored. " + teamName + " finished " + ordinal(recap.rank) + " of " +
-      recap.teamCount + " with " + recap.rawScore + " points, and took " + recap.standingsPoints +
-      " standings point" + (recap.standingsPoints === 1 ? "" : "s") + "." +
+      recap.teamCount + " with " + recap.rawScore + " points" +
+      (recap.standingsPoints == null ? "" : ", and took " + recap.standingsPoints +
+        " standings point" + (recap.standingsPoints === 1 ? "" : "s")) + "." +
       (recap.best ? " Best on the roster: " + recap.best.name + ", " + recap.best.points + "." : "")
     : null;
 
@@ -169,6 +170,7 @@ export function renderWeekDealt(facts) {
     blocks.push(p("<b>Bench</b>"));
     blocks.push(list(bench.map(esc)));
   }
+  if (rule) blocks.push(p("<b>" + esc(rule) + "</b>"));
   blocks.push(note(esc(deadline)));
 
   const text =
@@ -177,7 +179,7 @@ export function renderWeekDealt(facts) {
     (bench.length ? "\nStarting lineup:\n" : "") +
     roster.map((r) => "  - " + r).join("\n") + "\n\n" +
     (bench.length ? "Bench:\n" + bench.map((r) => "  - " + r).join("\n") + "\n\n" : "") +
-    deadline + "\n\n" +
+    (rule ? rule + "\n\n" : "") + deadline + "\n\n" +
     "Pick your scheme: " + site + "\n" +
     footerText(facts);
 
@@ -205,13 +207,14 @@ export function renderWeekDealt(facts) {
  * off, because No Action is a legitimate thing to have decided on purpose.
  */
 export function renderSchemeReminder(facts) {
-  const { teamName, leagueName, periodLabel, deadline, hoursLeft, site } = facts;
+  const { teamName, leagueName, periodLabel, deadline, hoursLeft, rule = null, blockAndSteal = false, site } = facts;
   const subject = "Schemes close in " + hoursLeft + " hours - " + teamName + " has nothing in";
 
   const opening =
     "Nothing has been submitted for " + teamName + " in " + periodLabel + " yet, and " + deadline;
   const consequence =
-    "If the deadline passes with nothing in, your week runs as it was dealt - no block, no steal, no redraw.";
+    "If the deadline passes with nothing in, your " + (blockAndSteal ? "round" : "week") + " runs as it was dealt - no block, no steal" +
+    (blockAndSteal ? "." : ", no redraw.") + (rule ? " " + rule : "");
   const permission = "If that is what you wanted, ignore this. Otherwise there is still time.";
 
   return {
@@ -242,7 +245,7 @@ export function renderSchemeReminder(facts) {
  * name on the list. That wording comes from the league's own lock mode.
  */
 export function renderSchemesProcessed(facts) {
-  const { teamName, leagueName, periodLabel, events = [], lock, site } = facts;
+  const { teamName, leagueName, periodLabel, events = [], lock, rule = null, site } = facts;
   const subject = periodLabel + ": schemes are in, set your lineup";
 
   const opening =
@@ -252,6 +255,7 @@ export function renderSchemesProcessed(facts) {
 
   const blocks = [p(esc(opening))];
   if (events.length) blocks.push(list(events.map(esc)));
+  if (rule) blocks.push(note(esc(rule)));
   blocks.push(p("Your lineup is yours to set."));
   blocks.push(note(esc(lock)));
 
@@ -260,6 +264,7 @@ export function renderSchemesProcessed(facts) {
     text:
       opening + "\n" +
       (events.length ? events.map((e) => "  - " + e).join("\n") + "\n" : "") +
+      (rule ? "\n" + rule + "\n" : "") +
       "\nYour lineup is yours to set.\n\n" + lock + "\n\nSet your lineup: " + site + "\n" +
       footerText(facts),
     html: layout({

@@ -120,7 +120,16 @@ export function FlagIcon({ size = 24, tone = "dim", label }) {
   );
 }
 
-const ICONS = { trophy: TrophyIcon, football: FootballIcon, goalpost: GoalpostIcon, jersey: JerseyIcon, flag: FlagIcon };
+/* A bracket - Grab Bag - Playoffs (OQ-55), so it is not Full Season's trophy again. */
+function BracketIcon({ size = 24, tone = "gold", label }) {
+  return (
+    <Svg size={size} label={label} fill="none" stroke={INK[tone]} strokeWidth="2">
+      <path d="M3 4h5v6H3M3 14h5v6H3M8 7h5v10H8M13 12h8" />
+    </Svg>
+  );
+}
+
+const ICONS = { bracket: BracketIcon, trophy: TrophyIcon, football: FootballIcon, goalpost: GoalpostIcon, jersey: JerseyIcon, flag: FlagIcon };
 
 /** One game's picture, by the name GAMES gives it. */
 export function GameIcon({ icon, size, tone }) {
@@ -225,6 +234,17 @@ export const GAMES = [
     blurb: "A new roster every week. Play the weeks you want, skip the ones you don't. Win the week, stack the dubs.",
     great: "Casual and competitive groups " + CP(0x00b7) + " 2-12 players " + CP(0x00b7) + " Join any week",
   },
+  /* OQ-55 (Scott, 2026-12-30). Never "NFL" in the name, and never "Super Bowl". */
+  {
+    key: "playoffs",
+    mode: "playoffs",
+    icon: "bracket",
+    accent: "violet",
+    name: gameName("playoffs"),
+    eyebrow: "The playoffs",
+    blurb: "A fresh 10-man roster every round, from the teams still playing. One Block, one Steal. High scores go through, and one team wins it all.",
+    great: "When your season is over " + CP(0x00b7) + " 5-12 teams " + CP(0x00b7) + " Four rounds",
+  },
   /* OQ-37 (Scott, 2026-11-05). The first of the two coming-soon slots, now live. Named
    * Last Digit so nobody takes it for traditional squares. */
   {
@@ -251,7 +271,7 @@ export const GAMES = [
 /** The picture a league's row shows: its game's. */
 /** A game's homepage colour - "orange", "blue" or "scarlet" - from its GAMES entry. */
 export function accentForGame(game) {
-  const entry = GAMES.find((g) => g.mode === (game === "table" || game === "lastdigit" ? game : "season"));
+  const entry = GAMES.find((g) => g.mode === (["table", "lastdigit", "playoffs"].includes(game) ? game : "season"));
   return (entry && entry.accent) || "gold";
 }
 
@@ -261,5 +281,5 @@ export function badgeTone(accent) {
 }
 
 export function iconForGame(game) {
-  return game === "table" ? "football" : game === "lastdigit" ? "goalpost" : "trophy";
+  return game === "table" ? "football" : game === "lastdigit" ? "goalpost" : game === "playoffs" ? "bracket" : "trophy";
 }

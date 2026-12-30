@@ -21,6 +21,7 @@
  */
 
 import { selectAll } from "../src/storage/selectAll.js";
+import { NFL_PLAYOFFS } from "../src/engine/nflPlayoffs.js";
 import { selectFeed } from "./feed/index.js";
 import { sharedFeed } from "./feed/shared.js";
 import { currentPeriodOf, findLeagueProblems, lastFinalizedOf } from "./leagueHealth.js";
@@ -184,9 +185,20 @@ export async function scheduledLeagueCheck(db, { now = Date.now(), feed: given, 
   const years = [...new Set(leagues.map((l) => l.season?.year).filter(Boolean))];
   const games = await gamesByYear(feed, years);
 
+  /* A playoffs league's rounds are on the calendar, not in the regular season's games. */
+  const startsOf = new Map();
+  for (const l of leagues.filter((x) => x.league.mode === NFL_PLAYOFFS)) {
+    const year = l.season?.year;
+    if (!year || startsOf.has(year)) continue;
+    const read = await Promise.resolve(feed.fetchWeekStarts?.({ season: year })).catch(() => null);
+    startsOf.set(year, read?.weekStarts ?? null);
+  }
+
   const found = [];
   for (const item of leagues) {
-    const problems = findLeagueProblems({ ...item, games: games.get(item.season?.year) ?? null, now });
+    const problems = findLeagueProblems({
+      ...item, games: games.get(item.season?.year) ?? null, weekStarts: startsOf.get(item.season?.year) ?? null, now,
+    });
     for (const p of problems) found.push({ league_id: item.league.id, ...p });
   }
 

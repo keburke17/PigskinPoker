@@ -599,6 +599,37 @@ no stat lines, no standings ladder. Enforced by `src/engine/lastDigit.js`; decid
 
 ---
 
+## 14. Grab Bag - Playoffs - a game of its own
+
+OQ-55 (Scott, 2026-12-24 to 2026-12-30). Four rounds on the real playoffs: **Wild Card,
+Divisional, Conference, Championship**. It shares the other Grab Bag games' scoring (section
+6) and lineup lock (section 10). Everything else is here.
+
+- **The clock:** new rosters every round, dealt Friday 6am; schemes run Saturday 3am; scored
+  Tuesday 6am. Only NFL teams with a game that round are dealt.
+- **Roster, 10:** Coach, QB, WR, RB, TE, FLEX start; the bench is a QB, a TE and two more WRs
+  or RBs. A WR in the flex means the first bench spot is an RB, and the other way round.
+- **QB and TE come with their backup** unless at least twice as many NFL teams are playing as
+  fantasy teams. The pair moves together in a steal. A backup scores only if he is started.
+- **WR1 to WR3 and RB1 to RB2 only**, counting healthy men. Every team gets one WR1 and one
+  RB1, and every 1 and 2 is dealt before any 3. No two WRs or RBs from one NFL team, until too
+  few teams are left to manage it.
+- **Every team plays one Block and one Steal. No Redraw.** A steal is a trade at the same
+  position: the thief gets a random player and that team gets the one he gave up. Blocks
+  first, then steals in a random order. Nobody is robbed twice, nobody moves twice, a player
+  being given up cannot be stolen or blocked by his own team, and coaches never move. The
+  3-to-1 lean toward an NFL team's top WR and RB applies.
+- **In the Championship steals are 1 for 1.** The same spot for the same spot: QB, TE, RB1,
+  RB2, WR1, WR2 or WR3. A Block, a first choice and a second choice, three different spots;
+  the second counts only if the first was blocked. Both teams on one spot is one trade.
+- **The highest fantasy scores go through.** Miss the cut and the season is over; the team
+  keeps the place it finished in. A round that sends nobody home adds its scores to the next.
+- **Ties:** coach win, touchdowns, yards, best single player, then the higher bench.
+- **5 to 12 teams.** Presets for every size, or custom: at most 8 left after Wild Card, 3 or 4
+  after Divisional, 2 after Conference. If fewer teams join than planned, it is cut to fit.
+
+---
+
 ## Where the rules came from
 
 Pigskin Poker was designed and built by Scott as a single-file Claude Artifact, preserved

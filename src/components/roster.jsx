@@ -7,6 +7,8 @@
  */
 
 import {
+  isNflPlayoffs,
+  playerSpot,
   ICON,
   abbrFor,
   coachRecord,
@@ -149,7 +151,7 @@ export function PlayerIdLine({ player, state }) {
     <div className="pp-id-line">
       {player.team ? <span className="pp-id-team">{abbrFor(player.team)}</span> : null}
       {player.team ? <span className="pp-id-sep">|</span> : null}
-      <span className={"pp-id-pos pp-id-" + player.position}>{player.position === "Coach" ? "HC" : player.position}</span>
+      <span className={"pp-id-pos pp-id-" + player.position}>{player.position === "Coach" ? "HC" : isNflPlayoffs(state) ? playerSpot(state, player.id) : player.position}</span>
       {record ? <span className="pp-id-sep">|</span> : null}
       {record ? (
         <span className="pp-id-record" title="His team's record this season">

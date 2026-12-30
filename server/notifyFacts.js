@@ -25,6 +25,7 @@
  */
 
 import { STARTER_SLOTS } from "../src/engine/constants.js";
+import { ONE_FOR_ONE_TEXT, ONE_FOR_ONE_TITLE, isChampionship, isNflPlayoffs } from "../src/engine/nflPlayoffs.js";
 import { periodTitle } from "../src/engine/table.js";
 import { gameFor, firstKickoff, lineupLockMode } from "../src/engine/lineupLock.js";
 import {
@@ -38,6 +39,7 @@ import {
 /** "Week 7" / "Playoff Round 2", exactly as every screen labels a period. */
 export function periodLabel(period) {
   if (!period) return "";
+  if (period.name) return period.name;
   return (period.type === "playoff" ? "Playoff Round " : "Week ") + period.number;
 }
 
@@ -121,7 +123,8 @@ export function recapFor(view, teamId) {
     rank: mine.rank,
     teamCount: inWeek.length,
     rawScore: mine.rawScore,
-    standingsPoints: mine.standingsPoints,
+    /* A playoffs league pays no standings points (OQ-55), so the email does not say so. */
+    standingsPoints: isNflPlayoffs(view) ? null : mine.standingsPoints,
     best: best?.name ? { name: best.name, points: String(best.points ?? best.score ?? "") } : null,
   };
 }
@@ -207,6 +210,14 @@ export function schemeEventsFor(view, teamId) {
  * knocked-out team held no roster and heard nothing further (issue #57).
  */
 export function factsFor(kind, view, teamId, now = Date.now(), extra = {}) {
+  const facts = factsOf(kind, view, teamId, now, extra);
+  if (!facts || !isNflPlayoffs(view)) return facts;
+  /* OQ-55: the Championship's 1-for-1 rule goes in every email of that round (Scott: it
+   * has to be in front of people). */
+  return { ...facts, blockAndSteal: true, ...(isChampionship(view) ? { rule: ONE_FOR_ONE_TITLE + ". " + ONE_FOR_ONE_TEXT } : {}) };
+}
+
+function factsOf(kind, view, teamId, now, extra) {
   const team = teamOf(view, teamId);
   if (!team) return null;
   /* periodTitle, not periodLabel: a Weekly table's email names the NFL week, as its

@@ -17,13 +17,14 @@
 import { useEffect, useRef, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TIME_ZONES, guessTimeZone } from "./timeZones.js";
-import { DEFAULT_SCORING, LADDER, TABLE_SEATS_MAX, playoffPlanProblem } from "../engine/index.js";
+import { DEFAULT_SCORING, LADDER, TABLE_SEATS_MAX, playoffFormatProblem, playoffPlanProblem } from "../engine/index.js";
 import { dealDay } from "./dealDate.js";
 import { ScoringFields, scoringToSave } from "./scoringFields.jsx";
 import { StandingsLadderPicker, ladderPayload, ladderProblem } from "./standingsLadder.jsx";
 import { PlayoffPicker, startingFormat } from "./playoffPicker.jsx";
+import { PlayoffFormatPicker, startingPlayoffFormat } from "./nflPlayoffs.jsx";
 import { GamePreview } from "./gamePreview.jsx";
-import { DealScreen, LastDigitScreen, SchemeScreen, StandingsScreen, WeekScreen } from "./gamePreviewScreens.jsx";
+import { DealScreen, LastDigitScreen, PlayoffDealScreen, SchemeScreen, StandingsScreen, WeekScreen } from "./gamePreviewScreens.jsx";
 import { CLOSED_HEAD, CLOSED_WORDS, gameDoor } from "./gameDoor.js";
 import { ChampCard } from "./beatChamp.jsx";
 import { CP } from "../engine/constants.js";
@@ -32,6 +33,9 @@ import { gameName, leagueStatus, leagueSubtitle } from "./homeStatus.js";
 import { initialsOf } from "./profile.jsx";
 import { ordinal } from "./weeklyRecap.jsx";
 import { shortName } from "../storage/profile.js";
+
+/* "Friday, Jan 15" */
+const dayWords = (iso, tz) => new Date(iso).toLocaleDateString("en-US", { timeZone: tz, weekday: "long", month: "short", day: "numeric" });
 
 export function LandingScreen({
   account,
@@ -109,6 +113,9 @@ export function LandingScreen({
   const [ladder, setLadder] = useState(LADDER.STANDARD);
   const [ladderCustom, setLadderCustom] = useState(null);
   const [playoffs, setPlayoffs] = useState({ startWeek: "", bracketSize: 4, advancement: [4, 2, 1] });
+  /* OQ-55: Grab Bag - Playoffs. The league size and the teams left each round are one
+   * choice, and there is no start week: it starts at the Wild Card round. */
+  const [format, setFormat] = useState(() => startingPlayoffFormat(8));
   /* Scoring, chosen here too (Scott, 2026-12-20), for both poker games. */
   const [scoring, setScoring] = useState(() => ({ ...DEFAULT_SCORING }));
 
@@ -128,7 +135,7 @@ export function LandingScreen({
       const publicLatest = r?.ok ? (r.publicLatest ?? null) : null;
       const capped = leagueMode === "season" && publicLatest != null;
       const weeks = capped ? allWeeks.filter((w) => w <= publicLatest) : allWeeks;
-      setStartOptions({ weeks, dealsAt: r?.ok ? (r.dealsAt ?? {}) : {}, failed: !r?.ok, tz, publicLatest, closedMessage: r?.ok ? (r.closedMessage ?? null) : null, weeklyClosedMessage: r?.ok ? (r.weeklyClosedMessage ?? null) : null, offSeasonMessage: r?.ok ? (r.offSeasonMessage ?? null) : null, forMode: leagueMode });
+      setStartOptions({ weeks, dealsAt: r?.ok ? (r.dealsAt ?? {}) : {}, failed: !r?.ok, tz, publicLatest, closedMessage: r?.ok ? (r.closedMessage ?? null) : null, weeklyClosedMessage: r?.ok ? (r.weeklyClosedMessage ?? null) : null, offSeasonMessage: r?.ok ? (r.offSeasonMessage ?? null) : null, playoffs: r?.ok ? (r.playoffs ?? null) : null, forMode: leagueMode });
       /* A different zone can move the soonest week by one near Tuesday morning, so a
        * chosen week that is no longer on offer falls back to the soonest. */
       if (weeks.length) setSeasonStartWeek((w) => (w != null && weeks.includes(w) ? w : weeks[0]));
@@ -145,7 +152,7 @@ export function LandingScreen({
    * last week a Last Digit game may start in. */
   /* OQ-48: before June 1 every game is closed, Weekly included. OQ-52: a Weekly league
    * closes to everybody once the Week 18 deal has gone out. */
-  const closedMessage = startOptions?.offSeasonMessage
+  const closedMessage = leagueMode === "playoffs" ? (startOptions?.playoffs?.closedMessage ?? null) : startOptions?.offSeasonMessage
     ?? (leagueMode === "season" || leagueMode === "lastdigit" ? (startOptions?.closedMessage ?? null)
       : leagueMode === "table" ? (startOptions?.weeklyClosedMessage ?? null) : null);
   const ldLast = startOptions?.publicLatest ?? 18;
@@ -194,6 +201,8 @@ export function LandingScreen({
       leagueName,
       leagueMode === "table"
         ? { mode: "table", seats, fill, tz, startWeek: seasonStartWeek, teamName: myTeamName.trim() || null, scoring: scoringToSave(scoring) }
+        : leagueMode === "playoffs"
+          ? { mode: "playoffs", format, tz, teamName: myTeamName.trim() || null, scoring: scoringToSave(scoring) }
         : leagueMode === "lastdigit"
           ? { mode: "lastdigit", startWeek: ldStart, teamDraw, teamName: myTeamName.trim() || shortName(profile?.firstName, profile?.lastName) || null }
           : {
@@ -224,7 +233,7 @@ export function LandingScreen({
         ))}
       </select>
       <span className="pp-sub" style={{ display: "block", marginTop: 4 }}>
-        When &quot;Tuesday 6am&quot; and &quot;Thursday 3am&quot; happen for your league. You can change it later.
+        When {leagueMode === "playoffs" ? "\"Friday 6am\" and \"Saturday 3am\"" : "\"Tuesday 6am\" and \"Thursday 3am\""} happen for your league. You can change it later.
       </span>
     </div>
   );
@@ -232,7 +241,7 @@ export function LandingScreen({
     <>
       <h4 className="pp-create-section">Scoring</h4>
       <ScoringFields cfg={scoring} onChange={setScoring} idPrefix="create-sc" />
-      <p className="pp-sub" style={{ marginTop: 0 }}>You can change scoring later. A change starts with the next week dealt.</p>
+      <p className="pp-sub" style={{ marginTop: 0 }}>You can change scoring later. A change starts with the next {leagueMode === "playoffs" ? "round" : "week"} dealt.</p>
     </>
   );
 
@@ -464,6 +473,8 @@ export function LandingScreen({
                 <p className="pp-sub" style={{ marginBottom: 10 }}>
                   {leagueMode === "season"
                     ? "The same teams every week, a standings table, and playoffs at the end."
+                    : leagueMode === "playoffs"
+                    ? "Four rounds, from Wild Card weekend to the Championship. New rosters every round, and the high scores go through."
                     : leagueMode === "lastdigit"
                       ? "Everyone holds one NFL team for the season and scores the last digit of its real score every week. Most points after Week 18 wins. Up to 32 players."
                       : "One week at a time. Players sit out a week whenever they like and keep their spot, and the league keeps a tally of weeks won. No playoffs."}
@@ -509,6 +520,23 @@ export function LandingScreen({
                       <label className="pp-label">Your Name</label>
                       <input className="pp-input" type="text" value={myTeamName} onChange={(e) => setMyTeamName(e.target.value)} placeholder={shortName(profile?.firstName, profile?.lastName) || "Scott"} />
                     </div>
+                  </>
+                ) : leagueMode === "playoffs" ? (
+                  <>
+                    {teamNameField("The Commish")}
+                    {timeZoneField}
+                    <div className="pp-card pp-card-tight" style={{ margin: "6px 0 10px" }}>
+                      <p className="pp-sub" style={{ margin: 0 }}>
+                        <strong>Wild Card rosters are dealt {startOptions?.playoffs?.dealsAt ? dayWords(startOptions.playoffs.dealsAt, tz) : "the Friday of Wild Card weekend"} at 6am.</strong>{" "}
+                        Schemes are due Saturday at 3am, every round.
+                      </p>
+                      <p className="pp-sub" style={{ margin: "6px 0 0" }}>
+                        It starts with whoever has joined, as long as there are at least 5. <strong>After that deal nobody else can join.</strong>
+                      </p>
+                    </div>
+                    <h4 className="pp-create-section">Teams And Rounds</h4>
+                    <PlayoffFormatPicker value={format} onChange={setFormat} idPrefix="create-po" />
+                    {scoringSection}
                   </>
                 ) : leagueMode === "table" ? (
                   <>
@@ -612,10 +640,10 @@ export function LandingScreen({
                     ? "You will be its commissioner, and you play in it too. Leagues are private - people join with an invite you send them."
                     : leagueMode === "lastdigit"
                       ? "You will be its commissioner, and you hold a team too. Then send one join link to everyone else - up to 32 players. Joining closes at kickoff. Games are private - only players can see them."
-                      : "You will be its commissioner, and you play in it with a team of your own. Then send your invite link to everyone else - up to " + maxTeams + " teams. New leagues are private - only members can see them."}
+                      : "You will be its commissioner, and you play in it with a team of your own. Then send your invite link to everyone else - up to " + (leagueMode === "playoffs" ? format[0] : maxTeams) + " teams. New leagues are private - only members can see them."}
                 </div>
                 {seasonProblem ? <p className="pp-sub" style={{ marginTop: 8 }}>{seasonProblem}</p> : null}
-                <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy || ((leagueMode === "season" || leagueMode === "table") && !seasonStartWeek) || !!seasonProblem} onClick={create}>
+                <button className="pp-btn pp-btn-gold" style={{ marginTop: 8 }} disabled={!leagueName.trim() || busy || ((leagueMode === "season" || leagueMode === "table") && !seasonStartWeek) || (leagueMode === "playoffs" && (!startOptions || startOptions.failed || !!playoffFormatProblem(format))) || !!seasonProblem} onClick={create}>
                   {busy ? "Creating..." : leagueMode === "lastdigit" ? "Create Game" : "Create League"}
                 </button>
                 </>)}
@@ -774,6 +802,12 @@ export function scoreStats(score) {
     out.push({ num: place(score), label: "of " + score.of });
     return out;
   }
+  /* OQ-55: this round's score while you are in it, and your place either way. */
+  if (score.kind === "playoffs") {
+    if (score.week) out.push({ num: String(score.week.score), label: "this round" });
+    if (score.place) out.push({ num: ordinal(score.place), label: score.champion ? "champion" : score.alive ? "of " + score.of : "finished" });
+    return out;
+  }
   if (score.week) out.push({ num: String(score.week.score), label: "this week" });
   if (score.kind === "season" && score.standings) {
     out.push({ num: place(score.standings), label: "of " + score.standings.of + " overall" });
@@ -828,6 +862,7 @@ const WEEKLY_STEPS = [
 const CARD_PICTURES = {
   season: <StandingsScreen height={330} />,
   lastdigit: <LastDigitScreen height={330} />,
+  playoffs: <PlayoffDealScreen height={330} />,
 };
 
 function GameList({ onPlay, onPreviewOpened, pictures, now, anyway, onNotify }) {
@@ -856,7 +891,9 @@ function GameList({ onPlay, onPreviewOpened, pictures, now, anyway, onNotify }) 
     </div>
   );
   const weekly = GAMES.find((g) => g.mode === "table");
-  const others = GAMES.filter((g) => g !== weekly);
+  /* Games you can start now come before closed ones - in January that is Playoffs. */
+  const rank = (g) => (g.comingSoon ? 2 : gameDoor(g.mode, now).open ? 0 : 1);
+  const others = GAMES.filter((g) => g !== weekly).sort((a, b) => rank(a) - rank(b));
   return (
     <>
       <section className={"pp-home-weekly pp-accent pp-accent-" + weekly.accent} aria-labelledby="home-weekly">

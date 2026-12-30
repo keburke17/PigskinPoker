@@ -30,6 +30,8 @@
 import { defaultRng } from "./rng.js";
 import { shuffle } from "./helpers.js";
 import { byeCountAt, isPlayerAvailable } from "./availability.js";
+import { isNflPlayoffs } from "./nflPlayoffs.js";
+import { dealPlayoffRosters } from "./nflPlayoffsDeal.js";
 
 /* "(26)" in front of a pool screen showing 32 active quarterbacks is how a commissioner
  * loses an evening. When byes are the reason, the message says so. */
@@ -109,6 +111,8 @@ export function pickWeighted(state, pos, candidates, rng = defaultRng) {
 }
 
 export function dealRosters(state, teamIds, rng = defaultRng) {
+  /* Grab Bag - Playoffs has a deal of its own (OQ-55). */
+  if (isNflPlayoffs(state)) return dealPlayoffRosters(state, teamIds, rng);
   const pool = state.playerPool;
   const canPlay = (p, pos) => p.position === pos && isPlayerAvailable(state, p);
   const activeByPos = {

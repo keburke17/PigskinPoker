@@ -386,6 +386,7 @@ export function useLeague(store) {
   const removeTeam = useCallback((id) => immediate("removeTeam:" + id, () => store.removeTeam(id)), [store, immediate]);
   const nameCoCommissioner = useCallback((id) => immediate("coCommish:" + id, () => store.nameCoCommissioner(id)), [store, immediate]);
   const setScoring = useCallback((cfg) => immediate("scoring", () => store.setScoring(cfg)), [store, immediate]);
+  const setPlayoffsFormat = useCallback((f) => immediate("playoffsFormat", () => store.setPlayoffsFormat(f)), [store, immediate]);
   const setPlayoffSettings = useCallback((s) => immediate("playoffSettings", () => store.setPlayoffSettings(s)), [store, immediate]);
   const setStandingsLadder = useCallback(
     (kind, custom) => immediate("standingsLadder", () => store.setStandingsLadder(kind, custom)),
@@ -431,6 +432,7 @@ export function useLeague(store) {
         nameCoCommissioner,
         setScoring,
         setPlayoffSettings,
+        setPlayoffsFormat,
         setStandingsLadder,
     },
     store,

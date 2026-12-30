@@ -38,6 +38,8 @@ function ownerOf(state, playerId) {
  *   teams that tried to steal at that position.
  */
 export function schemeMoves(before, after) {
+  /* Grab Bag - Playoffs plays two schemes a team and writes down what each did itself. */
+  if (after && after._meta && Array.isArray(after._meta.schemeMoves)) return after._meta.schemeMoves;
   const schemes = (before && before.schemes) || {};
   const moves = [];
   Object.entries(schemes).forEach(([teamId, sc]) => {
