@@ -3874,14 +3874,21 @@ leaving free agents.
     With managers giving up their weakest player and blocking their best, 99% of steals
     worked with 12 teams, 98% with 8, 94% with 4 and 92% with 2.
 
-**Open: what happens in the Super Bowl.** Scott, 2026-12-30: with two teams left "stealing
-and protecting ... kind of fails", but with nothing in its place "youre just stuck with what
-you got dealt". A QB or TE steal only swaps the two packages, and when both give up an RB the
-only other one may be blocked (steals worked as little as 17% of the time for some pairs of
-NFL teams). Proposed: **no deal in the final**. Each finalist ranks the 16 choices (2 coaches,
-2 QB and 2 TE packages, 4 RBs, 6 WRs) by the usual scheme deadline, and the picks come off the
-two lists 1-2-2-1. The conference round's winner picks first, worth about a 57% chance of
-winning in simulation.
+**The Super Bowl: Block and Steal, like for like. [PROPOSED 2026-12-30, Scott to confirm in
+the tryout.]** With two teams left the ordinary steal breaks: both going for an RB means both
+fail, and a lucky one could leave a team holding both RB1s. A draft from ranked lists was
+offered and he turned it down: "everyone is used to getting a deal and selecting a scheme".
+
+- The deal gives each finalist one NFL team's RB1 and the **other** team's WR1 (he likes the
+  split). Both then hold the same seven spots: QB, TE, RB1, RB2, WR1, WR2, WR3.
+- **A steal trades the same spot for the same spot**, so nobody can end up with both RB1s. He
+  may still collect one NFL team's stars by stealing for them.
+- Each names **one Block, a first-choice steal and a second**, three different spots. A Block
+  can only stop one of the two, so a steal never fails.
+- **Both landing on the same spot is one trade, not two**: each wanted the other's man.
+
+Every legal pair of choices was tried (44,100): nobody lost a blocked player and the rosters
+stayed the same shape every time.
 
 **Who goes home**
 
@@ -3892,10 +3899,12 @@ winning in simulation.
 
 The smallest league is 5 and the largest 12.
 
-That table is the standard format. **Scott asked for choices too** (2026-12-30), "like how we
-did for the playoff customization in the season mode": presets picked at creation, never typed.
-Offered in the tryout, his to confirm: 5 > 4 > 3 > 2 > 1 (one home each week), 12 > 6 > 3 > 2 > 1
-and the like. No more than 8 teams can play the divisional round, 4 the conference, 2 the final.
+That table is the standard format. **There are other presets and a Custom setting** (Scott,
+2026-12-30), for every size from 5 to 12, chosen at creation. Custom may be anything that can
+be played: **at most 8 teams left after the wild card, 3 or 4 after the divisional, and 2
+after the conference** - there are only that many NFL teams to deal from, and a final needs
+two. So 12 > 6 > 4 > 2 > 1 and 12 > 4 > 3 > 2 > 1 are fine, and 12 > 12 is not. A round that
+sends nobody home adds to the next one.
 
 16. **Highest fantasy scores go through.** There are no standings points.
 17. **Rounds with no cut add up** into the next one that has one. In a league of 5 to 8, the
