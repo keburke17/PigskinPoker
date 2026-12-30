@@ -3243,6 +3243,13 @@ team's season ended. How should the playoffs work, and what does everyone else d
   and your own season, and League opens on Final Standings with a short, funny write-up for
   every team. **Never "seed" on screen** - "you finished 3rd in the regular season".
 
+- **The Week screen keeps the groups apart too** (Scott, 2026-12-30). It had put everybody
+  outside the bracket under one "Consolation" heading, numbered 1 to 8 by that week's
+  score, as if the teams just knocked out were playing the ones that missed the cut. Each
+  group now has its own heading ("Out in Round 1 - playing for 5th - 8th"), in order of
+  its running total and numbered by final place, and the line under your team name says the
+  same (`consolationGroups`, `src/engine/playoffStandings.js`). Display only.
+
 **Nothing new is stored.** A round's results carry every team, ranked bracket first, so a
 team was in a round's bracket exactly when its rank there is within the round's size.
 Who went out when, the consolation totals, the final places and the write-ups are worked

@@ -6,10 +6,12 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  consolationGroups,
   dealRosters,
   finalizeCurrentPeriod,
   periodTeamIds,
   playoffMoveWords,
+  playoffGroupTitle,
   playoffPicture,
   processSchemes,
   projectCurrentPeriod,
@@ -106,6 +108,32 @@ describe("every team plays every playoff week", () => {
     ]);
     const own = s.weeklyResults.filter((r) => r.teamId === "team_7" && r.period.type === "playoff" && r.period.number > 1);
     expect(pic.byTeam.team_7.total).toBeCloseTo(own.reduce((a, r) => a + r.rawScore, 0), 5);
+  });
+});
+
+describe("the consolation groups on the Week screen", () => {
+  it("keeps teams knocked out together apart from the ones that missed the cut", () => {
+    let s = twelve();
+    s = playRound(s, scoresOf([80, 70, 60, 50, 40, 30, 20, 10, 5, 6, 7, 90]), 11);
+    s = playRound(s, scoresOf([10, 90, 80, 20, 1, 2, 3, 4, 50, 6, 7, 8]), 21);
+    const show = (n) => consolationGroups(s, n).map((g) => [playoffGroupTitle(g), g.teams.map((t) => t.teamId)]);
+    /* Round 1 as it was: nobody was out yet. */
+    expect(show(1)).toEqual([["Missed the cut - playing for 9th - 12th", ["team_11", "team_10", "team_9", "team_8"]]]);
+    /* Round 2: team_8 outscored every knocked-out team and is still behind all of them. */
+    expect(show(2)).toEqual([
+      ["Out in Round 1 - playing for 5th - 8th", ["team_7", "team_6", "team_5", "team_4"]],
+      ["Missed the cut - playing for 9th - 12th", ["team_11", "team_8", "team_10", "team_9"]],
+    ]);
+    expect(consolationGroups(s, 2).flatMap((g) => g.teams.map((t) => t.place))).toEqual([5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
+  it("agrees with the playoff picture in the round being played", () => {
+    let s = twelve();
+    s = playRound(s, scoresOf([80, 70, 60, 50, 40, 30, 20, 10, 5, 6, 7, 8]), 11);
+    const pic = playoffPicture(s).groups.filter((g) => g.kind !== "alive");
+    const own = consolationGroups(s, 2);
+    expect(own.map((g) => [g.from, g.to, g.teams.map((t) => t.teamId)]))
+      .toEqual(pic.map((g) => [g.from, g.to, g.teams.map((t) => t.teamId)]));
   });
 });
 

@@ -155,6 +155,64 @@ export function playoffPicture(state, { live = true } = {}) {
   };
 }
 
+/**
+ * The teams outside the bracket as they stood in one round, in the groups they play in
+ * (Scott, 2026-12-30: "they should be ... playing for 5th 6th 7th and 8th. not play
+ * against the ones already in there"). Same order as `playoffPicture`, but counting only
+ * the rounds up to `number`, so the Week screen can show a finished round as it was.
+ *
+ * @returns {Array<{ kind: 'out'|'missed', round: number|null, from, to,
+ *   teams: Array<{ teamId, total, place }> }>}  best group first
+ */
+export function consolationGroups(state, number) {
+  const pic = playoffPicture(state);
+  if (!pic) return [];
+  const byRound = new Map();
+  let alive = 0;
+  Object.values(pic.byTeam).forEach((x) => {
+    let total = 0;
+    let lastIn = 0;
+    Object.keys(x.rounds).map(Number).filter((n) => n <= number).forEach((n) => {
+      const v = x.rounds[n];
+      if (v.inBracket) lastIn = Math.max(lastIn, n);
+      else if (v.score != null) total += v.score;
+    });
+    if (lastIn === number) {
+      alive++;
+      return;
+    }
+    if (!byRound.has(lastIn)) byRound.set(lastIn, []);
+    byRound.get(lastIn).push({
+      teamId: x.teamId,
+      total: Math.round(total * 10) / 10,
+      outScore: lastIn ? x.rounds[lastIn].score || 0 : 0,
+      seasonPlace: x.seasonPlace,
+    });
+  });
+  let place = alive + 1;
+  return Array.from(byRound.keys()).sort((a, b) => b - a).map((k) => {
+    const teams = byRound.get(k)
+      .sort((a, b) => (b.total - a.total) || (b.outScore - a.outScore) || (a.seasonPlace - b.seasonPlace))
+      .map((x, i) => ({ teamId: x.teamId, total: x.total, place: place + i }));
+    const from = place;
+    place += teams.length;
+    return { kind: k ? "out" : "missed", round: k || null, from, to: place - 1, teams };
+  });
+}
+
+/** "5th - 8th", or "5th" for a group of one. */
+export function placeRange(g) {
+  return placeWord(g.from) + (g.to > g.from ? " - " + placeWord(g.to) : "");
+}
+
+/** "Out in Round 1 - playing for 5th - 8th": a group's heading, on every screen. */
+export function playoffGroupTitle(g) {
+  const range = placeRange(g);
+  if (g.kind === "missed") return "Missed the cut - playing for " + range;
+  if (g.kind === "out") return "Out in Round " + g.round + " - playing for " + range;
+  return range;
+}
+
 /** "3rd", "12th". */
 export function placeWord(n) {
   const s = ["th", "st", "nd", "rd"];

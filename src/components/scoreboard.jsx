@@ -20,7 +20,7 @@
  * commissioner-driven flow is unchanged.
  */
 
-import { ICON, autoProcessSchemes, firstKickoff, formatKickoffDay, hostTitle, isTable, kickoffsFor, periodTitle, periodWord, playoffRoundSize, projectCurrentPeriod, roundPoints, schemeDeadlineWords, showingLive, tableWeekNumber } from "../engine/index.js";
+import { ICON, autoProcessSchemes, consolationGroups, firstKickoff, formatKickoffDay, hostTitle, isTable, kickoffsFor, periodTitle, periodWord, placeRange, playoffRoundSize, projectCurrentPeriod, roundPoints, schemeDeadlineWords, showingLive, tableWeekNumber } from "../engine/index.js";
 import { EmptyState } from "./atoms.jsx";
 import { myPlayoffStanding } from "./playoffs.jsx";
 import { finishedPeriods, resultsFor } from "./weekByWeek.jsx";
@@ -41,6 +41,14 @@ const ordinal = (n) => {
  * 2026-10-17). See src/components/weekByWeek.jsx; its numbers still come from
  * projectCurrentPeriod, so nothing about how the week is scored or ranked moved. */
 
+/* Outside the bracket your place is among the teams you are playing: the ones that went
+ * out when you did, never the whole consolation field (Scott, 2026-12-30). */
+function consolationWords(state, round, teamId) {
+  const group = consolationGroups(state, round).find((g) => g.teams.some((t) => t.teamId === teamId));
+  if (!group) return "Playing for final place";
+  return ordinal(group.teams.find((t) => t.teamId === teamId).place) + " - playing for " + placeRange(group);
+}
+
 /** How this team did in the last finished week, for the days before the new one is under
  *  way - or null when there is none. */
 export function lastFinish(state, teamId) {
@@ -51,10 +59,11 @@ export function lastFinish(state, teamId) {
   if (!mine) return null;
   if (period.type === "playoff") {
     const size = playoffRoundSize(state, period.number);
-    const inBracket = mine.rank <= size;
     return {
       label: "Rd " + period.number,
-      text: "You finished " + ordinal(inBracket ? mine.rank : mine.rank - size) + " of " + (inBracket ? size : rows.length - size) + (inBracket ? "" : " in the consolation group"),
+      text: mine.rank <= size
+        ? "You finished " + ordinal(mine.rank) + " of " + size
+        : consolationWords(state, period.number, teamId),
       score: mine.rawScore,
     };
   }
@@ -74,13 +83,12 @@ function weekLine(state, team, row, rows) {
     const first = formatKickoffDay(firstKickoff(kickoffsFor(state)));
     return first ? "First kickoff " + first : "Schemes are in";
   }
-  /* In a playoff round your place is in your own group: the bracket, or the consolation
-   * group playing for final place (2026-12-14). */
+  /* In a playoff round your place is in your own group: the bracket, or the teams you are
+   * playing for final place. */
   const po = myPlayoffStanding(state, team.id);
   if (po) {
-    return ordinal(po.place) + " of " + po.of + " - " + (po.inBracket
-      ? "in the playoffs, " + (po.nextSize <= 1 ? "top score wins it all" : "top " + po.nextSize + " move on")
-      : "in the consolation group");
+    if (!po.inBracket) return consolationWords(state, state.currentPeriod.number, team.id);
+    return ordinal(po.place) + " of " + po.of + " - in the playoffs, " + (po.nextSize <= 1 ? "top score wins it all" : "top " + po.nextSize + " move on");
   }
   /* Rounded like every other total, or two decimal scores leave floating-point dust:
    * 50.1 behind 54.9 printed as "4.799999999999997 behind". Live numbers made it common. */
