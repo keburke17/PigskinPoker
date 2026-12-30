@@ -3873,10 +3873,15 @@ leaving free agents.
     steal that finds nobody changes nothing and says so.
     With managers giving up their weakest player and blocking their best, 99% of steals
     worked with 12 teams, 98% with 8, 94% with 4 and 92% with 2.
-    **Open: some Super Bowls go much worse**, down to 17% depending on the two NFL teams.
-    When both managers give up an RB, the only other RB may be blocked. Proposed, not
-    answered: name a second player to give up, used only if the first steal finds nobody.
-    That made it 99% on average and 85% at worst.
+
+**Open: what happens in the Super Bowl.** Scott, 2026-12-30: with two teams left "stealing
+and protecting ... kind of fails", but with nothing in its place "youre just stuck with what
+you got dealt". A QB or TE steal only swaps the two packages, and when both give up an RB the
+only other one may be blocked (steals worked as little as 17% of the time for some pairs of
+NFL teams). Proposed: **no deal in the final**. Each finalist ranks the 16 choices (2 coaches,
+2 QB and 2 TE packages, 4 RBs, 6 WRs) by the usual scheme deadline, and the picks come off the
+two lists 1-2-2-1. The conference round's winner picks first, worth about a 57% chance of
+winning in simulation.
 
 **Who goes home**
 
@@ -3886,6 +3891,11 @@ leaving free agents.
 | 5 to 8 | nobody | cut to 4 | cut to 2 | champion |
 
 The smallest league is 5 and the largest 12.
+
+That table is the standard format. **Scott asked for choices too** (2026-12-30), "like how we
+did for the playoff customization in the season mode": presets picked at creation, never typed.
+Offered in the tryout, his to confirm: 5 > 4 > 3 > 2 > 1 (one home each week), 12 > 6 > 3 > 2 > 1
+and the like. No more than 8 teams can play the divisional round, 4 the conference, 2 the final.
 
 16. **Highest fantasy scores go through.** There are no standings points.
 17. **Rounds with no cut add up** into the next one that has one. In a league of 5 to 8, the
