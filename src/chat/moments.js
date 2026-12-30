@@ -80,7 +80,7 @@ export function chatMoments(state, now = Date.now()) {
 
     const stealAt = entry.schemesAt || entry.dealtAt;
     for (const m of entry.moves || []) {
-      if (!stealAt || m.type !== "steal" || m.skipped || !m.gotId || !m.fromTeamId) continue;
+      if (!stealAt || m.type !== "steal" || m.skipped || m.swap || !m.gotId || !m.fromTeamId) continue;
       out.push({
         id: "steal-" + key + "-" + m.teamId, kind: "steal", at: stealAt, week,
         teamId: m.teamId, fromTeamId: m.fromTeamId, playerId: m.gotId,
@@ -131,7 +131,7 @@ export function revengeOptions(state, teamId, now = Date.now()) {
   if (!entry) return [];
   const out = [];
   for (const m of entry.moves || []) {
-    if (m.type !== "steal" || m.skipped || !m.gotId || m.fromTeamId !== teamId || m.teamId === teamId) continue;
+    if (m.type !== "steal" || m.skipped || m.swap || !m.gotId || m.fromTeamId !== teamId || m.teamId === teamId) continue;
     if (!(state.teams || []).some((t) => t.id === m.teamId)) continue;
     const player = getPlayer(state, m.gotId);
     if (!player) continue;
@@ -164,7 +164,7 @@ export function playerHistory(state, playerId) {
     const rosters = rostersFor(state, entry);
     for (const [teamId, roster] of Object.entries(rosters)) {
       if (!playersOn(roster).includes(playerId)) continue;
-      const steal = (entry.moves || []).find((m) => m.type === "steal" && !m.skipped && m.gotId === playerId && m.teamId === teamId);
+      const steal = (entry.moves || []).find((m) => m.type === "steal" && !m.skipped && !m.swap && m.gotId === playerId && m.teamId === teamId);
       out.push({
         stolenFrom: steal ? steal.fromTeamId : null,
         week: weekName(state, entry),

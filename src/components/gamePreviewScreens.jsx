@@ -170,7 +170,7 @@ function samplePlayoffs() {
   const dealt = deal(newLeague([8, 6, 4, 2, 1], rng), rng);
   const me = dealt.teams[ME];
   const at = (spot) => pickableUnits(dealt, me.roster).find((u) => u.spot === spot).id;
-  const picked = { ...dealt, schemes: { [me.id]: { type: "double", playerId: at("WR1"), stealPlayerId: at("RB2"), submittedAt: "2027-01-15T15:00:00.000Z" } } };
+  const picked = { ...dealt, schemes: { [me.id]: { type: "double", playerId: at("WR1"), stealPlayerId: at("RB2"), secondPlayerId: at("TE"), submittedAt: "2027-01-15T15:00:00.000Z" } } };
   const round = (s) => finish(playGames(runSchemes(s, rng), rng), rng);
   const later = round(deal(round(picked), rng));
   playoffs = { dealt, picked, me, later };

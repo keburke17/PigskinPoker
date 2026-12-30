@@ -176,7 +176,7 @@ gate()("a playoffs league, start to champion", () => {
         const at = week === 22 ? (spot) => unitAtSpot(v, t.roster, spot).id : null;
         const pick = week === 22
           ? { type: "double", playerId: at("QB"), stealPlayerId: at("WR1"), secondPlayerId: at("RB2") }
-          : { type: "double", playerId: units[0].id, stealPlayerId: units[3].id };
+          : { type: "double", playerId: units[0].id, stealPlayerId: units[3].id, secondPlayerId: units.slice(1).find((u) => u.position !== units[3].position).id };
         expect((await send({ ...pick, stealPlayerId: pick.playerId })).status).toBe(400);
         expect((await send({ ...pick, playerId: t.roster.starters.Coach })).status).toBe(400);
         const r = await send(pick);

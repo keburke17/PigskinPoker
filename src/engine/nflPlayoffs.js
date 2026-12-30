@@ -199,8 +199,8 @@ export function finalOpponent(state, teamId) {
  * Is this a scheme the round can play? null, or what to tell the manager.
  *
  * `scheme` is { playerId: the Block, stealPlayerId: who he gives up, secondPlayerId: the
- * second choice, Championship only }. Either half may be left out - nobody is made to
- * steal - but not both.
+ * second choice }. Either half may be left out - nobody is made to steal - but not both,
+ * and a steal always comes with its second choice.
  */
 export function playoffSchemeProblem(state, team, scheme) {
   if (!scheme || !team || !team.roster) return "There is no roster to play a scheme with.";
@@ -213,10 +213,14 @@ export function playoffSchemeProblem(state, team, scheme) {
   }
   const picks = [block, steal, second].filter(Boolean).map((id) => unitFor(id).id);
   if (block && steal && picks[0] === picks[1]) return "You can't block the player you're giving up.";
-  if (!isChampionship(state)) return second ? "Only the Championship has a second choice." : null;
-  if (steal && !second) return "Pick a second choice too, in case your first is blocked.";
+  if (steal && !second) return "Pick a second choice too, in case your first can't happen.";
   if (second && !steal) return "Pick your first choice before your second.";
   if (new Set(picks).size !== picks.length) return "Your Block, first choice and second choice have to be three different spots.";
+  /* A second choice at the same position would run out along with the first, and it is what
+   * makes sure every steal happens (nflPlayoffsSteals.js). */
+  if (second && !isChampionship(state) && unitFor(steal).position === unitFor(second).position) {
+    return "Your second choice has to be a different position from your first.";
+  }
   return null;
 }
 

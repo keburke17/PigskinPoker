@@ -57,6 +57,7 @@ function gridMoveTag(tm, player) {
   const line = tm.lines.find((l) => l.player === player.name && (l.kind === "add" || l.kind === "block"));
   if (!line) return null;
   if (line.kind === "block") return { label: GRID_TAG.block, cls: "pp-tx-block" };
+  if (line.tag === "SWAP") return { label: "SWAP", cls: "pp-tx-add" };
   if (line.tag === "GOT") return { label: "TRADE", cls: "pp-tx-add" };
   return line.note.startsWith("stolen from ")
     ? { label: GRID_TAG.stolen, cls: "pp-tx-stolen" }

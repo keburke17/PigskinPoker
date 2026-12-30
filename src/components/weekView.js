@@ -104,6 +104,7 @@ export function yourMoves(tm) {
   tm.lines.forEach((l) => {
     const who = { player: l.player, position: l.position };
     if (l.kind === "add" && l.note.startsWith("stolen from ")) out.push({ ...who, kind: "steal", label: "Stole", note: l.note.replace("stolen from ", "from ") });
+    else if (l.tag === "SWAP") out.push({ ...who, kind: "steal", label: "Swap", note: l.note });
     else if (l.kind === "add" && tm.scheme === "redraw" && l.note === "from free agency") out.push({ ...who, kind: "redraw", label: "Drew", note: l.note });
     else if (l.kind === "block") out.push({ ...who, kind: "block", label: "Block", note: "could not be stolen" });
     else if (l.kind === "stolen") out.push({ ...who, kind: "lost", label: "Lost", note: l.note.replace("stolen by ", "to ") });

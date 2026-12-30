@@ -67,7 +67,8 @@ function withSchemes(s, rng) {
   playing(s).forEach((t) => {
     const units = pickableUnits(s, t.roster);
     const order = units.map((u) => [rng(), u.id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-    schemes[t.id] = { type: "double", playerId: order[0], stealPlayerId: order[1], ...(s.currentPeriod.number === 4 ? { secondPlayerId: order[2] } : {}) };
+    schemes[t.id] = { type: "double", playerId: order[0], stealPlayerId: order[1], 
+      secondPlayerId: order.slice(2).find((id) => s.currentPeriod.number === 4 || getPlayer(s, id).position !== getPlayer(s, order[1]).position) };
     expect(playoffSchemeProblem(s, t, schemes[t.id])).toBe(null);
   });
   return { ...s, schemes };
@@ -136,10 +137,13 @@ function checkSchemes(before, after) {
   /* A straight trade: the same players, and nobody from free agency. */
   expect([...now.keys()].sort()).toEqual([...was.keys()].sort());
   const { packages } = before._meta.playoffDeal;
-  const steals = schemeMoves(before, after).filter((m) => m.type === "steal" && !m.skipped);
+  const steals = schemeMoves(before, after).filter((m) => m.type === "steal");
+  /* Every steal gets somebody (Scott: "it needs to be 0"). */
+  expect(steals.length).toBe(playing(before).length);
+  expect(steals.some((m) => m.skipped || m.gotId === m.playerId)).toBe(false);
   const final = before.currentPeriod.number === 4;
   if (!final) {
-    const robbed = steals.map((m) => m.fromTeamId);
+    const robbed = steals.filter((m) => !m.swap).map((m) => m.fromTeamId);
     expect(new Set(robbed).size).toBe(robbed.length);
   }
   playing(before).forEach((t) => {
@@ -155,7 +159,7 @@ function checkSchemes(before, after) {
   });
   steals.forEach((m) => {
     expect(now.get(m.gotId)).toBe(m.teamId);
-    expect(now.get(m.playerId)).toBe(m.fromTeamId);
+    expect(now.get(m.playerId)).toBe(m.swap ? m.toTeamId : m.fromTeamId);
     expect(getPlayer(after, m.gotId).position).toBe(getPlayer(after, m.playerId).position);
   });
   if (final) {
@@ -340,7 +344,43 @@ describe("picks", () => {
     expect(pickableUnits(s, a.roster).length).toBe(7);
   });
 
-  it("a steal with nobody left to take says so and changes nothing", () => {
+  it("asks for a second choice at another position, so that a steal can always happen", () => {
+    const s = deal(league(8, [8, 8, 4, 2, 1]), seededRng(8));
+    const [a] = playing(s);
+    const u = (spot) => unitAtSpot(s, a.roster, spot).id;
+    const ask = (stealPlayerId, secondPlayerId) => playoffSchemeProblem(s, a, { playerId: u("QB"), stealPlayerId, secondPlayerId });
+    expect(ask(u("WR1"), u("TE"))).toBe(null);
+    expect(ask(u("WR1"), null)).toMatch(/second choice/);
+    expect(ask(u("WR1"), u("WR2"))).toMatch(/different position/);
+    expect(playoffSchemeProblem(s, a, { playerId: u("QB") })).toBe(null);
+  });
+
+  it("goes to the second choice when every other team blocked the first", () => {
+    const s = deal(league(8, [8, 8, 4, 2, 1]), seededRng(8));
+    const schemes = Object.fromEntries(playing(s).map((t, i) => [t.id, i ? { type: "double", playerId: t.roster.starters.TE }
+      : { type: "double", stealPlayerId: t.roster.starters.TE, secondPlayerId: t.roster.starters.QB }]));
+    const after = processSchemes({ ...s, schemes }, seededRng(1));
+    const steal = after._meta.schemeMoves.find((m) => m.type === "steal");
+    expect(steal).toMatchObject({ position: "QB", second: true, missed: "TE" });
+    expect(after.teams[0].roster.starters.QB).toBe(steal.gotId);
+    expect(after.activityLog.at(-1).text).toMatch(/could not get a TE. On the second choice, .* stole /);
+  });
+
+  it("swaps the teams left over when a position runs short, and robs nobody to do it", () => {
+    const s = deal(league(8, [8, 8, 4, 2, 1]), seededRng(8));
+    const schemes = Object.fromEntries(playing(s).map((t) => [t.id, { type: "double", playerId: t.roster.starters.QB,
+      stealPlayerId: t.roster.starters.TE, secondPlayerId: t.roster.starters.WR }]));
+    const picked = { ...s, schemes };
+    const after = processSchemes(picked, seededRng(1));
+    checkSchemes(picked, after);
+    const steals = after._meta.schemeMoves.filter((m) => m.type === "steal");
+    expect(steals.every((m) => m.swap && m.position === "TE" && !m.second)).toBe(true);
+    expect(after.activityLog.filter((e) => /in a swap/.test(e.text)).length).toBe(8);
+    expect(after.activityLog.some((e) => / stole /.test(e.text))).toBe(false);
+  });
+
+  /* The server never takes a steal without a second choice, so this is for bad data only. */
+  it("a steal with nobody left and no second choice says so and changes nothing", () => {
     const s = deal(league(8, [8, 8, 4, 2, 1]), seededRng(8));
     const schemes = Object.fromEntries(playing(s).map((t, i) => [t.id, { type: "double", [i ? "playerId" : "stealPlayerId"]: t.roster.starters.TE }]));
     const after = processSchemes({ ...s, schemes }, seededRng(1));

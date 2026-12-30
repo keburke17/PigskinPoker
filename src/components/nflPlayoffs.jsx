@@ -98,7 +98,7 @@ const ORDER = ["QB", "RB1", "RB2", "RB", "WR1", "WR2", "WR3", "WR", "TE"];
 const bySpot = (a, b) => ORDER.indexOf(a.spot) - ORDER.indexOf(b.spot);
 
 /**
- * One Block and one Steal - and in the Championship a second-choice Steal. It takes the
+ * One Block and one Steal, with a second choice so that every steal happens. It takes the
  * place of SchemeForm wherever that is drawn, the commissioner's Manage Rosters included.
  */
 export function PlayoffSchemeForm({ state, team, onSubmit, disabled, disabledReason }) {
@@ -129,7 +129,7 @@ export function PlayoffSchemeForm({ state, team, onSubmit, disabled, disabledRea
   const unit = (id) => units.find((u) => u.ids.includes(id)) || null;
   const theirs = (u) => (u && opponent && opponent.roster ? unitAtSpot(state, opponent.roster, u.spot) : null);
   const none = !block && !steal && !second;
-  const pick = { playerId: block || null, stealPlayerId: steal || null, secondPlayerId: (final && second) || null };
+  const pick = { playerId: block || null, stealPlayerId: steal || null, secondPlayerId: second || null };
   const problem = none ? null : playoffSchemeProblem(state, team, pick);
   const packages = playoffDeal(state).packages && units.some((u) => u.ids.length > 1);
 
@@ -168,11 +168,13 @@ export function PlayoffSchemeForm({ state, team, onSubmit, disabled, disabledRea
   return (
     <div>
       {final ? <OneForOneNote style={{ marginBottom: 12 }} /> : null}
-      {select("po-block-" + team.id, final ? "Block - they can't take this player" : "Block - nobody can steal", block, setBlock, [steal, final && second], "Choose a player to protect...")}
-      {select("po-steal-" + team.id, final ? "Steal, first choice - the spot you trade" : "Steal - the player you give up", steal, setSteal, [block, final && second], final ? "Choose a spot to trade..." : "Choose a player to give up...")}
+      {select("po-block-" + team.id, final ? "Block - they can't take this player" : "Block - nobody can steal", block, setBlock, [steal, second], "Choose a player to protect...")}
+      {select("po-steal-" + team.id, final ? "Steal, first choice - the spot you trade" : "Steal, first choice - the player you give up", steal, setSteal, [block, second], final ? "Choose a spot to trade..." : "Choose a player to give up...")}
       {tradeLine(steal)}
-      {final ? select("po-second-" + team.id, "Second choice, if they block your first", second, setSecond, [block, steal], "Choose another spot...") : null}
-      {final ? tradeLine(second) : null}
+      {select("po-second-" + team.id, final ? "Second choice, if they block your first" : "Second choice, if your first can't happen", second, setSecond,
+        final || !unit(steal) ? [block, steal] : [block].concat(units.filter((u) => u.position === unit(steal).position).map((u) => u.id)),
+        final ? "Choose another spot..." : "Choose a player at another position...")}
+      {tradeLine(second)}
       {packages && !final ? <p className="pp-hint">A quarterback or tight end and his backup always move together.</p> : null}
       {problem && (steal || second) ? <p className="pp-hint">{problem}</p> : null}
       <button className="pp-btn pp-btn-gold" disabled={disabled || busy || !!problem || (none && (!saved || saved.type === "noaction"))} onClick={submit}>
@@ -190,9 +192,13 @@ export function doubleWords(state, team, sc) {
     return u ? u.spot : (getPlayer(state, id) || {}).position || "player";
   };
   const name = (id) => (getPlayer(state, id) || {}).name || "?";
+  const aPosition = (id) => {
+    const at = (getPlayer(state, id) || {}).position || "player";
+    return (at === "RB" ? "an " : "a ") + at;
+  };
   const big = sc.playerId ? "Blocking " + name(sc.playerId) : "No Block";
   if (!sc.stealPlayerId) return { big, sub: "no Steal this round" };
-  if (!isChampionship(state)) return { big, sub: "stealing a " + ((getPlayer(state, sc.stealPlayerId) || {}).position || "player") + " for " + name(sc.stealPlayerId) };
+  if (!isChampionship(state)) return { big, sub: "stealing " + aPosition(sc.stealPlayerId) + " for " + name(sc.stealPlayerId) + (sc.secondPlayerId ? " (2nd choice: " + aPosition(sc.secondPlayerId) + ")" : "") };
   return { big, sub: "trading for their " + spotOf(sc.stealPlayerId) + (sc.secondPlayerId ? ", or their " + spotOf(sc.secondPlayerId) + " if it's blocked" : "") };
 }
 
@@ -493,10 +499,11 @@ export function playoffRules(state, { scoring, usingApp }) {
       body: [
         <><strong>Block</strong> - nobody can steal that player this round.</>,
         <><strong>Steal</strong> - give up a player and get a random one at the same position from another team. That team gets the player you gave up.</>,
-        "Blocks go first, then the steals in a random order.",
+        "Blocks go first, then the steals.",
         "You can't be robbed twice in a round, and nobody moves twice.",
         "A player who is being given up can't be stolen, and you can't block him either.",
-        "If there is nobody left to take, your steal does nothing and your roster stays the same.",
+        "Every steal goes through. If a position runs short, two teams who both gave one up swap with each other.",
+        <>You also pick a <strong>second choice</strong> at another position. It&apos;s only used if your first can&apos;t happen - like when every other team blocked that position.</>,
         "A quarterback or tight end dealt with his backup moves with him.",
         "Coaches can't be stolen. There is no Redraw - everybody is on a team.",
         <>Nothing in by {due}? Your roster stays as dealt.</>,

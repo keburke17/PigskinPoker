@@ -3870,10 +3870,20 @@ leaving free agents.
     gave up. Nobody comes from free agency.
 13. **Nobody is robbed twice in a round.**
 14. **A package is one player** to a Block and to a Steal: both men move together.
-15. OQ-43 carries over: a player being given up cannot be stolen, and nobody moves twice. A
-    steal that finds nobody changes nothing and says so.
-    With managers giving up their weakest player and blocking their best, 99% of steals
-    worked with 12 teams, 98% with 8, 94% with 4 and 92% with 2.
+15. OQ-43 carries over: a player being given up cannot be stolen, and nobody moves twice.
+    **Every steal happens** (Scott, 2026-12-30, after two tryouts where somebody got "nobody
+    left to take": "it needs to be 0"). The first version took steals one at a time and at
+    least one failed in 10% to 45% of rounds. Three things close it, in this order:
+    - **The steals are planned together**, still at random and still leaning to the stars, so
+      an early one never uses up the only team a later one could rob.
+    - **A swap when a position runs short.** Teams left over after everybody else is matched
+      all gave up the same position, so they trade those players with each other. This is the
+      one time a player being given up goes to somebody other than a thief. It is not a
+      robbery, so it does not count toward 13.
+    - **A second choice, at another position**, for every steal in every round, not only the
+      Championship. It is used when neither of the others can work: with 3 teams, both of the
+      others blocking the position. Rare (0% to 3% of rounds, only when teams hold packages).
+    Every combination of picks with 3 teams was tried (447,336) and none failed.
 
 **The Championship: Block and Steal, 1 for 1. [ANSWERED 2026-12-30 by Scott: "i like the swap
 1 for 1".]** With two teams left the ordinary steal breaks: both going for an RB means both

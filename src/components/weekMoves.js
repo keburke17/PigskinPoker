@@ -206,7 +206,14 @@ function playoffMoves(state, period) {
     const other = byId.get(m.fromTeamId);
     const them = other ? other.teamName : "another team";
     mine.scheme = "steal";
-    mine.lines.push({ kind: "add", player: nameOf(m.gotId), plus: plus(at), position: at, note: "stolen from " + them + (m.second ? " - second choice, their " + m.blockedSpot + " was blocked" : m.same ? " - you both picked " + m.spot + ", so one trade" : "") });
+    if (m.swap) {
+      /* Both teams gave one up and there were none left to steal, so nobody was robbed. */
+      const taker = byId.get(m.toTeamId);
+      mine.lines.push({ kind: "add", tag: "SWAP", player: nameOf(m.gotId), plus: plus(at), position: at, note: "from " + them + ", who gave one up too - none were left to steal" + (m.missed ? " (second choice, no " + m.missed + " to be had)" : "") });
+      mine.lines.push({ kind: "drop", tag: "GAVE", player: nameOf(m.playerId), plus: plus(at), position: at, note: "to " + (taker ? taker.teamName : them) });
+      return;
+    }
+    mine.lines.push({ kind: "add", player: nameOf(m.gotId), plus: plus(at), position: at, note: "stolen from " + them + (m.missed ? " - second choice, no " + m.missed + " to be had" : m.second ? " - second choice, their " + m.blockedSpot + " was blocked" : m.same ? " - you both picked " + m.spot + ", so one trade" : "") });
     mine.lines.push({ kind: "drop", tag: "GAVE", player: nameOf(m.playerId), plus: plus(at), position: at, note: "traded to " + them });
     if (!other || m.same) return;
     other.hit = true;
@@ -223,6 +230,7 @@ export function moveHeadline(tm) {
   const stolen = first("stolen");
   if (tm.scheme === "steal") {
     const got = tm.lines.find((l) => l.kind === "add" && l.note.startsWith("stolen from "));
+    if (!got) return "You swapped for " + tm.lines.find((l) => l.tag === "SWAP").player + (stolen ? ", but lost " + stolen.player : "");
     return "You stole " + got.player + (stolen ? ", but lost " + stolen.player : "");
   }
   if (tm.scheme === "redraw") {

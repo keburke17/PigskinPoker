@@ -63,7 +63,7 @@ export function runSchemes(s, rng = Math.random) {
   s.teams.filter((t) => t.roster && t.id !== "t0").forEach((t) => {
     /* The other teams block a 1 and give up a 2 or 3, which is what people do. */
     const units = mixed(pickableUnits(s, t.roster), rng).sort((a, b) => (b.spot.endsWith("1") ? 1 : 0) - (a.spot.endsWith("1") ? 1 : 0));
-    schemes[t.id] = { type: "double", playerId: units[0].id, stealPlayerId: units[3].id, ...(isChampionship(s) ? { secondPlayerId: units[4].id } : {}) };
+    schemes[t.id] = { type: "double", playerId: units[0].id, stealPlayerId: units[3].id, secondPlayerId: units.slice(1).filter((u) => u !== units[3] && (isChampionship(s) || u.position !== units[3].position)).pop().id };
   });
   const next = processSchemes({ ...s, schemes }, rng);
   const p = s.currentPeriod;

@@ -35,6 +35,7 @@ export * from "./playoffs.js";
 export * from "./nflPlayoffs.js";
 export * from "./nflPlayoffsDeal.js";
 export * from "./nflPlayoffsSchemes.js";
+export * from "./nflPlayoffsSteals.js";
 export * from "./nflPlayoffsRounds.js";
 export * from "./playoffStandings.js";
 export * from "./playoffPreview.js";

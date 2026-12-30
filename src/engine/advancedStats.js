@@ -161,7 +161,7 @@ export function advancedStats(state) {
   const stolen = {};
   const blocked = {};
   weeks.forEach((w) => w.moves.forEach((m) => {
-    if (m.type === "steal" && !m.skipped && m.gotId) stolen[m.gotId] = (stolen[m.gotId] || 0) + 1;
+    if (m.type === "steal" && !m.skipped && !m.swap && m.gotId) stolen[m.gotId] = (stolen[m.gotId] || 0) + 1;
     if (m.type === "block" && m.playerId) blocked[m.playerId] = (blocked[m.playerId] || 0) + 1;
   }));
 
@@ -311,7 +311,7 @@ export function advancedStats(state) {
     /* Taken from this team: the player, who took him, and what he scored for them. */
     t.takenFrom = [];
     weeks.forEach((w) => w.moves.forEach((m) => {
-      if (m.type === "steal" && !m.skipped && m.gotId && m.fromTeamId === t.id) {
+      if (m.type === "steal" && !m.skipped && !m.swap && m.gotId && m.fromTeamId === t.id) {
         t.takenFrom.push({ number: w.number, by: teamName(m.teamId), name: byId[m.gotId] ? byId[m.gotId].name : "a player", points: ptsIn(m.gotId, w.number) });
       }
     }));

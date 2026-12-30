@@ -2597,6 +2597,9 @@ the shared deal / schemes / finalize by one branch each, so parity did not move.
   shared screen and check into Full Season's bracket code.
 - A team's Block and Steal are one `schemes` row of type `double`. What happened is read from
   `periods.scheme_moves`, never back out of the activity log's sentences.
+- Steals are planned for the whole league at once (`nflPlayoffsSteals.js`), and a move in
+  `scheme_moves` may carry `swap` with `toTeamId`, or `second` with `missed`. A swap is not a
+  robbery, so chat and Advanced Stats do not count it as one.
 - `periods.playoff_deal` records how the round was dealt (packages or not, and each player's
   number), so a finished round is drawn as it was played.
 - **Needs Kyle's `db:push`** (`20261230000000_nfl_playoffs.sql`). Without it every other game

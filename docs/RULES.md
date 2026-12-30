@@ -616,7 +616,9 @@ Divisional, Conference, Championship**. It shares the other Grab Bag games' scor
   few teams are left to manage it.
 - **Every team plays one Block and one Steal. No Redraw.** A steal is a trade at the same
   position: the thief gets a random player and that team gets the one he gave up. Blocks
-  first, then steals in a random order. Nobody is robbed twice, nobody moves twice, a player
+  first, then the steals, planned together so that **every steal happens**: when a position
+  runs short, teams who both gave one up swap with each other, and after that comes each
+  team's **second choice**, which must be a different position. Nobody is robbed twice, nobody moves twice, a player
   being given up cannot be stolen or blocked by his own team, and coaches never move. The
   3-to-1 lean toward an NFL team's top WR and RB applies.
 - **In the Championship steals are 1 for 1.** The same spot for the same spot: QB, TE, RB1,

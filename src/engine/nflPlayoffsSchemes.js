@@ -4,12 +4,13 @@
  * straight trade at one position: you get one of theirs, they get the one you gave up.
  * Nobody comes from free agency, ever. A package moves as one player.
  *
- *   - Blocks first. Then the steals, in a random order.
+ *   - Blocks first. Then the steals, all planned together so that every one of them gets
+ *     somebody (nflPlayoffsSteals.js): a swap between two teams giving up the same position
+ *     when it runs short, and each team's second choice, at another position, after that.
  *   - Nobody can be stolen who was blocked, who his own team is giving up, or who has
  *     already moved. No team is robbed twice in a round.
  *   - Each NFL team's WR1 and RB1 is three times as likely to be the one taken - the lean
  *     every steal in the Grab Bag games has (OQ-38).
- *   - A steal that finds nobody changes nothing, and says so.
  *
  * THE CHAMPIONSHIP IS 1 FOR 1. The two finalists hold the same seven spots, so a steal
  * names a spot: your WR1 for theirs. Each picks a first and a second choice, and the
@@ -19,7 +20,8 @@
  */
 
 import { defaultRng } from "./rng.js";
-import { deepClone, nowStamp, periodLabel, shuffle, uid } from "./helpers.js";
+import { planSteals } from "./nflPlayoffsSteals.js";
+import { deepClone, nowStamp, periodLabel, uid } from "./helpers.js";
 import { getPlayer } from "./state.js";
 import { TOP_OF_CHART_WEIGHT } from "./deal.js";
 import { isChampionship, pickableUnits, playerSpot, rosterPlaces, unitAtSpot } from "./nflPlayoffs.js";
@@ -46,6 +48,8 @@ const unitWords = (state, unit) => {
   const p = getPlayer(state, unit.ids[0]);
   return (p ? p.name : "a player") + " (" + playerSpot(state, unit.ids[0]) + ")" + (unit.ids.length > 1 ? " and his backup" : "");
 };
+
+const aPosition = (at) => (at === "RB" ? "an " : "a ") + at;
 
 /**
  * Play the round's schemes. Same contract as processSchemes: state in, new state out.
@@ -87,33 +91,47 @@ export function processPlayoffSchemes(state, rng = defaultRng) {
 }
 
 function ordinary(next, playing, picks, say, moves, rng) {
-  const off = new Set(); // blocked, being given up, or already moved
-  const robbed = new Set();
-  picks.forEach(({ block, steal }) => {
-    [block, steal].forEach((u) => u && u.ids.forEach((id) => off.add(id)));
+  const units = new Map(playing.map((t) => [t.id, pickableUnits(next, t.roster)]));
+  const id = (u) => (u ? u.id : null);
+  const { trades, failed } = planSteals(playing.map((t) => {
+    const { block, steal, second } = picks.get(t.id);
+    return { id: t.id, units: units.get(t.id), block: id(block), steal: id(steal), second: id(second) };
+  }), lean, rng);
+
+  /* Every place is read before anybody moves: a swap goes round, and a team can be robbed
+   * in the same round it steals. */
+  const teamOf = (teamId) => playing.find((t) => t.id === teamId);
+  const puts = trades.flatMap((t) => {
+    const thief = teamOf(t.thief);
+    const taker = teamOf(t.to);
+    /* A swap's other half is its own trade, so only a robbery writes both rosters. */
+    return [[thief, t.give, t.get]].concat(t.swap ? [] : [[taker, t.get, t.give]])
+      .flatMap(([team, out, arriving]) => placesOf(team.roster, out.ids).map((place, i) => [team, place, arriving.ids[i] ?? null]));
   });
-  shuffle(playing.filter((t) => picks.get(t.id).steal), rng).forEach((thief) => {
-    const { steal } = picks.get(thief.id);
-    const targets = [];
-    playing.forEach((team) => {
-      if (team === thief || robbed.has(team.id)) return;
-      pickableUnits(next, team.roster).forEach((unit) => {
-        if (unit.position === steal.position && !unit.ids.some((id) => off.has(id))) targets.push({ team, unit });
-      });
+  puts.forEach(([team, place, playerId]) => put(team.roster, place, playerId));
+
+  trades.forEach((t) => {
+    const [thief, from] = [teamOf(t.thief), teamOf(t.from)];
+    const wanted = picks.get(t.thief).steal.position;
+    const lead = t.second ? thief.name + " could not get " + aPosition(wanted) + ". On the second choice, " : "";
+    moves.push({
+      teamId: t.thief, type: "steal", position: t.get.position, playerId: t.give.id, gotId: t.get.id, fromTeamId: t.from,
+      ...(t.swap ? { swap: true, toTeamId: t.to } : {}), ...(t.second ? { second: true, missed: wanted } : {}),
     });
-    if (!targets.length) {
-      moves.push({ teamId: thief.id, type: "steal", position: steal.position, playerId: steal.id, gotId: steal.id, skipped: true });
-      say("steal-failed", thief.name + " tried to steal a " + steal.position + " but there was nobody left to take - roster unchanged.");
-      return;
+    if (t.swap) {
+      say("steal", lead + thief.name + " got " + unitWords(next, t.get) + " from " + from.name + " in a swap - both gave up " +
+        aPosition(t.get.position) + ", and there were none left to steal.");
+    } else {
+      say("steal", lead + thief.name + " stole " + unitWords(next, t.get) + " from " + from.name + ". " +
+        from.name + " got " + unitWords(next, t.give) + " in the trade.");
     }
-    let r = rng() * targets.reduce((sum, x) => sum + lean(x.unit), 0);
-    const got = targets.find((x) => (r -= lean(x.unit)) < 0) || targets[targets.length - 1];
-    trade(thief, steal, got.team, got.unit);
-    steal.ids.concat(got.unit.ids).forEach((id) => off.add(id));
-    robbed.add(got.team.id);
-    moves.push({ teamId: thief.id, type: "steal", position: steal.position, playerId: steal.id, gotId: got.unit.id, fromTeamId: got.team.id });
-    say("steal", thief.name + " stole " + unitWords(next, got.unit) + " from " + got.team.name + ". " +
-      got.team.name + " got " + unitWords(next, steal) + " in the trade.");
+  });
+
+  /* Only a pick with no second choice can get here, and the server does not take one. */
+  failed.forEach((teamId) => {
+    const { steal } = picks.get(teamId);
+    moves.push({ teamId, type: "steal", position: steal.position, playerId: steal.id, gotId: steal.id, skipped: true });
+    say("steal-failed", teamOf(teamId).name + " tried to steal " + aPosition(steal.position) + " but there was nobody left to take - roster unchanged.");
   });
 }
 

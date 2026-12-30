@@ -13,7 +13,7 @@
 --     Kept, not worked out again, because a player's place on his depth chart can change
 --     between Friday's deal and Saturday's schemes. Server-owned, like deal_seed.
 --  3. schemes: type 'double', a Block and a Steal together. player_id is the Block;
---     steal_player_id the player given up; second_player_id the Championship's second
+--     steal_player_id the player given up; second_player_id the second
 --     choice. NOT granted to the browser roles - a manager reads his own through the
 --     myScheme route, and what a scheme did is periods.scheme_moves.
 --  4. NFL weeks 19 to 22 allowed in the three tables that stopped at 18.
@@ -38,7 +38,7 @@ alter table schemes
 comment on column schemes.steal_player_id is
   'OQ-55. Grab Bag - Playoffs only (type double): the player given up in the Steal. player_id is the Block.';
 comment on column schemes.second_player_id is
-  'OQ-55. The Championship only: the player given up if the first choice was blocked.';
+  'OQ-55. The player given up if the first choice cannot happen.';
 
 -- The two checks the first migration wrote inline: the types, and "a scheme names a
 -- position and a player". Found by what they say, so a differently numbered name cannot

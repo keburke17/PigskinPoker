@@ -67,7 +67,8 @@ describe("the 1-for-1 reminder", () => {
     const s = league(1, 8, 12);
     const text = html(createElement(PlayoffSchemeForm, { state: s, team: s.teams[0], onSubmit() {} }));
     expect(text).not.toContain(ONE_FOR_ONE_TITLE);
-    expect(text).not.toContain("Second choice");
+    /* A second choice, but at another position - that is what makes every steal happen. */
+    expect(text).toContain("Choose a player at another position");
   });
 
   it("names both players in the Championship picker", () => {
