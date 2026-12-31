@@ -741,7 +741,7 @@ export function createSupabaseStore(config) {
     nameCoCommissioner: (teamId) => call("nameCoCommissioner", { teamId }),
     setScoring: (config) => call("setScoring", { config }),
     setPlayoffSettings: (settings) => call("setPlayoffSettings", settings),
-    setPlayoffsFormat: (format) => call("setPlayoffsFormat", { format }),
+    setPlayoffsFormat: (format, startRound) => call("setPlayoffsFormat", { format, startRound }),
     /* OQ-51: the standings ladder, until the first deal. */
     setStandingsLadder: (kind, custom) => call("setStandingsLadder", { kind, custom }),
   };

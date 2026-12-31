@@ -110,7 +110,7 @@ export const PREVIEWS = {
     },
     {
       head: "High scores go through",
-      text: "The top scores move on and the rest go home - 8, 6, 4, 2, then a champion. You pick the league size and how many are left each round. 5 to 12 teams.",
+      text: "The top scores move on and the rest go home - 8, 6, 4, 2, then a champion. You pick the league size and how many are left each round. 5 to 12 teams, or start at the Divisional round with 5 to 8.",
       draw: <PlayoffLadderScreen />,
     },
   ],

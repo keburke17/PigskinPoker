@@ -162,7 +162,7 @@ export function prefUpdateFor(kind) {
 export function kindWords(kind) {
   switch (kind) {
     case "week_dealt":
-      return "emails about your new roster";
+      return "emails about your new roster and how you finished";
     case "scheme_reminder":
       return "reminders that the scheme deadline is coming";
     case "schemes_processed":

@@ -35,8 +35,15 @@ export function ordinal(n) {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
+/* Grab Bag - Playoffs: the round's name, how it ended, and the distance to the cut
+ * instead of standings points. */
+const isRound = (recap) => recap.kind === "playoffs";
+const periodOf = (recap) => (isRound(recap) ? recap.round : "Week " + recap.week);
+const ROUND_END = { champion: "Champion", runnerup: "Runner-up", through: "Through", out: "Out", carry: "Still in" };
+
 /* Top three gold, bottom three red, everyone else plain. */
-function finishTone(place, of) {
+function finishTone({ place, of, kind, outcome }) {
+  if (kind === "playoffs") return { champion: "first", out: "bottom", carry: "mid" }[outcome] || "top";
   if (place === 1) return "first";
   if (place <= 3) return "top";
   if (place > of - 3) return "bottom";
@@ -54,7 +61,7 @@ function pts(n) {
 }
 
 export function WeeklyRecap({ recap, onClose, onGoTo }) {
-  const tone = finishTone(recap.place, recap.of);
+  const tone = finishTone(recap);
   const move = moveWords(recap.rankMove);
   const go = (tab) => {
     onGoTo(tab);
@@ -63,11 +70,11 @@ export function WeeklyRecap({ recap, onClose, onGoTo }) {
 
   return (
     <div className="pp-overlay" onClick={onClose}>
-      <div className={"pp-overlay-card pp-recap pp-recap-" + tone} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={"Week " + recap.week + " recap"}>
+      <div className={"pp-overlay-card pp-recap pp-recap-" + tone} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={periodOf(recap) + " recap"}>
         <button className="pp-overlay-x" onClick={onClose} aria-label="Close">x</button>
 
         <div className="pp-eyebrow">
-          Week {recap.week} Recap {ICON.dot} {recap.team}
+          {periodOf(recap)} Recap {ICON.dot} {recap.team}
         </div>
         <h2 className="pp-recap-headline">{recap.headline}</h2>
 
@@ -82,6 +89,20 @@ export function WeeklyRecap({ recap, onClose, onGoTo }) {
               <span className="pp-recap-stat-val">{pts(recap.score)}</span>
               <span className="pp-recap-stat-lbl">points</span>
             </div>
+            {isRound(recap) ? (
+              <>
+                {recap.total != null ? (
+                  <div className="pp-recap-stat">
+                    <span className="pp-recap-stat-val">{pts(recap.total)}</span>
+                    <span className="pp-recap-stat-lbl">both rounds</span>
+                  </div>
+                ) : null}
+                <div className="pp-recap-stat">
+                  <span className="pp-recap-stat-val">{ROUND_END[recap.outcome]}</span>
+                  <span className="pp-recap-stat-lbl">{recap.outcome === "through" ? "to the " + recap.next : ordinal(recap.place) + " of " + recap.all}</span>
+                </div>
+              </>
+            ) : (<>
             <div className="pp-recap-stat">
               <span className="pp-recap-stat-val">+{recap.points}</span>
               <span className="pp-recap-stat-lbl">standings</span>
@@ -92,6 +113,7 @@ export function WeeklyRecap({ recap, onClose, onGoTo }) {
               </span>
               <span className="pp-recap-stat-lbl">overall</span>
             </div>
+            </>)}
           </div>
         </div>
         {recap.margin ? <div className="pp-recap-margin">{recap.margin}</div> : null}
@@ -123,9 +145,9 @@ export function WeeklyRecap({ recap, onClose, onGoTo }) {
         <div className="pp-overlay-actions">
           <button className="pp-btn pp-btn-gold" onClick={() => go("results")}>See the Scoreboard</button>
           <button className="pp-btn" onClick={() => go("home")}>See the Standings</button>
-          <button className="pp-btn pp-btn-ghost" onClick={onClose}>On to Week {recap.week + 1}</button>
+          <button className="pp-btn pp-btn-ghost" onClick={onClose}>{!isRound(recap) ? "On to Week " + (recap.week + 1) : recap.outcome === "through" || recap.outcome === "carry" ? "On to the " + recap.next + " round" : "Close"}</button>
         </div>
-        <p className="pp-recap-foot">This recap stays on My Team until next week's arrives.</p>
+        <p className="pp-recap-foot">{isRound(recap) ? "This recap stays on My Team." : "This recap stays on My Team until next week's arrives."}</p>
       </div>
     </div>
   );
@@ -147,10 +169,10 @@ function PlayerChip({ label, glyph, player, tone }) {
 /* The quiet, permanent half - on My Team after the card is closed, so it can be read
  * again. Same pattern as NextStepNote under the welcome card. */
 export function RecapReminder({ recap, onOpen }) {
-  const tone = finishTone(recap.place, recap.of);
+  const tone = finishTone(recap);
   return (
     <button className={"pp-recap-reminder pp-recap-" + tone} onClick={onOpen}>
-      <span className="pp-recap-reminder-label">Week {recap.week}</span>
+      <span className="pp-recap-reminder-label">{periodOf(recap)}</span>
       <span className="pp-recap-reminder-text">
         {ordinal(recap.place)} of {recap.of} {ICON.dot} {recap.headline}
       </span>

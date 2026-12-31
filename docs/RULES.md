@@ -629,6 +629,8 @@ Divisional, Conference, Championship**. It shares the other Grab Bag games' scor
 - **Ties:** coach win, touchdowns, yards, best single player, then the higher bench.
 - **5 to 12 teams.** Presets for every size, or custom: at most 8 left after Wild Card, 3 or 4
   after Divisional, 2 after Conference. If fewer teams join than planned, it is cut to fit.
+- **A league may start in the Divisional round** with 5 to 8 teams, and plays three rounds. A
+  Wild Card league with fewer than 5 teams when that round kicks off moves to it by itself.
 
 ---
 

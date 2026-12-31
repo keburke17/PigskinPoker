@@ -203,7 +203,7 @@ export async function adminLeague(db, { accountToken, leagueId }) {
       dealtAt: p.dealt_at,
       finalizedAt: p.finalized_at,
       createdAt: p.created_at,
-      emails: Object.fromEntries(["week_dealt", "scheme_reminder", "schemes_processed"]
+      emails: Object.fromEntries(["week_dealt", "scheme_reminder", "schemes_processed", "round_result"]
         .map((kind) => [kind, mail.get(p.id + "|" + kind) ?? null])),
     }));
 

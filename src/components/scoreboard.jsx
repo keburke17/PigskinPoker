@@ -20,7 +20,7 @@
  * commissioner-driven flow is unchanged.
  */
 
-import { ICON, autoProcessSchemes, firstKickoff, formatKickoffDay, hostTitle, isNflPlayoffs, isTable, kickoffsFor, periodTitle, periodWord, playoffRoundSize, projectCurrentPeriod, roundPoints, schemeDeadlineWords, showingLive, tableWeekNumber, teamsLeftAfter } from "../engine/index.js";
+import { ICON, autoProcessSchemes, cutWords, firstKickoff, formatKickoffDay, hostTitle, isChampionship, isNflPlayoffs, isTable, kickoffsFor, periodTitle, periodWord, playoffRoundSize, projectCurrentPeriod, roundPoints, schemeDeadlineWords, showingLive, tableWeekNumber, teamsLeftAfter } from "../engine/index.js";
 import { EmptyState } from "./atoms.jsx";
 import { myPlayoffStanding } from "./playoffs.jsx";
 import { KnockedOutCard, NextRoundCard, mySeasonState, roundShort } from "./nflPlayoffs.jsx";
@@ -78,7 +78,10 @@ function weekLine(state, team, row, rows) {
   }
   if (isNflPlayoffs(state)) {
     const left = teamsLeftAfter(state, state.currentPeriod.number, rows.length);
-    return ordinal(row.rank) + " of " + rows.length + " - " + (left === rows.length ? "nobody goes home, scores carry over" : left === 1 ? "highest score wins it all" : row.rank <= left ? "through, for now" : "top " + left + " go through");
+    const place = ordinal(row.rank) + " of " + rows.length + " - ";
+    if (left === rows.length) return place + "nobody goes home, scores carry over";
+    const total = row.carries ? row.total + " in all, " : "";
+    return place + total + cutWords(row, { final: isChampionship(state) }) + (left === 1 ? "" : ", top " + left + " go through");
   }
   /* In a playoff round your place is in your own group: the bracket, or the consolation
    * group playing for final place (2026-12-14). */

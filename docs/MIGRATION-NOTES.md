@@ -2604,5 +2604,13 @@ the shared deal / schemes / finalize by one branch each, so parity did not move.
   number), so a finished round is drawn as it was played.
 - **Needs Kyle's `db:push`** (`20261230000000_nfl_playoffs.sql`). Without it every other game
   is untouched and creating one of these fails with an error.
+- A Divisional start is `seasons.playoff_start_nfl_week = 20`: the first period is number 2
+  and the format repeats its size, `[6, 6, 4, 2, 1]`, so every index still means its round.
+- Write-ups are `src/recap/playoffs.js`, stored in `weekly_recaps` like a week's. The deck in
+  `seasons.recap_deck` also keeps where the round began, so a corrected round rewrites the
+  same way. The result email is that write-up, kind `round_result`, on the `week_dealt` switch
+  and keyed on the round it is about (`20261231000000_round_result_email.sql`, `db:push`).
+- Live numbers ask balldontlie for the whole postseason and pick the round by its teams and
+  kickoffs, because its playoff week numbers are not the schedule's.
 - `/playoffs-preview.html` in development plays a whole league in the browser with the real
   screens and the real engine.

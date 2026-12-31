@@ -68,7 +68,7 @@ const gameOverAt = (entry, player) => {
 
 /**
  * Every game moment this season, oldest first.
- * @returns {Array<{id, kind: "deal"|"steal"|"big", at: string, week: string,
+ * @returns {Array<{id, kind: "deal"|"steal"|"swap"|"big", at: string, week: string,
  *   teamId?, fromTeamId?, playerId?, points?, bench?}>}
  */
 export function chatMoments(state, now = Date.now()) {
@@ -84,6 +84,17 @@ export function chatMoments(state, now = Date.now()) {
       out.push({
         id: "steal-" + key + "-" + m.teamId, kind: "steal", at: stealAt, week,
         teamId: m.teamId, fromTeamId: m.fromTeamId, playerId: m.gotId,
+      });
+    }
+    /* Grab Bag - Playoffs: two teams giving up the same position traded with each other.
+     * One card for the pair; a three-way swap has one a team. */
+    const swaps = (entry.moves || []).filter((m) => stealAt && m.type === "steal" && m.swap && !m.skipped && m.gotId && m.fromTeamId);
+    for (const m of swaps) {
+      const back = swaps.find((o) => o.teamId === m.fromTeamId && o.fromTeamId === m.teamId);
+      if (back && swaps.indexOf(back) < swaps.indexOf(m)) continue;
+      out.push({
+        id: "swap-" + key + "-" + m.teamId, kind: "swap", at: stealAt, week,
+        teamId: m.teamId, fromTeamId: m.fromTeamId, playerId: m.gotId, ...(back ? { backId: back.gotId } : {}),
       });
     }
 

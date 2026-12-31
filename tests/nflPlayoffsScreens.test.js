@@ -116,6 +116,25 @@ describe("names", () => {
   });
 });
 
+describe("the cut and the names (Scott, 2026-12-30)", () => {
+  it("draws the line through the standings and says how far each team is from it", () => {
+    const dealt = league(3, 4, 4, [8, 6, 4, 2, 1]);
+    const s = { ...dealt, currentPeriod: { ...dealt.currentPeriod, phase: "stats" }, statsEntry: Object.fromEntries(dealt.teams.map((t, i) => [t.id, { QB: { passYards: 100 + i * 100, passTds: 0, rushYards: 0, rushTds: 0, recYards: 0, recTds: 0 } }])) };
+    const table = html(createElement(LeagueHomeTab, { state: s, myTeam: s.teams[0] }));
+    expect(table).toMatch(/Top 2 go through/);
+    expect(table).toMatch(/above the line/);
+    expect(table).toMatch(/below the line/);
+  });
+
+  it("names both players in every Championship trade", () => {
+    const s = league(4, 2, 2, [8, 6, 4, 2, 1]);
+    const me = s.teams[0];
+    const page = html(createElement(PlayoffSchemeForm, { state: s, team: me, onSubmit: async () => ({ ok: true }) }));
+    expect(page).toMatch(/WR1 - get [A-Z]+ WR\d, give [A-Z]+ WR\d/);
+    expect(html(createElement(PlayoffSchemeForm, { state: league(3, 4, 4), team: league(3, 4, 4).teams[0], onSubmit: async () => ({ ok: true }) }))).not.toMatch(/ - get /);
+  });
+});
+
 describe("making one", () => {
   it("lists the presets, and says what a no-cut round does", () => {
     const text = html(createElement(PlayoffFormatPicker, { value: [8, 8, 4, 2, 1], onChange() {} }));
@@ -123,9 +142,10 @@ describe("making one", () => {
     expect(text).toContain("Custom...");
   });
 
-  it("stays open until Wild Card's deal, and is back June 1", () => {
+  it("stays open until the Divisional deal, and is back June 1", () => {
     expect(gameDoor("playoffs", Date.parse("2027-01-14T12:00:00Z")).open).toBe(true);
-    expect(gameDoor("playoffs", Date.parse("2027-01-16T12:00:00Z")).open).toBe(false);
+    expect(gameDoor("playoffs", Date.parse("2027-01-16T12:00:00Z")).open).toBe(true);
+    expect(gameDoor("playoffs", Date.parse("2027-01-23T12:00:00Z")).open).toBe(false);
     expect(gameDoor("playoffs", Date.parse("2027-06-02T12:00:00Z")).open).toBe(true);
     /* and it has not reopened anything else */
     expect(gameDoor("table", Date.parse("2027-01-14T12:00:00Z")).open).toBe(false);

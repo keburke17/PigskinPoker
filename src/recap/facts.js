@@ -38,7 +38,7 @@ function statText(line) {
 }
 
 /* Where a player is starting this week, if anywhere: { team, slot }. */
-function startingSlot(state, playerId) {
+export function startingSlot(state, playerId) {
   if (!playerId) return null;
   for (const t of state.teams) {
     if (!t.roster) continue;
@@ -51,7 +51,7 @@ function startingSlot(state, playerId) {
 /* A player's points this week and the line behind them, or pts null when unknown. A
  * starter's come from his team's stat line - the number that counted, corrections and
  * all; anyone else's from the feed. */
-function scoreOf(state, playerId) {
+export function scoreOf(state, playerId) {
   const player = getPlayer(state, playerId);
   if (!player) return null;
   const at = startingSlot(state, playerId);

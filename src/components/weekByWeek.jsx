@@ -23,9 +23,9 @@
  */
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { CP, ICON, correctionsOpen, firstKickoff, formatKickoffDay, isNflPlayoffs, isTable, kickoffsFor, periodLabel, periodTitle, playoffLadder, playoffPicture, playoffRoundSize, projectCurrentPeriod, roundPoints, standingsThrough, teamsLeftAfter } from "../engine/index.js";
+import { CP, ICON, correctionsOpen, cutWords, firstKickoff, formatKickoffDay, isNflPlayoffs, isChampionship, isTable, kickoffsFor, periodLabel, periodTitle, playoffLadder, playoffPicture, playoffRoundSize, projectCurrentPeriod, roundPoints, standingsThrough, teamsLeftAfter } from "../engine/index.js";
 import { EmptyState } from "./atoms.jsx";
-import { roundShort, roundTotals } from "./nflPlayoffs.jsx";
+import { CutRow, roundShort, roundTotals } from "./nflPlayoffs.jsx";
 import { OwnerName } from "./profile.jsx";
 import { defaultPageIndex, startersInPlay, weekKickedOff } from "./weekView.js";
 
@@ -90,6 +90,7 @@ export function liveRows(state) {
     tds: r.tds,
     yards: r.yards,
     bestPlayer: r.bestThisPeriod,
+    ...(r.gap === undefined ? {} : { through: r.through, gap: r.gap }),
   }));
 }
 
@@ -103,7 +104,7 @@ export function scoreboardPages(state) {
 const stripLabel = (p, nfl) => (nfl ? roundShort(p.number) : p.type === "playoff" ? "R" + p.number : String(p.number));
 
 /* The no-break space keeps the trophy on the line with the last word of a long name. */
-function TeamCell({ row, onOpen, won = false, inPlay = null }) {
+function TeamCell({ row, onOpen, won = false, inPlay = null, cut = "" }) {
   const trophy = won ? <span className="pp-sb-trophy" role="img" aria-label="Won the week">{CP(0xa0) + ICON.trophy}</span> : null;
   return (
     <td className="pp-sb-team">
@@ -111,6 +112,7 @@ function TeamCell({ row, onOpen, won = false, inPlay = null }) {
         ? <button type="button" className="pp-team-tap" onClick={onOpen}>{row.teamName}{trophy}</button>
         : <span className="pp-sb-name">{row.teamName}{trophy}</span>}
       <OwnerName teamId={row.teamId} />
+      {cut ? <span className={"pp-sb-cut" + (row.through ? " in" : "")}>{cut}</span> : null}
       {inPlay ? (
         <span className="pp-sb-play">
           {inPlay.playing ? <span className="pp-sb-on"><span className="pp-scorebug-dot" aria-hidden="true" />{inPlay.playing} playing</span> : null}
@@ -263,14 +265,15 @@ export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onO
                   <tr className="pp-po-cutrow"><td colSpan={cols}>{"Top " + poNext + (page.live ? " move on" : " moved on")}</td></tr>
                 ) : null}
                 {nfl && r.rank === cutAt + 1 ? (
-                  <tr className="pp-po-cutrow"><td colSpan={cols}>{cutAt === 1 ? "Highest score wins it all" : "Top " + cutAt + (page.live ? " go through" : " went through")}</td></tr>
+                  <CutRow cols={cols} left={cutAt} done={!page.live} />
                 ) : null}
                 {po && r.rank === poSize + 1 ? (
                   <tr className="pp-po-consrow"><td colSpan={cols}>Consolation - playing for final place</td></tr>
                 ) : null}
                 <tr className={(r.teamId === myId ? "pp-wk-me" : "") + ((po && r.rank > poSize) || (nfl && !page.live && r.rank > cutAt) ? " pp-po-dimrow" : "")}>
                   <td className="pp-sb-rank">{waiting ? "-" : po && r.rank > poSize ? r.rank - poSize : r.rank}</td>
-                  <TeamCell row={r} onOpen={open(r.teamId)} won={!page.live && !po && r.rank === 1 && (!nfl || cutAt === 1)} inPlay={page.live ? startersInPlay(state, r.teamId) : null} />
+                  <TeamCell row={r} onOpen={open(r.teamId)} won={!page.live && !po && r.rank === 1 && (!nfl || cutAt === 1)} inPlay={page.live ? startersInPlay(state, r.teamId) : null}
+                    cut={nfl && page.live && !waiting ? cutWords(r, { final: isChampionship(state) }) : ""} />
                   <td className="pp-sb-score">{r.rawScore}</td>
                   {noStd ? null : <td>{nfl ? (waiting ? "-" : totals[r.teamId]) : po ? (r.rank > poSize ? poTotal(r.teamId) : "-") : waiting ? "-" : sp(r.standingsPoints)}</td>}
                   <td className={"pp-wk-coach-" + (COACH[r.coachResult] || "none")}>{COACH[r.coachResult] || "-"}</td>

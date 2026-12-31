@@ -276,21 +276,68 @@ export function renderSchemesProcessed(facts) {
   };
 }
 
-/** kind -> renderer. The one place the three are named together. */
+/* ------------------------------------- D. how your playoff round finished -- */
+
+/**
+ * "You're through" / "You're out - 6th of 8" / "Champion" (Scott, 2026-12-30, OQ-55).
+ *
+ * The place is the first thing it says, subject included. The headline and the story are
+ * the round's write-up, so the email and the app tell it the same way.
+ *
+ * @param {object} facts
+ * @param {object} facts.result    the write-up, src/recap/playoffs.js
+ * @param {string|null} facts.nextDeal  "Friday, Jan 22 at 6am"
+ */
+export function renderRoundResult(facts) {
+  const { teamName, leagueName, result: r, nextDeal, site } = facts;
+  const ordinal = (n) => {
+    const s = ["th", "st", "nd", "rd"];
+    const v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  };
+  const subject = {
+    champion: "Champion! " + teamName + " won it all",
+    runnerup: teamName + " finished 2nd of " + r.all,
+    through: "You're through - " + ordinal(r.place) + " of " + r.of + " in the " + r.round + " round",
+    carry: r.round + " round: " + ordinal(r.place) + " of " + r.of + ", and nobody went home",
+    out: "You're out - " + teamName + " finished " + ordinal(r.place) + " of " + r.all,
+  }[r.outcome];
+  const line = teamName + " scored " + r.score + " in the " + r.round + " round" + (r.outcome === "champion" || r.outcome === "runnerup" ? "" : " and came " + ordinal(r.place) + " of " + r.of) + "." +
+    (r.total == null ? "" : " With the round before, that is " + r.total + ".") + " " + r.margin + ".";
+  const best = r.mvp ? "Best player: " + r.mvp.name + ", " + r.mvp.pts + "." : null;
+  const next = r.outcome === "through" || r.outcome === "carry"
+    ? "Your new roster for the " + r.next + " round is dealt " + (nextDeal || "Friday at 6am") + "."
+    : r.outcome === "out" ? "You can still follow every round, and Chat stays open." : null;
+  const caveat = "Stat corrections count until Thursday 3am, and can still change a round.";
+  const parts = [line, best, next].filter(Boolean);
+  return {
+    subject,
+    text: r.headline + "\n\n" + r.story + "\n\n" + parts.join("\n\n") + "\n\n" + caveat + "\n\nRead the whole write-up: " + site + "\n" + footerText(facts),
+    html: layout({
+      subtitle: leagueName + " - " + r.round,
+      blocks: [p("<b>" + esc(r.headline) + "</b>"), p(esc(r.story)), ...parts.map((t) => p(esc(t))), note(esc(caveat))],
+      action: { href: site, label: "Read the Write-Up" },
+      footer: footerHtml(facts),
+    }),
+  };
+}
+
+/** kind -> renderer. The one place they are named together. */
 export const RENDERERS = {
   week_dealt: renderWeekDealt,
   scheme_reminder: renderSchemeReminder,
   schemes_processed: renderSchemesProcessed,
+  round_result: renderRoundResult,
 };
 
-/** Render whichever kind this is. Unknown kinds throw - there are only ever three. */
+/** Render whichever kind this is. Unknown kinds throw. */
 export function render(kind, facts) {
   const renderer = RENDERERS[kind];
   if (!renderer) throw new Error("unknown notification kind: " + kind);
   return renderer(facts);
 }
 
-/* ------------------------------------------------- D. leagues are open -- */
+/* ------------------------------------------------- E. leagues are open -- */
 
 /**
  * "Leagues are open" (Scott, 2026-12-20) - the one email that is not about a league. It

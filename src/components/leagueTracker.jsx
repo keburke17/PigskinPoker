@@ -16,7 +16,7 @@
  * Last Digit gets neither - it is its own game with its own look, and App.jsx does not
  * draw these there.
  */
-import { CP, PLAYOFF_ROUNDS, isNflPlayoffs, isTable, periodTitle, playoffWeekSpan } from "../engine/index.js";
+import { CP, isNflPlayoffs, isSeasonOpening, isTable, periodTitle, playoffWeekSpan, roundsOf } from "../engine/index.js";
 
 const REGULAR_SEASON_WEEKS = 18;
 const DOT = " " + CP(0x00b7) + " ";
@@ -99,16 +99,18 @@ export function LeagueTracker({ state, badge = null }) {
 function RoundTracker({ state, badge }) {
   const cfg = state.playoffConfig || {};
   const now = state.currentPeriod.number;
-  const alive = now === 1 && state.currentPeriod.phase === "pre-deal" ? state.teams.length : (cfg.activeTeamIds || []).length;
-  const right = cfg.completed ? "Season over" : alive + (alive === 1 ? " team" : " teams") + (now === 1 ? " in" : " left");
+  const rounds = roundsOf(state);
+  const at = now - rounds[0].number + 1;
+  const alive = isSeasonOpening(state) ? state.teams.length : (cfg.activeTeamIds || []).length;
+  const right = cfg.completed ? "Season over" : alive + (alive === 1 ? " team" : " teams") + (at === 1 ? " in" : " left");
   return (
     <div className="pp-track">
       <div className="pp-track-line">
-        <span className="pp-track-left">{badge}<span><b>{periodTitle(state)}</b>{" - round " + now + " of 4"}</span></span>
+        <span className="pp-track-left">{badge}<span><b>{periodTitle(state)}</b>{" - round " + at + " of " + rounds.length}</span></span>
         <span>{right}</span>
       </div>
-      <div className="pp-track-ticks" style={{ gridTemplateColumns: "repeat(4, 1fr)" }} role="img" aria-label={"Round " + now + " of 4"}>
-        {PLAYOFF_ROUNDS.map((r) => <i key={r.number} className={"pp-track-tick " + (r.number < now || cfg.completed ? "done" : r.number === now ? "now" : "")} />)}
+      <div className="pp-track-ticks" style={{ gridTemplateColumns: "repeat(" + rounds.length + ", 1fr)" }} role="img" aria-label={"Round " + at + " of " + rounds.length}>
+        {rounds.map((r) => <i key={r.number} className={"pp-track-tick " + (r.number < now || cfg.completed ? "done" : r.number === now ? "now" : "")} />)}
       </div>
     </div>
   );

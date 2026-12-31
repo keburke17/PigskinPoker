@@ -76,6 +76,18 @@ score, and changes nothing about how a week is scored, ranked or finalized.
   `tests/parity.test.js` cannot move. The "live" column is `projectCurrentPeriod` run on a
   throwaway copy of the state with blank slots filled in.
 
+## The playoffs (Grab Bag - Playoffs, OQ-55)
+
+balldontlie does not document what week number it gives a playoff game - 1 to 4, or 19 to 22
+as nflverse has it. So for nflverse weeks 19 to 22 the job asks for the season's whole
+postseason (`season_types[]=3`, 13 games at most, one request) and `roundGames` in
+`server/liveStats.js` keeps the games whose two teams kick off together in our own schedule.
+Everything after that is the same as a regular week.
+
+**Still to be proved with the real key** (Kyle's, not in this repository): that
+`/games?seasons[]=2025&season_types[]=3` returns last January's games, and
+`/stats?game_ids[]=<one of them>` its player lines.
+
 ## How the data would flow (recommended)
 
 ```

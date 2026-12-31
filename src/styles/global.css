@@ -1069,6 +1069,12 @@
 .pp-sb-on{ color:var(--ok); font-weight:700; }
 .pp-sb-on .pp-scorebug-dot{ display:inline-block; margin-right:4px; vertical-align:1px; }
 .pp-sb-table tr.pp-po-cutrow td, .pp-sb-table tr.pp-po-consrow td{ text-align:left; padding-left:5px; }
+/* Grab Bag - Playoffs: the cut, and how far each team is from it (Scott, 2026-12-30). */
+.pp-sb-table tr.pp-po-line td{ padding:3px 5px; }
+.pp-po-line .pp-po-cut{ margin:0; color:var(--gold-bright); }
+.pp-po-line .pp-po-cut::before, .pp-po-line .pp-po-cut::after{ border-top:2px dashed var(--gold); }
+.pp-sb-cut{ display:block; font-size:11.5px; font-weight:700; color:var(--text-dim); margin-top:1px; }
+.pp-sb-cut.in{ color:var(--ok); }
 .pp-sb-hint{ font-size:12px; color:var(--text-dim); margin:10px 5px 0; }
 .pp-wk-table tr.pp-wk-me td{ background:#22351f; }
 .pp-wk-coach-W{ color:var(--ok); font-weight:800; }
@@ -1987,6 +1993,7 @@
 .pp-chat-moment-head{ display:flex; justify-content:space-between; gap:8px; font-size:11px; font-weight:800; letter-spacing:.08em; color:var(--text-dim); }
 .pp-chat-moment-head .pp-chat-when{ margin:0; letter-spacing:0; font-weight:500; }
 .pp-chat-moment-steal .pp-chat-moment-head span:first-child{ color:var(--danger); }
+.pp-chat-moment-swap .pp-chat-moment-head span:first-child{ color:var(--gold-bright); }
 .pp-chat-moment-big .pp-chat-moment-head span:first-child{ color:var(--gold-bright); }
 .pp-chat-moment-body{ font-size:14px; color:var(--text); margin-top:3px; line-height:1.4; }
 .pp-chat-moment-sub{ font-size:13px; color:var(--text-dim); font-style:italic; margin-top:2px; }
@@ -2458,6 +2465,7 @@ body:has(> #root > .pp-root > .pp-login-wrap){ margin:0; background:#050607; }
 .pp-trade{ margin:-6px 0 14px; padding-left:10px; border-left:3px solid var(--gold-dim); font-size:13.5px; line-height:1.45; color:var(--text-dim); }
 .pp-trade b{ color:var(--text); }
 .pp-ladder{ list-style:none; display:grid; grid-template-columns:1fr 1fr 1.05fr 1.3fr 1fr; gap:4px; margin:0; padding:0; }
+.pp-ladder:not(:has(li:nth-child(5))){ grid-template-columns:1fr 1.05fr 1.3fr 1fr; }
 .pp-ladder li{ display:flex; flex-direction:column; align-items:center; gap:2px; padding:9px 0; border-radius:var(--radius-sm); background:var(--surface-3); color:var(--text-dim); text-align:center; min-width:0; }
 .pp-ladder li b{ font-family:var(--font-display); font-size:20px; line-height:1.1; }
 .pp-ladder li span{ font-size:9.5px; font-weight:700; }

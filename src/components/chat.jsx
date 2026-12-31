@@ -21,6 +21,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CP } from "../engine/constants.js";
 import { getPlayer } from "../engine/state.js";
+import { isNflPlayoffs } from "../engine/nflPlayoffs.js";
 import { CHAT_MAX, cleanChatText } from "../chat/filter.js";
 import { PLAYBOOK, REVENGE, TRASH_PER_DAY, moveText, pointsText } from "../chat/moves.js";
 import { chatMoments, playerSeason, revengeOptions } from "../chat/moments.js";
@@ -213,19 +214,26 @@ function FlagIcon({ size = 20 }) {
 }
 
 function MomentCard({ state, m }) {
-  const player = m.playerId ? getPlayer(state, m.playerId) : null;
   const chatter = usePlayerChatter();
-  const pName = player ? player.name : "a player";
-  const pl = player && chatter
-    ? <button type="button" className="pp-chat-link" onClick={() => chatter.open(player.id)}>{pName}</button>
-    : <strong>{pName}</strong>;
+  const link = (id) => {
+    const player = id ? getPlayer(state, id) : null;
+    const pName = player ? player.name : "a player";
+    return player && chatter
+      ? <button type="button" className="pp-chat-link" onClick={() => chatter.open(player.id)}>{pName}</button>
+      : <strong>{pName}</strong>;
+  };
+  const pl = link(m.playerId);
   let head, body, sub = null;
   if (m.kind === "deal") {
     head = "ROSTERS DEALT";
-    body = <>{m.week} is out. Twelve new faces each.</>;
+    body = <>{m.week} is out. {isNflPlayoffs(state) ? "Ten" : "Twelve"} new faces each.</>;
   } else if (m.kind === "steal") {
     head = "STEAL";
     body = <><strong>{teamName(state, m.teamId)}</strong> stole {pl} from <strong>{teamName(state, m.fromTeamId)}</strong>.</>;
+  } else if (m.kind === "swap") {
+    head = "SWAP";
+    body = <><strong>{teamName(state, m.teamId)}</strong> got {pl} from <strong>{teamName(state, m.fromTeamId)}</strong>{m.backId ? <> for {link(m.backId)}</> : null}.</>;
+    sub = <>They gave up the same position, so they traded.</>;
   } else {
     head = "BIG DAY";
     body = <>{pl} just passed 20 for <strong>{teamName(state, m.teamId)}</strong> - {pointsText(m.points)} points.</>;

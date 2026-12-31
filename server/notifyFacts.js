@@ -27,6 +27,7 @@
 import { STARTER_SLOTS } from "../src/engine/constants.js";
 import { ONE_FOR_ONE_TEXT, ONE_FOR_ONE_TITLE, isChampionship, isNflPlayoffs } from "../src/engine/nflPlayoffs.js";
 import { periodTitle } from "../src/engine/table.js";
+import { playoffDealAt } from "../src/components/gameDoor.js";
 import { gameFor, firstKickoff, lineupLockMode } from "../src/engine/lineupLock.js";
 import {
   autoProcessSchemes,
@@ -140,7 +141,7 @@ export function recapFor(view, teamId) {
 export function deadlineWords(view, now = Date.now()) {
   return autoProcessSchemes(view)
     ? "Schemes close " + schemeDeadlineWords(view, now) +
-        " - anything not in by then plays the week exactly as it was dealt." +
+        " - anything not in by then plays the " + (isNflPlayoffs(view) ? "round" : "week") + " exactly as it was dealt." +
         (wednesdayDeadlineNote(view) ? " " + wednesdayDeadlineNote(view) : "")
     : "Your commissioner processes schemes once everyone is in, so get yours in before he does.";
 }
@@ -201,6 +202,13 @@ export function schemeEventsFor(view, teamId) {
     .map((e) => e.text);
 }
 
+/** "Friday, Jan 22 at 6am" - when the round now waiting is dealt. */
+function nextRoundDealWords(view) {
+  const at = playoffDealAt(view._meta?.seasonYear, view.currentPeriod.number);
+  if (!Number.isFinite(at)) return null;
+  return new Intl.DateTimeFormat("en-US", { timeZone: leagueTimeZone(view), weekday: "long", month: "short", day: "numeric" }).format(at) + " at 6am";
+}
+
 /**
  * Everything one message needs, or null when this team has nothing to be told.
  *
@@ -242,6 +250,15 @@ function factsOf(kind, view, teamId, now, extra) {
         .filter(Boolean),
       deadline: deadlineWords(view, now),
     };
+  }
+
+  if (kind === "round_result") {
+    /* The round's own write-up says it all already: the place, the gap and what is next.
+     * A team that did not play the round has none, and is not written to. */
+    const recaps = view._meta?.recaps;
+    const mine = recaps?.byTeam?.[teamId];
+    if (!mine || mine.kind !== "playoffs") return null;
+    return { teamName: team.name, result: mine, nextDeal: mine.next ? nextRoundDealWords(view) : null };
   }
 
   if (kind === "schemes_processed") {

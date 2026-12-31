@@ -20,6 +20,9 @@ export const BDL_BASE = "https://api.balldontlie.io/nfl/v1";
  * injury news list was ~6 through the comparison run. */
 const MAX_PAGES = 15;
 
+/** nflverse counts the playoffs on from the regular season: 19 is the Wild Card round. */
+export const FIRST_PLAYOFF_WEEK = 19;
+
 export class LiveFeedStopped extends Error {
   constructor(why) {
     super(why);
@@ -78,8 +81,12 @@ export function balldontlie({ key, fetchImpl = fetch, deadline = Infinity } = {}
   }
 
   return {
-    /** Every game of one NFL week, with its state and score. */
-    games: ({ season, week }) => list("/games", [["seasons[]", season], ["weeks[]", week]]),
+    /** Every game of one NFL week, with its state and score. For a playoff round (nflverse's
+     * weeks 19 to 22) it is every playoff game of the season, 13 at most: the provider does
+     * not say how it numbers those rounds, so nothing here depends on it - roundGames in
+     * server/liveStats.js picks out the round. */
+    games: ({ season, week }) =>
+      list("/games", [["seasons[]", season], week >= FIRST_PLAYOFF_WEEK ? ["season_types[]", 3] : ["weeks[]", week]]),
     /** Player stat lines for the given games, in progress or finished. */
     stats: ({ gameIds }) =>
       gameIds.length ? list("/stats", gameIds.map((id) => ["game_ids[]", id])) : Promise.resolve([]),

@@ -93,10 +93,25 @@ export function rankPlayoffTeams(state, number, rows, rosters) {
     return i < 0 ? order.indexOf(a.row.teamId) - order.indexOf(b.row.teamId) : b.tie[i] - a.tie[i];
   });
   const left = teamsLeftAfter(state, number, rows.length);
-  return keyed.map((k, i) => ({ ...k.row, rank: i + 1, total: k.total, carries: from < number, through: i < left }));
+  /* How far from the line: a team going through is measured from the first one that is not,
+   * a team that is not from the last one that is. Null when nobody goes home. */
+  const gap = (k, i) => (left >= keyed.length ? null : roundPoints(k.total - keyed[i < left ? left : left - 1].total));
+  return keyed.map((k, i) => ({ ...k.row, rank: i + 1, total: k.total, carries: from < number, through: i < left, gap: gap(k, i) }));
 }
 
 const rostersOf = (state) => Object.fromEntries((state.teams || []).map((t) => [t.id, t.roster]));
+
+/**
+ * "5.1 above the line" - how far a team is from the cut, or "" when nobody goes home.
+ * `row` is { through, gap }; `final` is the Championship, where the line is the trophy.
+ */
+export function cutWords({ through, gap }, { final = false } = {}) {
+  if (gap == null || through == null) return "";
+  const by = Math.abs(gap);
+  if (!by) return through ? "Level, ahead on the tiebreaker" : "Level, behind on the tiebreaker";
+  if (final) return by + (through ? " ahead" : " behind");
+  return by + (through ? " above the line" : " below the line");
+}
 
 /** The round being played as it stands - projectCurrentPeriod's answer for this game. */
 export function projectPlayoffRound(state) {
@@ -261,7 +276,7 @@ export function playoffsTable(state, { live = true } = {}) {
     projectPlayoffRound(state).rows.forEach((r) => {
       (scores[r.teamId] ||= {})[playing] = r.rawScore;
       totals.set(r.teamId, r.total);
-      rowOf.set(r.teamId, { place: r.rank, outRound: null, through: r.through });
+      rowOf.set(r.teamId, { place: r.rank, outRound: null, through: r.through, gap: r.gap });
     });
   }
   const rows = (state.teams || []).map((t, i) => {
@@ -270,7 +285,7 @@ export function playoffsTable(state, { live = true } = {}) {
     const at = r.outRound || (playing && live ? playing : lastRound);
     return {
       teamId: t.id, name: t.name, place: r.place, alive: alive && !cfg.completed, outRound: r.outRound,
-      through: r.through ?? null, champion: Boolean(cfg.completed && cfg.champion === t.id),
+      through: r.through ?? null, gap: r.gap ?? null, champion: Boolean(cfg.completed && cfg.champion === t.id),
       scores: scores[t.id] || {}, total: totals.has(t.id) ? totals.get(t.id) : at ? ofRun(t.id, at) : 0,
     };
   });

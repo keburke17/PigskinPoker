@@ -466,7 +466,7 @@ const LEAGUE_TABS = [
   { key: "activity", label: "Activity" },
 ];
 
-const MAIL_WORDS = { week_dealt: "Rosters email", scheme_reminder: "Deadline reminder", schemes_processed: "Schemes email" };
+const MAIL_WORDS = { week_dealt: "Rosters email", scheme_reminder: "Deadline reminder", schemes_processed: "Schemes email", round_result: "Round result email" };
 
 function ClockTable({ clock }) {
   if (!clock.length) return <EmptyState>No weeks yet.</EmptyState>;

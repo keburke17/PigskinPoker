@@ -10,7 +10,7 @@
  *   Full Season,    closes at the Week 10 deal
  *   Last Digit
  *   Weekly          closes at the Week 18 deal
- *   Playoffs        closes at the Wild Card deal
+ *   Playoffs        closes at the Divisional deal, the last round a league can start in
  *
  * ONLY WHAT IS DRAWN. The server still decides who may make a league, and
  * tests/homepage.test.js checks the two agree on this season's real schedule.
@@ -40,8 +40,8 @@ export function playoffDealAt(season, round) {
 export function gameDoor(mode, now = Date.now()) {
   const y = new Date(now).getUTCFullYear();
   const season = now >= opensAt(y) ? y : y - 1;
-  /* OQ-55: until the Wild Card round is dealt, the Friday after Week 18. */
-  if (mode === "playoffs") return { open: now < playoffDealAt(season, 1) };
+  /* OQ-55: a league can start in the Wild Card round or the Divisional one. */
+  if (mode === "playoffs") return { open: now < playoffDealAt(season, 2) };
   return { open: now < dealAt(season, LAST_START[mode] ?? 18) };
 }
 

@@ -16,7 +16,7 @@
  */
 
 import { balldontlie, balldontlieKey, LiveFeedStopped } from "./feed/balldontlie.js";
-import { buildSnapshot, gameIdsToRead, LIVE_PHASES, liveForLeague, weeksToRead } from "./liveStats.js";
+import { buildSnapshot, gameIdsToRead, LIVE_PHASES, liveForLeague, roundGames, weeksToRead } from "./liveStats.js";
 
 /** Netlify stops a scheduled function at about 30 seconds. Start no request after 20. */
 const RUN_BUDGET_MS = 20 * 1000;
@@ -67,7 +67,7 @@ export async function scheduledLivePull(db, { client, key = balldontlieKey(), no
   const out = [];
   let ok = true;
 
-  for (const { season, week } of weeks) {
+  for (const { season, week, kickoffs } of weeks) {
     const where = { season, week };
     const prev = await db
       .from("live_stat_snapshots")
@@ -85,7 +85,7 @@ export async function scheduledLivePull(db, { client, key = balldontlieKey(), no
     let stats = [];
     let stopped = null;
     try {
-      games = await bdl.games({ season, week });
+      games = roundGames(await bdl.games({ season, week }), week, kickoffs);
       const ids = gameIdsToRead(games, prev.data);
       stats = await bdl.stats({ gameIds: ids });
     } catch (err) {

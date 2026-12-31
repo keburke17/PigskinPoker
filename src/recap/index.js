@@ -7,6 +7,7 @@
  *   moves.js  - what the schemes did, captured when they ran (the only moment it is known)
  *   facts.js  - one team's finished week as plain facts
  *   write.js  - facts into words, from lines.js, never repeating a line in a season
+ *   playoffs.js, playoffLines.js - the same write-up for a Grab Bag - Playoffs round
  *   lines.js  - every line it can say. Adding lines is safe and is the whole upkeep.
  *
  * Pure, like src/engine/: the server runs it at finalize and stores the result
@@ -14,18 +15,20 @@
  * recap never changes once written. NOTHING IN THE GAME READS A RECAP. It decides nothing.
  */
 
-import { isTable } from "../engine/index.js";
+import { isNflPlayoffs, isTable } from "../engine/index.js";
 import { gatherFacts } from "./facts.js";
+import { writeRoundRecaps } from "./playoffs.js";
 import { makeDeck, writeRecap } from "./write.js";
 
+export { finishedRound } from "./playoffs.js";
 export { schemeMoves } from "./moves.js";
 export { gatherFacts } from "./facts.js";
 export { makeDeck, writeRecap } from "./write.js";
 
-/** Whether this finalize gets recaps: regular-season weeks of a season, not playoff
- * rounds (they would need their own words - "eliminated") and not a table's hands. */
+/** Whether this finalize gets recaps: regular-season weeks of a season and every round of a
+ * Grab Bag - Playoffs league. Not a season's own playoff rounds, nor a table's hands. */
 export function recapsApply(state) {
-  return !!state && !isTable(state) && state.currentPeriod && state.currentPeriod.type === "week";
+  return !!state && !isTable(state) && !!state.currentPeriod && (state.currentPeriod.type === "week" || isNflPlayoffs(state));
 }
 
 /**
@@ -41,6 +44,7 @@ export function recapsApply(state) {
  * @returns {{ recaps: Object<teamId, recap>, deck: object }}
  */
 export function writeWeekRecaps({ before, after, moves, deckSeed, deckSaved, deck: given }) {
+  if (isNflPlayoffs(before)) return writeRoundRecaps({ before, after, moves, deckSeed, deckSaved, deck: given });
   const deck = given || makeDeck(deckSeed, deckSaved);
   const recaps = {};
   /* Best finish first, so the week's winner is never the one left with a fallback. */

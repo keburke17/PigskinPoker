@@ -17,12 +17,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ErrorBanner } from "./atoms.jsx";
 import { TIME_ZONES, guessTimeZone } from "./timeZones.js";
-import { DEFAULT_SCORING, LADDER, TABLE_SEATS_MAX, playoffFormatProblem, playoffPlanProblem } from "../engine/index.js";
+import { DEFAULT_SCORING, LADDER, TABLE_SEATS_MAX, playoffFormatProblem, playoffPlanProblem, playoffRoundName } from "../engine/index.js";
 import { dealDay } from "./dealDate.js";
 import { ScoringFields, scoringToSave } from "./scoringFields.jsx";
 import { StandingsLadderPicker, ladderPayload, ladderProblem } from "./standingsLadder.jsx";
 import { PlayoffPicker, startingFormat } from "./playoffPicker.jsx";
-import { PlayoffFormatPicker, startingPlayoffFormat } from "./nflPlayoffs.jsx";
+import { PlayoffFormatPicker, StartRoundPicker, startingPlayoffFormat } from "./nflPlayoffs.jsx";
 import { GamePreview } from "./gamePreview.jsx";
 import { DealScreen, LastDigitScreen, PlayoffDealScreen, SchemeScreen, StandingsScreen, WeekScreen } from "./gamePreviewScreens.jsx";
 import { CLOSED_HEAD, CLOSED_WORDS, gameDoor } from "./gameDoor.js";
@@ -116,6 +116,12 @@ export function LandingScreen({
   /* OQ-55: Grab Bag - Playoffs. The league size and the teams left each round are one
    * choice, and there is no start week: it starts at the Wild Card round. */
   const [format, setFormat] = useState(() => startingPlayoffFormat(8));
+  /* Which round it starts in: whichever is still open, the Wild Card first. */
+  const poRounds = startOptions?.playoffs?.rounds?.length ? startOptions.playoffs.rounds : [{ number: 1, dealsAt: null }];
+  const [poPicked, setPoPicked] = useState(null);
+  const poStart = poRounds.some((r) => r.number === poPicked) ? poPicked : poRounds[0].number;
+  const poDealsAt = (poRounds.find((r) => r.number === poStart) || {}).dealsAt;
+  useEffect(() => setFormat((f) => startingPlayoffFormat(f[0], poStart)), [poStart]);
   /* Scoring, chosen here too (Scott, 2026-12-20), for both poker games. */
   const [scoring, setScoring] = useState(() => ({ ...DEFAULT_SCORING }));
 
@@ -202,7 +208,7 @@ export function LandingScreen({
       leagueMode === "table"
         ? { mode: "table", seats, fill, tz, startWeek: seasonStartWeek, teamName: myTeamName.trim() || null, scoring: scoringToSave(scoring) }
         : leagueMode === "playoffs"
-          ? { mode: "playoffs", format, tz, teamName: myTeamName.trim() || null, scoring: scoringToSave(scoring) }
+          ? { mode: "playoffs", format, startRound: poStart, tz, teamName: myTeamName.trim() || null, scoring: scoringToSave(scoring) }
         : leagueMode === "lastdigit"
           ? { mode: "lastdigit", startWeek: ldStart, teamDraw, teamName: myTeamName.trim() || shortName(profile?.firstName, profile?.lastName) || null }
           : {
@@ -474,7 +480,7 @@ export function LandingScreen({
                   {leagueMode === "season"
                     ? "The same teams every week, a standings table, and playoffs at the end."
                     : leagueMode === "playoffs"
-                    ? "Four rounds, from Wild Card weekend to the Championship. New rosters every round, and the high scores go through."
+                    ? (poStart === 2 ? "Three rounds, from Divisional weekend" : "Four rounds, from Wild Card weekend") + " to the Championship. New rosters every round, and the high scores go through."
                     : leagueMode === "lastdigit"
                       ? "Everyone holds one NFL team for the season and scores the last digit of its real score every week. Most points after Week 18 wins. Up to 32 players."
                       : "One week at a time. Players sit out a week whenever they like and keep their spot, and the league keeps a tally of weeks won. No playoffs."}
@@ -525,9 +531,10 @@ export function LandingScreen({
                   <>
                     {teamNameField("The Commish")}
                     {timeZoneField}
+                    <StartRoundPicker value={poStart} onChange={setPoPicked} rounds={poRounds} />
                     <div className="pp-card pp-card-tight" style={{ margin: "6px 0 10px" }}>
                       <p className="pp-sub" style={{ margin: 0 }}>
-                        <strong>Wild Card rosters are dealt {startOptions?.playoffs?.dealsAt ? dayWords(startOptions.playoffs.dealsAt, tz) : "the Friday of Wild Card weekend"} at 6am.</strong>{" "}
+                        <strong>{playoffRoundName(poStart)} rosters are dealt {poDealsAt ? dayWords(poDealsAt, tz) : "the Friday of " + playoffRoundName(poStart) + " weekend"} at 6am.</strong>{" "}
                         Schemes are due Saturday at 3am, every round.
                       </p>
                       <p className="pp-sub" style={{ margin: "6px 0 0" }}>
@@ -535,7 +542,7 @@ export function LandingScreen({
                       </p>
                     </div>
                     <h4 className="pp-create-section">Teams And Rounds</h4>
-                    <PlayoffFormatPicker value={format} onChange={setFormat} idPrefix="create-po" />
+                    <PlayoffFormatPicker key={poStart} startRound={poStart} value={format} onChange={setFormat} idPrefix="create-po" />
                     {scoringSection}
                   </>
                 ) : leagueMode === "table" ? (

@@ -19,15 +19,15 @@
 import { roundPoints, seededRng } from "../engine/index.js";
 import * as L from "./lines.js";
 
-const ord = (n) => {
+export const ord = (n) => {
   const s = ["th", "st", "nd", "rd"];
   const v = n % 100;
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 };
-const f = (n) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
+export const f = (n) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
 /* {name} style blanks, filled from an object. */
-function fill(line, v) {
+export function fill(line, v) {
   if (line == null) return null;
   return line.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? String(v[k]) : m));
 }

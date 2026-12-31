@@ -16,6 +16,9 @@
  *     word "playoff" there means what it means in a season: only `activeTeamIds` play.
  *   - The format is `playoffConfig.advancement` - [8, 6, 4, 2, 1] is eight teams, six
  *     left after the Wild Card, and so on.
+ *   - A league may start in the Divisional round instead (Scott, 2026-12-30), with up to 8
+ *     teams: `playoffConfig.startNflWeek` is 20, its first period is number 2, and its
+ *     format repeats its size where the Wild Card would be - [6, 6, 4, 2, 1].
  *   - `playoffConfig.started` stays FALSE for good. It means "a season's bracket is on",
  *     and everything that reads it is about a season's playoffs and consolation group.
  *   - `_meta.mode` says which game a state is. A state without it is a season, which is
@@ -43,6 +46,15 @@ export const PLAYOFF_ROUNDS = [
   { number: 4, nflWeek: 22, name: "Championship", short: "FINAL", nflTeams: 2 },
 ];
 export const FINAL_ROUND = 4;
+/** The rounds a league may start in, and the most teams each can start with. */
+export const START_ROUNDS = [1, 2];
+export const mostTeams = (startRound) => (startRound === 2 ? 8 : PLAYOFFS_MAX_TEAMS);
+/** The round this league started in: 1, or 2 for one that began at the Divisional. */
+export const startRoundOf = (state) => (Number(state && state.playoffConfig && state.playoffConfig.startNflWeek) === 20 ? 2 : 1);
+/** The rounds this league plays. */
+export const roundsOf = (state) => PLAYOFF_ROUNDS.filter((r) => r.number >= startRoundOf(state));
+/** The format without the round a Divisional league skips: "6 > 4 > 2 > 1". */
+export const playedFormat = (format, startRound) => (format || []).slice(startRound === 2 ? 1 : 0);
 
 export const playoffRound = (number) => PLAYOFF_ROUNDS.find((r) => r.number === Number(number)) || null;
 /** "Wild Card", "Championship". */
@@ -70,12 +82,14 @@ export const PLAYOFFS_MAX_TEAMS = 12;
  * the Conference round, and every fantasy team needs a coach and a quarterback of its own.
  * Three or four have to reach the Conference round, and two always play the Championship.
  */
-export function playoffFormatProblem(f) {
+export function playoffFormatProblem(f, startRound = 1) {
   if (!Array.isArray(f) || f.length !== 5 || !f.every((k) => Number.isInteger(k))) return "That is not a playoff format.";
   const [n, a, b, c, d] = f;
   if (n < PLAYOFFS_MIN_TEAMS || n > PLAYOFFS_MAX_TEAMS) {
     return "A playoffs league takes " + PLAYOFFS_MIN_TEAMS + " to " + PLAYOFFS_MAX_TEAMS + " teams.";
   }
+  if (startRound === 2 && n > mostTeams(2)) return "A league that starts in the Divisional round takes at most 8 teams - only 8 NFL teams are still playing.";
+  if (startRound === 2 && a !== n) return "Nobody can go home before the league starts.";
   if (a > n || b > a) return "A round cannot have more teams left than it started with.";
   if (a > 8) return "At most 8 teams can be left after the Wild Card - only 8 NFL teams are still playing.";
   if (b > 4) return "At most 4 teams can be left after the Divisional round - only 4 NFL teams are still playing.";
@@ -85,7 +99,8 @@ export function playoffFormatProblem(f) {
 }
 
 /** The ready-made formats for a league of `n`, the standard one first. */
-export function playoffPresets(n) {
+export function playoffPresets(n, startRound = 1) {
+  if (startRound === 2) return [4, 3].filter((b) => b < n && b * 2 >= n).map((b) => [n, n, b, 2, 1]);
   const first = [Math.min(8, n), 6].concat(n <= 7 ? [5] : [], n <= 6 ? [4] : []).filter((k) => k <= n);
   return [...new Set(first)].flatMap((a) =>
     [4, 3].filter((b) => b < a && b * 2 >= a).map((b) => [n, a, b, 2, 1])

@@ -15,7 +15,7 @@
  * The rules themselves are src/engine/nflPlayoffs*.js. Nothing here decides anything.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   ARROW,
   FINAL_ROUND,
@@ -29,16 +29,19 @@ import {
   abbrFor,
   customAfterDivisional,
   customAfterWildCard,
+  cutWords,
   dealDeadlineWords,
   finalOpponent,
   getPlayer,
   isChampionship,
   isNflPlayoffs,
   isSeasonOpening,
+  mostTeams,
   nowStamp,
   periodTitle,
   pickableUnits,
   placeWord,
+  playedFormat,
   playoffDeal,
   playoffFormatProblem,
   playoffPresets,
@@ -46,8 +49,10 @@ import {
   playoffSchemeProblem,
   playoffsTable,
   roundPoints,
+  roundsOf,
   runStartsAt,
   schemeDeadlineWords,
+  startRoundOf,
   teamsLeftAfter,
   unitAtSpot,
 } from "../engine/index.js";
@@ -55,6 +60,8 @@ import { playoffDealAt } from "./gameDoor.js";
 import { OwnerName } from "./profile.jsx";
 
 export const formatArrows = (f) => (f || []).join(" " + ARROW + " ");
+/** The league's own format as its players see it: a Divisional league never had a Wild Card. */
+const formatOf = (state) => formatArrows(playedFormat(state.playoffConfig.advancement, startRoundOf(state)));
 
 /** "Friday, Jan 15 at 6am EST" - the date matters: Wild Card can be weeks off, and there
  * are two weeks before the Championship. No season on the state, no date. */
@@ -147,12 +154,15 @@ export function PlayoffSchemeForm({ state, team, onSubmit, disabled, disabledRea
     }
   };
 
-  const select = (id, label, value, set, taken, empty) => (
+  /* In the final both names are known, so the list says them: who you get, then who you give. */
+  const swapLine = (u) => (theirs(u) ? u.spot + " - get " + unitName(state, theirs(u)) + ", give " + unitName(state, u) : unitLine(state, u));
+  const mineLine = (u) => unitLine(state, u);
+  const select = (id, label, value, set, taken, empty, line = mineLine) => (
     <div className="pp-field">
       <label className="pp-label" htmlFor={id}>{label}</label>
       <select id={id} className="pp-select" value={value ? (unit(value) || { id: "" }).id : ""} disabled={disabled} onChange={(e) => set(e.target.value)}>
         <option value="">{empty}</option>
-        {units.map((u) => <option key={u.id} value={u.id} disabled={taken.some((t) => t && u.ids.includes(t))}>{unitLine(state, u)}</option>)}
+        {units.map((u) => <option key={u.id} value={u.id} disabled={taken.some((t) => t && u.ids.includes(t))}>{line(u)}</option>)}
       </select>
     </div>
   );
@@ -169,11 +179,11 @@ export function PlayoffSchemeForm({ state, team, onSubmit, disabled, disabledRea
     <div>
       {final ? <OneForOneNote style={{ marginBottom: 12 }} /> : null}
       {select("po-block-" + team.id, final ? "Block - they can't take this player" : "Block - nobody can steal", block, setBlock, [steal, second], "Choose a player to protect...")}
-      {select("po-steal-" + team.id, final ? "Steal, first choice - the spot you trade" : "Steal, first choice - the player you give up", steal, setSteal, [block, second], final ? "Choose a spot to trade..." : "Choose a player to give up...")}
+      {select("po-steal-" + team.id, final ? "Steal, first choice - the spot you trade" : "Steal, first choice - the player you give up", steal, setSteal, [block, second], final ? "Choose a trade..." : "Choose a player to give up...", swapLine)}
       {tradeLine(steal)}
       {select("po-second-" + team.id, final ? "Second choice, if they block your first" : "Second choice, if your first can't happen", second, setSecond,
         final || !unit(steal) ? [block, steal] : [block].concat(units.filter((u) => u.position === unit(steal).position).map((u) => u.id)),
-        final ? "Choose another spot..." : "Choose a player at another position...")}
+        final ? "Choose another trade..." : "Choose a player at another position...", swapLine)}
       {tradeLine(second)}
       {packages && !final ? <p className="pp-hint">A quarterback or tight end and his backup always move together.</p> : null}
       {problem && (steal || second) ? <p className="pp-hint">{problem}</p> : null}
@@ -210,8 +220,9 @@ export function PlayoffLadder({ state }) {
   const now = state.playoffConfig.completed ? FINAL_ROUND + 1 : state.currentPeriod.number;
   return (
     <ol className="pp-ladder" aria-label="Teams left each round">
-      {PLAYOFF_ROUNDS.map((r, i) => {
-        const teams = isSeasonOpening(state) ? f[i] : Math.min(f[i], state.teams.length);
+      {roundsOf(state).map((r) => {
+        const planned = f[r.number - 1];
+        const teams = isSeasonOpening(state) ? planned : Math.min(planned, state.teams.length);
         return (
           <li key={r.number} className={r.number === now ? "now" : r.number < now ? "done" : ""}>
             <b>{teams}</b><span>{r.name}</span>
@@ -225,13 +236,27 @@ export function PlayoffLadder({ state }) {
 
 const SHORT = Object.fromEntries(PLAYOFF_ROUNDS.map((r) => [r.number, r.short]));
 
+/** The line between going through and going home. */
+export function CutRow({ cols, left, done = false }) {
+  return (
+    <tr className="pp-po-cutrow pp-po-line">
+      <td colSpan={cols}><span className="pp-po-cut">{left === 1 ? "Highest score wins it all" : "Top " + left + (done ? " went through" : " go through")}</span></td>
+    </tr>
+  );
+}
+
 /** League -> Standings: everybody, by how far they have got. */
 export function PlayoffsTablePanel({ state, myTeam }) {
-  const { rows, round, completed } = playoffsTable(state);
+  const { rows, completed } = playoffsTable(state);
   const cur = state.currentPeriod;
   const opening = isSeasonOpening(state);
   const alive = rows.filter((r) => r.alive).length;
   const left = opening || completed ? null : teamsLeftAfter(state, cur.number, alive);
+  const rounds = roundsOf(state);
+  /* The line, drawn where it falls right now (Scott, 2026-12-30) - while a round is on. */
+  const scored = rows.some((r) => r.through != null && r.total > 0);
+  const lineAt = scored && left && left < alive ? left : null;
+  const final = isChampionship(state);
   return (
     <div>
       <PlayoffLadder state={state} />
@@ -246,22 +271,25 @@ export function PlayoffsTablePanel({ state, myTeam }) {
           <tr>
             <th className="pp-sb-rank">#</th>
             <th className="pp-sb-team">Team</th>
-            {PLAYOFF_ROUNDS.map((r) => <th key={r.number}>{r.short}</th>)}
+            {rounds.map((r) => <th key={r.number}>{r.short}</th>)}
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.teamId} className={(myTeam && r.teamId === myTeam.id ? "pp-wk-me" : "") + (r.outRound ? " pp-po-dimrow" : "")}>
+            <Fragment key={r.teamId}>
+            {lineAt && r.place === lineAt + 1 ? <CutRow cols={rounds.length + 2} left={left} /> : null}
+            <tr className={(myTeam && r.teamId === myTeam.id ? "pp-wk-me" : "") + (r.outRound ? " pp-po-dimrow" : "")}>
               <td className="pp-sb-rank">{opening ? "-" : r.place}</td>
               <td className="pp-sb-team">
                 <span className="pp-sb-name">{r.name}{r.champion ? " " + ICON.trophy : ""}</span>
                 <OwnerName teamId={r.teamId} />
                 <span className="pp-po-state">
-                  {r.champion ? "Champion" : r.outRound ? (r.outRound === FINAL_ROUND ? "Runner-up" : "Out - " + playoffRoundName(r.outRound)) : opening ? "" : round && r.through === false ? "Below the line" : "Still in"}
+                  {r.champion ? "Champion" : r.outRound ? (r.outRound === FINAL_ROUND ? "Runner-up" : "Out - " + playoffRoundName(r.outRound)) : opening ? "" : (scored && cutWords(r, { final })) || "Still in"}
                 </span>
               </td>
-              {PLAYOFF_ROUNDS.map((x) => <td key={x.number} className="pp-po-num">{r.scores[x.number] ?? "-"}</td>)}
+              {rounds.map((x) => <td key={x.number} className="pp-po-num">{r.scores[x.number] ?? "-"}</td>)}
             </tr>
+            </Fragment>
           ))}
         </tbody>
       </table>
@@ -338,23 +366,25 @@ const CUSTOM = "custom";
 const keyOf = (f) => f.join("-");
 
 /** The best format for a league of `n`: the standard one. */
-export const startingPlayoffFormat = (n) => playoffPresets(n)[0];
+export const startingPlayoffFormat = (n, startRound = 1) => playoffPresets(Math.min(n, mostTeams(startRound)), startRound)[0];
 
 /**
  * League size and teams left each round: a preset, or the two open numbers by hand.
  * `value` is the format, [8, 6, 4, 2, 1]. `minTeams` is how many have already joined.
  */
-export function PlayoffFormatPicker({ value, onChange, minTeams = PLAYOFFS_MIN_TEAMS, idPrefix = "po" }) {
+export function PlayoffFormatPicker({ value, onChange, minTeams = PLAYOFFS_MIN_TEAMS, idPrefix = "po", startRound = 1 }) {
   const [n, a, b] = value;
-  const presets = playoffPresets(n);
+  const late = startRound === 2;
+  const most = mostTeams(startRound);
+  const presets = playoffPresets(n, startRound);
   const listed = presets.some((p) => keyOf(p) === keyOf(value));
   const [custom, setCustom] = useState(!listed);
-  const sizes = Array.from({ length: PLAYOFFS_MAX_TEAMS - PLAYOFFS_MIN_TEAMS + 1 }, (_, i) => PLAYOFFS_MIN_TEAMS + i).filter((k) => k >= minTeams);
+  const sizes = Array.from({ length: most - PLAYOFFS_MIN_TEAMS + 1 }, (_, i) => PLAYOFFS_MIN_TEAMS + i).filter((k) => k >= minTeams);
   const setAfter = (x) => {
     const options = customAfterDivisional(x);
     onChange([n, x, options.includes(b) ? b : options[0], 2, 1]);
   };
-  const problem = playoffFormatProblem(value);
+  const problem = playoffFormatProblem(value, startRound);
   const cuts = value.slice(1).map((k, i) => value[i] - k);
   const what = (i) => (i === 3 ? "highest score wins it all" : cuts[i] === 0 ? "nobody goes home, scores carry over" : cuts[i] + (cuts[i] === 1 ? " goes home" : " go home"));
   return (
@@ -362,23 +392,23 @@ export function PlayoffFormatPicker({ value, onChange, minTeams = PLAYOFFS_MIN_T
       <div className="pp-grid-2">
         <div className="pp-field">
           <label className="pp-label" htmlFor={idPrefix + "-size"}>Number Of Teams</label>
-          <select id={idPrefix + "-size"} className="pp-select" value={n} onChange={(e) => { setCustom(false); onChange(startingPlayoffFormat(Number(e.target.value))); }}>
-            {sizes.map((k) => <option key={k} value={k}>{k} teams{k === PLAYOFFS_MAX_TEAMS ? " (the most)" : ""}</option>)}
+          <select id={idPrefix + "-size"} className="pp-select" value={n} onChange={(e) => { setCustom(false); onChange(startingPlayoffFormat(Number(e.target.value), startRound)); }}>
+            {sizes.map((k) => <option key={k} value={k}>{k} teams{k === most ? " (the most)" : ""}</option>)}
           </select>
         </div>
         <div className="pp-field">
           <label className="pp-label" htmlFor={idPrefix + "-format"}>Teams Left Each Round</label>
-          <select id={idPrefix + "-format"} className="pp-select" value={custom ? CUSTOM : keyOf(value)} onChange={(e) => {
+          <select id={idPrefix + "-format"} className="pp-select" value={custom && !late ? CUSTOM : keyOf(value)} onChange={(e) => {
             if (e.target.value === CUSTOM) { setCustom(true); return; }
             setCustom(false);
             onChange(e.target.value.split("-").map(Number));
           }}>
-            {presets.map((p) => <option key={keyOf(p)} value={keyOf(p)}>{formatArrows(p)}</option>)}
-            <option value={CUSTOM}>Custom...</option>
+            {presets.map((p) => <option key={keyOf(p)} value={keyOf(p)}>{formatArrows(playedFormat(p, startRound))}</option>)}
+            {late ? null : <option value={CUSTOM}>Custom...</option>}
           </select>
         </div>
       </div>
-      {custom ? (
+      {custom && !late ? (
         <div className="pp-grid-2">
           <div className="pp-field">
             <label className="pp-label" htmlFor={idPrefix + "-a"}>Left After Wild Card</label>
@@ -396,9 +426,32 @@ export function PlayoffFormatPicker({ value, onChange, minTeams = PLAYOFFS_MIN_T
       ) : null}
       {problem ? <p className="pp-warn">{problem}</p> : (
         <ol className="pp-playoff-weeks">
-          {PLAYOFF_ROUNDS.map((r, i) => <li key={r.number}><strong>{r.name}</strong> - {value[i]} teams play, {what(i)}</li>)}
+          {PLAYOFF_ROUNDS.map((r, i) => (r.number < startRound ? null : <li key={r.number}><strong>{r.name}</strong> - {value[i]} teams play, {what(i)}</li>))}
         </ol>
       )}
+    </div>
+  );
+}
+
+/**
+ * Which round the league starts in. `rounds` is the ones still open, [{ number, dealsAt }];
+ * with only one there is nothing to choose and it says so.
+ */
+export function StartRoundPicker({ value, onChange, rounds, maxJoined = 0 }) {
+  if (rounds.length < 2) return null;
+  return (
+    <div className="pp-field">
+      <span className="pp-label">Starts In</span>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {rounds.map((r) => (
+          <button key={r.number} type="button" className={"pp-btn pp-btn-sm" + (value === r.number ? " pp-btn-gold" : "")} aria-pressed={value === r.number}
+            disabled={maxJoined > mostTeams(r.number)} onClick={() => onChange(r.number)}>{playoffRoundName(r.number)}</button>
+        ))}
+      </div>
+      <span className="pp-sub" style={{ display: "block", marginTop: 4 }}>
+        {value === 2 ? "Three rounds, " + PLAYOFFS_MIN_TEAMS + " to " + mostTeams(2) + " teams. Good for a smaller league, or one that missed the Wild Card deal."
+          : "All four rounds, " + PLAYOFFS_MIN_TEAMS + " to " + PLAYOFFS_MAX_TEAMS + " teams."}
+      </span>
     </div>
   );
 }
@@ -407,8 +460,14 @@ export function PlayoffFormatPicker({ value, onChange, minTeams = PLAYOFFS_MIN_T
 export function PlayoffFormatPanel({ state, onSave }) {
   const saved = state.playoffConfig.advancement;
   const [value, setValue] = useState(saved);
+  const savedStart = startRoundOf(state);
+  const [start, setStart] = useState(savedStart);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setValue(saved), [keyOf(saved)]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setValue(saved); setStart(savedStart); }, [keyOf(saved), savedStart]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* A league that starts in the Divisional round can only move back while the Wild Card's
+   * deal is still ahead - the server says no after that. */
+  const wildCardOpen = savedStart === 1 || Date.now() < playoffDealAt(state._meta.seasonYear, 1);
+  const pickStart = (r) => { setStart(r); setValue(startingPlayoffFormat(Math.max(value[0], state.teams.length), r)); };
   const open = isSeasonOpening(state) && !!onSave;
   return (
     <div className="pp-card">
@@ -416,11 +475,12 @@ export function PlayoffFormatPanel({ state, onSave }) {
       {open ? (
         <>
           <p className="pp-sub" style={{ marginBottom: 10 }}>You can change this until the first rosters are dealt. After that it is fixed.</p>
-          <PlayoffFormatPicker value={value} onChange={setValue} minTeams={Math.max(PLAYOFFS_MIN_TEAMS, state.teams.length)} idPrefix="comm-po" />
-          <button className="pp-btn pp-btn-gold" disabled={busy || keyOf(value) === keyOf(saved) || !!playoffFormatProblem(value)}
-            onClick={async () => { setBusy(true); await onSave(value); setBusy(false); }}>{busy ? "Saving..." : "Save"}</button>
+          <StartRoundPicker value={start} onChange={pickStart} rounds={[{ number: 1 }, { number: 2 }].filter((r) => r.number === 2 || wildCardOpen)} maxJoined={state.teams.length} />
+          <PlayoffFormatPicker key={start} startRound={start} value={value} onChange={setValue} minTeams={Math.max(PLAYOFFS_MIN_TEAMS, state.teams.length)} idPrefix="comm-po" />
+          <button className="pp-btn pp-btn-gold" disabled={busy || (keyOf(value) === keyOf(saved) && start === savedStart) || !!playoffFormatProblem(value, start)}
+            onClick={async () => { setBusy(true); await onSave(value, start); setBusy(false); }}>{busy ? "Saving..." : "Save"}</button>
         </>
-      ) : <p className="pp-sub" style={{ margin: 0 }}><strong>{formatArrows(saved)}</strong> - fixed since the first deal.</p>}
+      ) : <p className="pp-sub" style={{ margin: 0 }}><strong>{formatOf(state)}</strong> - fixed since the first deal.</p>}
     </div>
   );
 }
@@ -430,8 +490,8 @@ export function PlayoffSetupChecklist({ state }) {
   const most = (state.playoffConfig.advancement || [PLAYOFFS_MAX_TEAMS])[0];
   const steps = [
     { done: joined >= PLAYOFFS_MIN_TEAMS, label: "Invite your league", note: "Send one invite link - everyone who opens it names their own team. " + joined + " of " + most + " in so far. It takes at least " + PLAYOFFS_MIN_TEAMS + "." },
-    { done: false, label: "Check the format", note: formatArrows(state.playoffConfig.advancement) + ". If fewer teams join, it is cut down to fit whoever is in." },
-    { done: false, label: "Wild Card deals itself", note: nextDealWords(state) + ". After that nobody else can join." },
+    { done: false, label: "Check the format", note: formatOf(state) + ". If fewer teams join, it is cut down to fit whoever is in." },
+    { done: false, label: "The " + periodTitle(state) + " round deals itself", note: nextDealWords(state) + ". After that nobody else can join." },
   ];
   return (
     <div className="pp-card">
@@ -464,7 +524,7 @@ export function PlayoffsWelcome({ state, role, team, leagueName, alreadyMember, 
         <ul className="pp-welcome-plays">
           <li><span className="pp-welcome-pip">10</span><span><strong>A new roster every round.</strong> 10 players from the teams still in the playoffs - 6 start, 4 on the bench.</span></li>
           <li><span className="pp-welcome-pip">2</span><span><strong>One Block and one Steal.</strong> Block protects a player. A Steal is a trade: you give up a player at the same position.</span></li>
-          <li><span className="pp-welcome-pip">{ICON.trophy}</span><span><strong>High scores go through.</strong> {formatArrows(state.playoffConfig.advancement)}. Miss the cut and you&apos;re out.</span></li>
+          <li><span className="pp-welcome-pip">{ICON.trophy}</span><span><strong>High scores go through.</strong> {formatOf(state)}. Miss the cut and you&apos;re out.</span></li>
         </ul>
         <div className="pp-1for1" style={{ marginBottom: 14 }}><strong>Know this before the final</strong><span>{ONE_FOR_ONE_RULE}</span></div>
         <div className="pp-overlay-actions">
@@ -488,10 +548,10 @@ export function playoffRules(state, { scoring, usingApp }) {
     <>You get <strong>one Block and one Steal</strong> every round. They run <strong>{due}</strong>.</>,
     <>A Steal is a <strong>trade</strong>: you give up a player, and get a random one at the same position.</>,
     <>Set your 6 starters. Each locks at <strong>his own kickoff</strong>.</>,
-    <>Highest scores go through: <strong>{formatArrows(f)}</strong>. Miss the cut and your season is over.</>,
+    <>Highest scores go through: <strong>{formatOf(state)}</strong>. Miss the cut and your season is over.</>,
     <><strong>{ONE_FOR_ONE_TITLE}.</strong> {ONE_FOR_ONE_TEXT}</>,
   ];
-  const cuts = PLAYOFF_ROUNDS.map((r, i) => <><strong>{r.name}</strong> - {f[i]} teams play{i === 3 ? ", highest score is the champion." : f[i] === f[i + 1] ? ", nobody goes home." : ", the top " + f[i + 1] + " go through."}</>);
+  const cuts = PLAYOFF_ROUNDS.map((r, i) => r.number < startRoundOf(state) ? null : <><strong>{r.name}</strong> - {f[i]} teams play{i === 3 ? ", highest score is the champion." : f[i] === f[i + 1] ? ", nobody goes home." : ", the top " + f[i + 1] + " go through."}</>);
   const sections = [
     scoring,
     {
@@ -532,9 +592,9 @@ export function playoffRules(state, { scoring, usingApp }) {
       ],
     },
     {
-      id: "rounds", title: "Going through", summary: formatArrows(f),
+      id: "rounds", title: "Going through", summary: formatOf(state),
       body: [
-        ...cuts,
+        ...cuts.filter(Boolean),
         "Every round starts from zero, unless nobody went home - then both rounds count.",
         "Knocked out? You keep the place you finished in, and you can still follow along and chat.",
         "Ties: coach win, then TDs, yards, best single player, then the higher bench.",

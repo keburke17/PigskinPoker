@@ -34,8 +34,12 @@ import { render } from "./email/templates.js";
 import { sendEmail, siteUrl, transportChoice } from "./email/resend.js";
 import { ALL, isSigningConfigured, listUnsubscribeHeaders, unsubscribeUrl } from "./email/unsubscribe.js";
 
-/** The three kinds, and the `notification_prefs` column each one is switched by. */
-export const KINDS = ["week_dealt", "scheme_reminder", "schemes_processed"];
+/** The kinds, and the `notification_prefs` column each one is switched by. */
+export const KINDS = ["week_dealt", "scheme_reminder", "schemes_processed", "round_result"];
+
+/* How your playoff round finished (OQ-55) goes with the roster email rather than having a
+ * switch of its own: turning one off turns off both. */
+export const switchFor = (kind) => (kind === "round_result" ? "week_dealt" : kind);
 
 /**
  * How many times a message is retried before it is left alone.
@@ -85,7 +89,7 @@ export async function recipientsFor(db, leagueId, kind) {
 
   return {
     recipients: people
-      .filter((m) => prefs.byUser.get(m.user_id)[kind])
+      .filter((m) => prefs.byUser.get(m.user_id)[switchFor(kind)])
       .map((m) => ({ userId: m.user_id, teamId: m.team_id })),
   };
 }
@@ -143,7 +147,7 @@ export async function enqueue(db, { leagueId, periodId, kind, leagueName, recipi
       ...r.facts,
       leagueName,
       site,
-      unsubscribeUrl: unsubscribeUrl(site, r.userId, kind, env),
+      unsubscribeUrl: unsubscribeUrl(site, r.userId, switchFor(kind), env),
       unsubscribeAllUrl: unsubscribeUrl(site, r.userId, ALL, env),
     };
     rows.push({
@@ -210,7 +214,7 @@ export async function drain(db, { ids = null, limit = 50, env = process.env } = 
   for (const row of owed) {
     /* The second opt-out check. The first one ran when the row was written, which may
      * have been days ago in a league nobody finalized. */
-    if (prefs.byUser.get(row.user_id)?.[row.kind] === false) {
+    if (prefs.byUser.get(row.user_id)?.[switchFor(row.kind)] === false) {
       await mark(db, row, { status: "skipped", why: "the member has turned this email off" });
       skipped += 1;
       continue;
@@ -231,7 +235,7 @@ export async function drain(db, { ids = null, limit = 50, env = process.env } = 
         subject: row.payload.subject,
         text: row.payload.text,
         html: row.payload.html,
-        headers: listUnsubscribeHeaders(site, row.user_id, row.kind, env),
+        headers: listUnsubscribeHeaders(site, row.user_id, switchFor(row.kind), env),
       },
       { idempotencyKey: row.id, env }
     );
@@ -327,6 +331,9 @@ export async function notifyLeague(db, {
   /* Anything the facts builder needs that the view cannot know - today just how many
    * hours are left before the deadline. */
   extra = {},
+  /* The period the message is about, when that is not the one in play: a round's result is
+   * sent once the next round exists, and one row per period is what stops a repeat. */
+  aboutPeriodId = null,
 }) {
   try {
     const league = rows?.leagues?.[0];
@@ -335,7 +342,7 @@ export async function notifyLeague(db, {
      * asked for email is one query away from finding out, and no rows are written. */
     if (!notifyEnabled(league)) return { status: "skipped", why: "league email is off" };
 
-    const periodId = view?._meta?.periodId;
+    const periodId = aboutPeriodId || view?._meta?.periodId;
     if (!periodId) return { status: "skipped", why: "no current week" };
 
     /* CHECKED UP FRONT, because every message's footer carries a signed unsubscribe

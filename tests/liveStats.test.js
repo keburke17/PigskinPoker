@@ -18,6 +18,7 @@ import {
   matchRow,
   buildIndex,
   provisionalResult,
+  roundGames,
   weeksToRead,
 } from "../server/liveStats.js";
 import { balldontlie, balldontlieKey, LiveFeedStopped } from "../server/feed/balldontlie.js";
@@ -103,7 +104,45 @@ describe("when the job reads", () => {
       ],
       NOW
     );
-    expect(weeks).toEqual([{ season: 2026, week: 14 }]);
+    expect(weeks).toEqual([{ season: 2026, week: 14, kickoffs: on }]);
+  });
+});
+
+/* Grab Bag - Playoffs (OQ-55). The provider does not say what week number it gives a playoff
+ * game, so the job never asks by one: it reads the whole postseason and keeps the round. */
+describe("a playoff round's games", () => {
+  const KC = { full_name: "Kansas City Chiefs" }, SF = { full_name: "San Francisco 49ers" };
+  const at = (h) => ({ at: iso(NOW + h * HOUR) });
+  const kickoffs = { [NE.full_name]: at(-1), [BUF.full_name]: at(-1), [KC.full_name]: at(3), [SF.full_name]: at(3) };
+  const post = (g, week) => ({ ...g, postseason: true, week });
+
+  it("asks for the postseason, with no week number in it", async () => {
+    const urls = [];
+    const client = balldontlie({ key: "k", fetchImpl: async (url) => {
+      urls.push(decodeURIComponent(url));
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: [] }) };
+    } });
+    await client.games({ season: 2026, week: 20 });
+    await client.games({ season: 2026, week: 18 });
+    expect(urls[0]).toContain("/games?seasons[]=2026&season_types[]=3&");
+    expect(urls[0]).not.toContain("weeks[]");
+    expect(urls[1]).toContain("weeks[]=18");
+  });
+
+  it.each([[2, "1 to 4"], [20, "19 to 22"]])("finds this round's games when the provider calls it week %i (%s)", (week) => {
+    const games = [
+      post(game(1, "final", NE, { full_name: "Miami Dolphins" }), week - 1), // last round: the loser is not in ours
+      post(game(2, "in_progress"), week),
+      post(game(3, "scheduled", KC, SF), week),
+      post(game(4, "scheduled", NE, KC), week + 1), // next round, already on their schedule
+      { ...game(5, "final"), postseason: false, week: 6 }, // the same two teams back in October
+    ];
+    expect(roundGames(games, 20, kickoffs).map((g) => g.id)).toEqual([2, 3]);
+  });
+
+  it("leaves a regular week exactly as it came", () => {
+    const games = [game(1, "final"), game(2, "in_progress", KC, SF)];
+    expect(roundGames(games, 14, {})).toBe(games);
   });
 });
 

@@ -3942,7 +3942,30 @@ sends nobody home adds to the next one.
     moved into the FLEX (OQ-33), and stat corrections run until Thursday 3am (OQ-45) and may
     change who went through.
 
-**What it needs from Kyle: one `db:push`**, `20261230000000_nfl_playoffs.sql`. As planned: a migration, so a `db:push` before it can open: a new
+23. **A league may start in the Divisional round** (Scott, 2026-12-30: "you could open it to
+    the second week of playoffs and once that deal goes out then it's closed up"). 5 to 8
+    teams, three rounds: 8 > 4 > 2 > 1. Making one closes at the Divisional deal, not the Wild
+    Card's. **Claude's addition, not asked for by name:** a Wild Card league still short of 5
+    teams when that round kicks off moves itself to the Divisional round, the way a Full
+    Season start moves back a week, rather than never starting.
+24. **The cut line** is drawn through the scoreboard and the standings while a round is on,
+    with how far each team is above or below it. Nothing shows when nobody goes home.
+25. **Every round gets a write-up**, in the weekly recap's format and humor: finish, MVP, dud,
+    what the schemes did, a jab at somebody. Its own lines for going through, going home and
+    the final are in `src/recap/playoffLines.js`; the player jokes are the weekly recap's,
+    minus any that would be untrue here. A stat correction that moves the round rewrites it.
+26. **An email says how you finished** each round - through, out and in which place, champion -
+    beside the roster and schemes emails. **League email starts ON in this game only**, because
+    he expects those emails to go out; the commissioner can switch it off, and anybody can
+    stop their own from any message. OQ-6's off-by-default stands everywhere else.
+27. **Live numbers have to move during the games** ("if they don't, then this is worthless").
+    They do: `docs/LIVE-STATS-PILOT.md`, "The playoffs".
+28. **The Championship's pick list names both players** ("WR1 - get Ja'Marr Chase, give Mike
+    Evans"), and swaps get their own card in Chat.
+29. **Turned down:** knocked-out managers picking a champion ("an unnecessary thing").
+
+**What it needs from Kyle: one `db:push`**, `20261230000000_nfl_playoffs.sql` and
+`20261231000000_round_result_email.sql`. As planned: a migration, so a `db:push` before it can open: a new
 `leagues.mode`; room for two schemes per team in a period (the engine holds one,
 `state.schemes[teamId]`); and `nfl_week` is capped at 18 on several tables. The stats,
 schedule and injury readers in `server/feed/nflverse.js` skip postseason rows on purpose.

@@ -20,6 +20,7 @@
  * and the provider's rate limit is per key, so a league count never multiplies a request.
  */
 
+import { FIRST_PLAYOFF_WEEK } from "./feed/balldontlie.js";
 import { NFL_TEAMS } from "./feed/nflverse.js";
 import { SPLIT_STAT_FIELDS, kickoffAt } from "../src/engine/index.js";
 
@@ -60,7 +61,7 @@ export function liveWindowOpen(kickoffs, now = Date.now()) {
  * opted in. Distinct by (season, week): ten leagues on Week 13 is one read.
  *
  * @param {Array<{season:number, nfl_week:number, phase:string, kickoffs:object}>} periods
- * @returns {Array<{season:number, week:number}>}
+ * @returns {Array<{season:number, week:number, kickoffs:object}>}
  */
 export function weeksToRead(periods, now = Date.now()) {
   const seen = new Map();
@@ -70,9 +71,20 @@ export function weeksToRead(periods, now = Date.now()) {
     const season = Number(p.season);
     if (!Number.isInteger(week) || week < 1 || !Number.isInteger(season)) continue;
     if (!liveWindowOpen(p.kickoffs, now)) continue;
-    seen.set(season + ":" + week, { season, week });
+    seen.set(season + ":" + week, { season, week, kickoffs: p.kickoffs });
   }
   return [...seen.values()];
+}
+
+/**
+ * This week's games out of what the provider sent. A regular week is all of them. For a
+ * playoff round it sends the whole postseason, so keep the games whose two teams kick off
+ * at the same time in our own schedule - which only the two teams playing each other do.
+ */
+export function roundGames(games, week, kickoffs) {
+  if (week < FIRST_PLAYOFF_WEEK) return games || [];
+  const at = (t) => Date.parse(kickoffAt((kickoffs || {})[teamName(t)]) || "");
+  return (games || []).filter((g) => g.postseason !== false && at(g.home_team) === at(g.visitor_team));
 }
 
 /* ----------------------------------------------------------------- matching -- */

@@ -51,7 +51,7 @@ export async function readLeaguesForCheck(db) {
       .order("id")), "leagues");
 
   const seasons = must(await selectAll(() =>
-    db.from("seasons").select("id, league_id, year, status, playoff_completed").order("id")), "seasons");
+    db.from("seasons").select("id, league_id, year, status, playoff_completed, playoff_start_nfl_week").order("id")), "seasons");
   /* The active season, else the newest - the same choice the homepage makes. */
   const seasonOf = new Map();
   for (const s of seasons) {

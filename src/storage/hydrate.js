@@ -212,15 +212,18 @@ function tableMeta(league, teamRows, current, teamLegacy, season) {
 
 /**
  * OQ-31. Which period's weekly recaps a read should fetch: the season's most recently
- * finalized regular week, or null before the first one. Both readers (the browser's
+ * finalized regular week - or, in a Grab Bag - Playoffs league, which has no weeks, its
+ * last finalized round. Null before the first one. Both readers (the browser's
  * storage/supabase.js and the server's league.js) ask this before they fetch, so the
  * league read carries one week of recaps - twelve small rows - not a season of them.
  */
 export function recapPeriodId(seasons, periods, seasonId) {
   const season = seasonId ? (seasons || []).find((s) => s.id === seasonId) : (seasons || [])[0];
   if (!season) return null;
-  const done = (periods || [])
-    .filter((p) => p.season_id === season.id && p.type === "week" && p.phase === "finalized")
+  const all = (periods || []).filter((p) => p.season_id === season.id);
+  const type = all.some((p) => p.type === "week") ? "week" : "playoff";
+  const done = all
+    .filter((p) => p.type === type && p.phase === "finalized")
     .sort((a, b) => b.number - a.number);
   return done.length ? done[0].id : null;
 }

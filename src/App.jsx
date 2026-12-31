@@ -620,7 +620,7 @@ export default function App() {
    * Playoffs button with a nominated NFL week, and finalize seeds the bracket when it
    * arrives - so this writes the rule and nothing starts. The values were already
    * validated by the engine's savePlayoffSettings before they got here. */
-  const onSavePlayoffsFormat = (format) => ops.setPlayoffsFormat(format);
+  const onSavePlayoffsFormat = (format, startRound) => ops.setPlayoffsFormat(format, startRound);
   const onSavePlayoffSettings = (settings) => ops.setPlayoffSettings(settings);
 
   /* Deleting the league, OQ-18. NOT an ops.mutate() like its neighbours above, and it
@@ -1068,9 +1068,11 @@ export default function App() {
   const wedBanner = wednesdayBanner(state);
   const recapKey = myRecap ? String(state._meta.seasonId) + ":" + recapBox.week : null;
   /* Not once the champion is crowned: the season's own write-up is on the Week tab then,
-   * and a regular week's recap saying "On to Week 3" would be out of date. */
+   * and a regular week's recap saying "On to Week 3" would be out of date. A Grab Bag -
+   * Playoffs league's last one IS the Championship's. */
   const seasonOver = !!(state && state.playoffConfig && state.playoffConfig.completed);
-  const showRecap = !!myRecap && !showWelcome && (recapReopened === recapKey || !seasonOver) && (
+  const nflPlayoffs = isNflPlayoffs(state);
+  const showRecap = !!myRecap && !showWelcome && (recapReopened === recapKey || !seasonOver || nflPlayoffs) && (
     recapReopened === recapKey ||
     (recapClosed !== recapKey && !hasSeenRecap(accountId, leagueId, recapKey))
   );
@@ -1296,13 +1298,13 @@ export default function App() {
           ) : null}
           {/* Regular weeks only: once the playoffs are on, last regular week's recap has
             * had its moment and the strip would sit there all postseason. */}
-          {myRecap && tab === "myteam" && state.currentPeriod.type === "week" ? (
+          {myRecap && tab === "myteam" && (nflPlayoffs || state.currentPeriod.type === "week") ? (
             <RecapReminder recap={myRecap} onOpen={() => setRecapReopened(recapKey)} />
           ) : null}
           {myTeam && (tab === "myteam" || tab === "hub") ? (
             <ResultStrip state={state} team={myTeam} onSeeWeek={() => { goToTab("results"); setWeekView({ tab: "activity", period: null, leagueId: routeLeagueId }); }} />
           ) : null}
-          {tab === "home" && <LeagueHomeTab key={leagueSub || "default"} state={state} myTeam={myTeam} initialSub={leagueSub} onRules={goToPlayoffRules}
+          {tab === "home" && <LeagueHomeTab key={leagueSub || "default"} state={nflPlayoffs ? liveState : state} myTeam={myTeam} initialSub={leagueSub} onRules={goToPlayoffRules}
             onStatsView={account && store.statClick ? (part) => store.statClick(routeLeagueId, part) : null} />}
           {/* A Weekly player's Sit Out / Leave: on top only when it explains why there is no
             * roster to look at, otherwise a quiet line under everything (seatCardOnTop,

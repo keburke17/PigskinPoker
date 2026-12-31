@@ -12,7 +12,7 @@
  * the Championship is two weeks after the Conference round.
  */
 
-import { ROUND_CLOCK, playoffRound, PLAYOFFS_MIN_TEAMS } from "../src/engine/nflPlayoffs.js";
+import { ROUND_CLOCK, START_ROUNDS, playoffRound, PLAYOFFS_MIN_TEAMS } from "../src/engine/nflPlayoffs.js";
 import { lastLocalDeadline, nextLocalDeadline, wallClock } from "./tz.js";
 
 const HOUR = 60 * 60 * 1000;
@@ -25,16 +25,16 @@ export function nflSeasonOf(now, tz = "America/New_York") {
 }
 
 /**
- * A round's first kickoff, epoch ms, or null. The Wild Card's is not on the schedule until
- * the regular season ends, so until then it is a week after Week 18 begins.
+ * A round's first kickoff, epoch ms, or null. The first two are not on the schedule until
+ * the round before them ends, so until then they are one and two weeks after Week 18 begins.
  */
 export function roundKickoffAt(number, weekStarts) {
   const round = playoffRound(number);
   if (!round || !weekStarts) return null;
   const known = Date.parse(weekStarts[round.nflWeek] ?? "");
   if (Number.isFinite(known)) return known;
-  const before = number === 1 ? Date.parse(weekStarts[18] ?? "") : NaN;
-  return Number.isFinite(before) ? before + 7 * DAY : null;
+  const before = START_ROUNDS.includes(number) ? Date.parse(weekStarts[18] ?? "") : NaN;
+  return Number.isFinite(before) ? before + number * 7 * DAY : null;
 }
 
 /** When a round is dealt, epoch ms, or null when the schedule cannot say. */
@@ -43,8 +43,13 @@ export function roundDealAt(number, weekStarts, tz) {
   return kickoff == null ? null : lastLocalDeadline(kickoff, tz, ROUND_CLOCK.deal);
 }
 
-/** May the clock deal this round now? { act: "deal"|"wait", why } */
-export function roundDealVerdict({ period, teamCount, weekStarts, now, tz, completed = false }) {
+/**
+ * May the clock deal this round now? { act: "deal" | "wait" | "push", why }
+ *
+ * "push" is a Wild Card league still short of teams when the round kicks off: it starts in
+ * the Divisional round instead, the way a season league's start moves back a week.
+ */
+export function roundDealVerdict({ period, teamCount, weekStarts, now, tz, completed = false, startRound = 1 }) {
   const wait = (why) => ({ act: "wait", why });
   if (completed) return wait("the champion is crowned");
   if (!period || period.phase !== "pre-deal") return wait("no round is waiting to be dealt");
@@ -52,8 +57,11 @@ export function roundDealVerdict({ period, teamCount, weekStarts, now, tz, compl
   const known = round && Number.isFinite(Date.parse(weekStarts?.[round.nflWeek] ?? ""));
   if (!known) return wait("the NFL's " + (round ? round.name : "next") + " games are not on the schedule yet");
   if (now < roundDealAt(period.number, weekStarts, tz)) return wait("waiting for the Friday 6am deal");
-  if (now >= roundKickoffAt(period.number, weekStarts)) return wait("the round has kicked off, so it is too late to deal it");
-  if (period.number === 1 && teamCount < PLAYOFFS_MIN_TEAMS) {
+  const short = period.number === startRound && teamCount < PLAYOFFS_MIN_TEAMS;
+  const late = now >= roundKickoffAt(period.number, weekStarts);
+  if (short && late && startRound === 1) return { act: "push", why: "only " + teamCount + " of the " + PLAYOFFS_MIN_TEAMS + " teams it needs had joined" };
+  if (late) return wait("the round has kicked off, so it is too late to deal it");
+  if (short) {
     return wait("a playoffs league needs " + PLAYOFFS_MIN_TEAMS + " teams and has " + teamCount);
   }
   return { act: "deal", why: "it is the " + round.name + " deal" };
@@ -73,15 +81,18 @@ export function roundSchemesAt(period, tz) {
 /* ---------------------------------------------------------------- creation -- */
 
 export const PLAYOFFS_CLOSED =
-  "This season's Wild Card rosters have gone out, so Grab Bag - Playoffs is closed until next season. It opens again June 1.";
+  "This season's Divisional rosters have gone out, so Grab Bag - Playoffs is closed until next season. It opens again June 1.";
 
 /**
- * May a playoffs league be made now? From June 1 to the Wild Card deal. A schedule that
- * cannot be read fails OPEN, like every other schedule read.
- * @returns {{ open: boolean, message: string|null, dealsAt: number|null }}
+ * May a playoffs league be made now, and starting when? From June 1 until its first round
+ * is dealt: the Wild Card, or the Divisional for a league of up to 8 (Scott, 2026-12-30). A
+ * schedule that cannot be read fails OPEN, like every other schedule read.
+ * @returns {{ open: boolean, message: string|null, rounds: Array<{number, dealsAt: number|null}> }}
  */
 export function playoffsCreation({ weekStarts, now, tz, opensAt }) {
-  const dealsAt = roundDealAt(1, weekStarts, tz);
-  const open = now >= opensAt && (dealsAt == null || now < dealsAt);
-  return { open, message: open ? null : PLAYOFFS_CLOSED, dealsAt };
+  const rounds = START_ROUNDS
+    .map((number) => ({ number, dealsAt: roundDealAt(number, weekStarts, tz) }))
+    .filter((r) => now >= opensAt && (r.dealsAt == null || now < r.dealsAt));
+  const open = rounds.length > 0;
+  return { open, message: open ? null : PLAYOFFS_CLOSED, rounds };
 }

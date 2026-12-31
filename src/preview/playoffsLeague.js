@@ -27,18 +27,18 @@ function games(teams) {
   return out;
 }
 
-export function newLeague(format, rng = Math.random) {
+export function newLeague(format, rng = Math.random, startRound = 1) {
   const base = createDefaultState();
-  const nfl = mixed(NFL, rng).slice(0, 12);
+  const nfl = mixed(NFL, rng).slice(0, startRound === 2 ? 8 : 12);
   const teams = NAMES.slice(0, format[0]).map((name, i) => ({ id: "t" + i, name, roster: null }));
   return {
     ...base,
     leagueName: "Tryout League",
     playerPool: PLAYOFFS_SAMPLE.map((r, i) => ({ id: idOf(i), name: r[0], team: FULL[r[1]], position: r[2], status: r[4] ? "OUT" : "Active", retired: false })),
-    teams, currentPeriod: roundPeriod(1), activityLog: [], weeklyResults: [], schemes: {}, statsEntry: {},
-    playoffConfig: { ...base.playoffConfig, started: false, completed: false, champion: null, bracketSize: format[0], advancement: format, activeTeamIds: teams.map((t) => t.id) },
+    teams, currentPeriod: roundPeriod(startRound), activityLog: [], weeklyResults: [], schemes: {}, statsEntry: {},
+    playoffConfig: { ...base.playoffConfig, started: false, completed: false, champion: null, startNflWeek: startRound + 18, bracketSize: format[0], advancement: format, activeTeamIds: teams.map((t) => t.id) },
     _meta: {
-      mode: "playoffs", nfl, nflWeek: 19, kickoffs: games(nfl), autoProcessSchemes: true, autoAdvanceWeek: true, timeZone: "America/New_York",
+      mode: "playoffs", nfl, nflWeek: startRound + 18, kickoffs: games(nfl), autoProcessSchemes: true, autoAdvanceWeek: true, timeZone: "America/New_York",
       depthRanks: Object.fromEntries(PLAYOFFS_SAMPLE.map((r, i) => [idOf(i), r[3]])), pastPeriods: [], chatLog: [], playerWeeks: {}, playoffDeal: null,
     },
   };

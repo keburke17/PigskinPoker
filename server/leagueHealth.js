@@ -188,7 +188,7 @@ export function findLeagueProblems({
   if (current.phase === "pre-deal" && league.auto_advance_week && league.mode === NFL_PLAYOFFS) {
     /* Asked at the last moment that would have worked, too: a round never dealt before its
      * first kickoff is stuck for good, and a person has to deal it from Tools. */
-    const ask = (at) => roundDealVerdict({ period: current, teamCount, weekStarts, now: at, tz });
+    const ask = (at) => roundDealVerdict({ period: current, teamCount, weekStarts, now: at, tz, startRound: season?.playoff_start_nfl_week === 20 ? 2 : 1 });
     const kickoff = roundKickoffAt(current.number, weekStarts);
     if (ask(then).act === "deal" || (kickoff != null && now >= kickoff && ask(kickoff - 1).act === "deal")) {
       add("deal_overdue", current.id, name + " should have been dealt by now and has not.");
