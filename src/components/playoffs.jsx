@@ -17,6 +17,7 @@ import {
   periodScoreRows,
   placeWord,
   playoffLadder,
+  playoffGroupTitle,
   playoffPicture,
   playoffPreview,
   playoffWeekSpan,
@@ -151,13 +152,6 @@ function TeamRow({ x, myTeam, score, sub, dim }) {
       <span className="pp-po-score">{score == null ? "-" : roundPoints(score)}</span>
     </div>
   );
-}
-
-function groupTitle(g) {
-  const range = placeWord(g.from) + (g.to > g.from ? " - " + placeWord(g.to) : "");
-  if (g.kind === "missed") return "Missed the cut - playing for " + range;
-  if (g.kind === "out") return "Out in Round " + g.round + " - playing for " + range;
-  return range;
 }
 
 /** Earlier rounds, newest first: who moved on and on what score. */
@@ -420,7 +414,7 @@ export function PlayoffsPanel({ state, myTeam, onRules }) {
       {others.map((g) => (
         <div key={g.kind + g.round} className="pp-po-group">
           <div className="pp-po-label pp-po-label-dim">
-            <span>{groupTitle(g)}</span>
+            <span>{playoffGroupTitle(g)}</span>
             <span>Total</span>
           </div>
           {g.teams.map((x) => (

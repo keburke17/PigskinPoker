@@ -23,7 +23,7 @@
  */
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { CP, ICON, correctionsOpen, cutWords, firstKickoff, formatKickoffDay, isNflPlayoffs, isChampionship, isTable, kickoffsFor, periodLabel, periodTitle, playoffLadder, playoffPicture, playoffRoundSize, projectCurrentPeriod, roundPoints, standingsThrough, teamsLeftAfter } from "../engine/index.js";
+import { CP, ICON, consolationGroups, correctionsOpen, cutWords, firstKickoff, formatKickoffDay, isChampionship, isNflPlayoffs, isTable, kickoffsFor, periodLabel, periodTitle, playoffGroupTitle, playoffLadder, playoffRoundSize, projectCurrentPeriod, standingsThrough, teamsLeftAfter } from "../engine/index.js";
 import { EmptyState } from "./atoms.jsx";
 import { CutRow, roundShort, roundTotals } from "./nflPlayoffs.jsx";
 import { OwnerName } from "./profile.jsx";
@@ -158,31 +158,26 @@ export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onO
       ? pages.slice(0, at).filter((p) => p.type === "week").pop() || null
       : page;
   const seasonView = mode === "season" && !!seasonTo;
-  const rows = page.live ? liveRows(state) : resultsFor(state.weeklyResults, page);
+  const scored = page.live ? liveRows(state) : resultsFor(state.weeklyResults, page);
   const standings = seasonView ? standingsThrough(state.weeklyResults, seasonTo) : null;
   const myId = myTeam ? myTeam.id : null;
   const sp = (v) => (v == null ? "-" : v);
-  /* A PLAYOFF ROUND (2026-12-14) is two groups: the bracket, ranked by score with a line
-   * where the top teams move on, then the consolation group, each team with its running
-   * total through this round. No standings points and no week win - only the bracket's
-   * order and the consolation totals mean anything. */
+  /* A PLAYOFF ROUND is the bracket, ranked by score with a line where the top teams move
+   * on, then each consolation group under its own heading: the teams that went out
+   * together, numbered by the place they are playing for and ordered by their running
+   * total through this round (Scott, 2026-12-30 - until then all of them sat under one
+   * heading, 1 to 8, as if they were playing each other). */
   const po = page.type === "playoff" && !nfl;
   const poSize = po
     ? page.live ? ((state.playoffConfig && state.playoffConfig.activeTeamIds) || []).length : playoffRoundSize(state, page.number)
     : 0;
   const poNext = po ? playoffLadder(state)[page.number] || 1 : 0;
-  const poPic = po ? playoffPicture(state) : null;
-  const poTotal = (id) => {
-    const x = poPic && poPic.byTeam[id];
-    if (!x) return null;
-    let t = 0;
-    Object.keys(x.rounds).forEach((n) => {
-      const v = x.rounds[n];
-      if (Number(n) <= page.number && !v.inBracket && v.score != null) t += v.score;
-    });
-    return roundPoints(t);
-  };
-  const poTop = po ? rows.find((r) => r.rank === poSize + 1) : null;
+  const poTop = po ? scored.find((r) => r.rank === poSize + 1) : null;
+  const cons = new Map();
+  if (po) consolationGroups(state, page.number).forEach((g) => g.teams.forEach((t, i) => cons.set(t.teamId, { ...t, heading: i === 0 ? playoffGroupTitle(g) : null })));
+  const rows = po
+    ? scored.filter((r) => !cons.has(r.teamId)).concat(Array.from(cons.keys()).map((id) => scored.find((r) => r.teamId === id)).filter(Boolean))
+    : scored;
   /* OQ-45: a scored week says nothing under its name until its stat corrections close at
    * Thursday 3am - "final implies it's over" (Scott, 2026-12-13) - and no "pending" note
    * either: if a correction moves anybody the scores simply update, and the Activity log
@@ -259,7 +254,9 @@ export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onO
                   <td>{r.cum.totalTDs}</td>
                   <td>{r.cum.totalYards}</td>
                 </tr>
-              )) : rows.map((r) => (
+              )) : rows.map((r) => {
+                const c = cons.get(r.teamId);
+                return (
                 <Fragment key={r.id}>
                 {po && r.rank === poNext + 1 && poNext > 1 && poNext < poSize ? (
                   <tr className="pp-po-cutrow"><td colSpan={cols}>{"Top " + poNext + (page.live ? " move on" : " moved on")}</td></tr>
@@ -267,21 +264,22 @@ export function WeekByWeekScoreboard({ state, myTeam, picked = null, onPick, onO
                 {nfl && r.rank === cutAt + 1 ? (
                   <CutRow cols={cols} left={cutAt} done={!page.live} />
                 ) : null}
-                {po && r.rank === poSize + 1 ? (
-                  <tr className="pp-po-consrow"><td colSpan={cols}>Consolation - playing for final place</td></tr>
+                {c && c.heading ? (
+                  <tr className="pp-po-consrow"><td colSpan={cols}>{c.heading}</td></tr>
                 ) : null}
-                <tr className={(r.teamId === myId ? "pp-wk-me" : "") + ((po && r.rank > poSize) || (nfl && !page.live && r.rank > cutAt) ? " pp-po-dimrow" : "")}>
-                  <td className="pp-sb-rank">{waiting ? "-" : po && r.rank > poSize ? r.rank - poSize : r.rank}</td>
+                <tr className={(r.teamId === myId ? "pp-wk-me" : "") + (c || (nfl && !page.live && r.rank > cutAt) ? " pp-po-dimrow" : "")}>
+                  <td className="pp-sb-rank">{c ? c.place : waiting ? "-" : r.rank}</td>
                   <TeamCell row={r} onOpen={open(r.teamId)} won={!page.live && !po && r.rank === 1 && (!nfl || cutAt === 1)} inPlay={page.live ? startersInPlay(state, r.teamId) : null}
                     cut={nfl && page.live && !waiting ? cutWords(r, { final: isChampionship(state) }) : ""} />
                   <td className="pp-sb-score">{r.rawScore}</td>
-                  {noStd ? null : <td>{nfl ? (waiting ? "-" : totals[r.teamId]) : po ? (r.rank > poSize ? poTotal(r.teamId) : "-") : waiting ? "-" : sp(r.standingsPoints)}</td>}
+                  {noStd ? null : <td>{nfl ? (waiting ? "-" : totals[r.teamId]) : po ? (c ? c.total : "-") : waiting ? "-" : sp(r.standingsPoints)}</td>}
                   <td className={"pp-wk-coach-" + (COACH[r.coachResult] || "none")}>{COACH[r.coachResult] || "-"}</td>
                   <td>{r.tds}</td>
                   <td>{r.yards}</td>
                 </tr>
                 </Fragment>
-              ))}
+                );
+              })}
             </tbody>
           </table>
           {onOpenTeam ? <p className="pp-sb-hint">Tap a {table ? "name" : "team name"} to see {page.live ? "that" : "that " + word + "'s"} roster.</p> : null}
