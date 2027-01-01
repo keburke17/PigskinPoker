@@ -25,7 +25,7 @@ import { WeekActivityCard } from "./activity.jsx";
 import { WeekByWeekScoreboard, scoreboardPages } from "./weekByWeek.jsx";
 import { WeekTop } from "./scoreboard.jsx";
 import { isNflPlayoffs } from "../engine/index.js";
-import { PlayoffsChampionCard } from "./nflPlayoffs.jsx";
+import { PlayoffsChampionCard } from "./championBanner.jsx";
 import { ChampionCard } from "./playoffs.jsx";
 import { defaultWeekTab } from "./weekView.js";
 
@@ -60,7 +60,7 @@ export function ScoreboardTab({ state, myTeam, onSeeAllActivity, onGoTo, onFinal
   return (
     <div>
       {over
-        ? isNflPlayoffs(state) ? <PlayoffsChampionCard state={state} /> : <ChampionCard state={state} myTeam={myTeam} onFinalStandings={onFinalStandings} />
+        ? isNflPlayoffs(state) ? <PlayoffsChampionCard state={state} myTeam={myTeam} /> : <ChampionCard state={state} myTeam={myTeam} onFinalStandings={onFinalStandings} />
         : <WeekTop state={state} myTeam={myTeam} onGoTo={onGoTo} />}
       {empty ? null : (
         <>

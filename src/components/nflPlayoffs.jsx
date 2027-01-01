@@ -56,6 +56,7 @@ import {
   teamsLeftAfter,
   unitAtSpot,
 } from "../engine/index.js";
+import { PlayoffsChampionCard } from "./championBanner.jsx";
 import { playoffDealAt } from "./gameDoor.js";
 import { OwnerName } from "./profile.jsx";
 
@@ -315,14 +316,15 @@ export function mySeasonState(state, team) {
 export function KnockedOutCard({ state, team }) {
   const s = mySeasonState(state, team);
   if (!s || s.kind === "in") return null;
+  if (s.kind === "champion") return <PlayoffsChampionCard state={state} myTeam={team} />;
   return (
     <div className="pp-card pp-my-card">
-      <div className="pp-eyebrow">{s.kind === "champion" ? "Champion" : "Your season is over"}</div>
-      <h2 className="pp-h2" style={{ margin: "4px 0" }}>{team.name} {s.kind === "champion" ? "won it all " + ICON.trophy : "finished " + placeWord(s.place) + " of " + s.of}</h2>
-      {s.kind === "champion" ? null : <p className="pp-sub" style={{ margin: 0 }}>
+      <div className="pp-eyebrow">Your season is over</div>
+      <h2 className="pp-h2" style={{ margin: "4px 0" }}>{team.name} finished {placeWord(s.place)} of {s.of}</h2>
+      <p className="pp-sub" style={{ margin: 0 }}>
         {s.round === FINAL_ROUND ? "You played for the championship." : "Knocked out in the " + playoffRoundName(s.round) + " round."}
         {state.playoffConfig.completed ? "" : " You can still follow every round, and Chat stays open."}
-      </p>}
+      </p>
     </div>
   );
 }
@@ -343,22 +345,6 @@ export function NextRoundCard({ state, team }) {
   );
 }
 const carriesInto = (state) => runStartsAt(state, state.currentPeriod.number) < state.currentPeriod.number;
-
-export function PlayoffsChampionCard({ state }) {
-  const { rows } = playoffsTable(state);
-  return (
-    <div className="pp-card pp-po-champ">
-      <div className="pp-po-champ-trophy" style={{ fontSize: 40 }} aria-hidden="true">{ICON.trophy}</div>
-      <div className="pp-eyebrow">Champion</div>
-      <div className="pp-po-champ-name">{rows[0].name}</div>
-      <div className="pp-po-podium">
-        {[1, 0, 2].map((i) => rows[i]).filter(Boolean).map((r) => (
-          <div key={r.teamId} className={"pp-po-step pp-po-step-" + r.place}><b>{placeWord(r.place)}</b><span>{r.name}</span></div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /* ------------------------------------------------------------ the format -- */
 

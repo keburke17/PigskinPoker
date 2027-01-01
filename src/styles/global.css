@@ -1875,6 +1875,49 @@
 .pp-po-step-2 b{ color:#d4dde2; }
 .pp-po-step-3{ min-height:62px; }
 .pp-po-step-3 b{ color:#e0b088; }
+/* Grab Bag - Playoffs' champion banner (championBanner.jsx). Fixed gold on black in every
+ * colour scheme, the light ones included. Movement is the winner's only, and stops. */
+.pp-champ{ position:relative; overflow:hidden; margin-bottom:16px; border-radius:14px; border:2px solid #e2b44a; color:#f6eedb; text-align:center; background:linear-gradient(180deg, #2b1f08 0%, #120e07 48%, #080705 100%); box-shadow:0 0 0 4px rgba(226,180,74,0.16), 0 14px 34px rgba(0,0,0,0.45); }
+.pp-champ-lights{ position:absolute; inset:0; background:
+  radial-gradient(ellipse 62% 250px at 50% 70px, rgba(255,214,110,0.50), transparent 72%),
+  repeating-conic-gradient(from 0deg at 50% 92px, rgba(255,224,140,0.13) 0deg 9deg, transparent 9deg 20deg);
+  -webkit-mask-image:linear-gradient(180deg, #000 0, #000 130px, transparent 370px); mask-image:linear-gradient(180deg, #000 0, #000 130px, transparent 370px); }
+.pp-champ-in{ position:relative; padding:20px 16px 0; }
+.pp-champ-cupbtn{ display:block; width:132px; margin:0 auto; padding:0; border:0; background:none; }
+button.pp-champ-cupbtn{ cursor:pointer; }
+.pp-champ-cup{ display:block; width:132px; height:132px; filter:drop-shadow(0 6px 16px rgba(255,196,70,0.50)); }
+.pp-champ-eb{ margin-top:10px; font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:#d9bd7a; }
+.pp-champ-word{ margin-top:2px; font-family:var(--font-display); font-size:22px; font-weight:700; letter-spacing:3px; text-transform:uppercase; color:#fff6dc; }
+.pp-champ-name{ margin:2px 0 4px; font-family:var(--font-display); font-size:clamp(34px, 10.5vw, 56px); line-height:1.05; overflow-wrap:anywhere; color:#f4c95a; }
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+  .pp-champ-name{ background:linear-gradient(180deg, #fff6d2 8%, #f4c95a 52%, #c48a1f 100%); -webkit-background-clip:text; background-clip:text; color:transparent; }
+}
+.pp-champ .pp-owner{ color:#d9ccae; }
+.pp-champ-score{ margin:12px 0 0; font-size:15px; color:#e9dfc8; }
+.pp-champ-score b{ font-family:var(--font-display); font-size:22px; color:#ffe7a3; }
+.pp-champ-score span{ display:block; margin-top:2px; font-size:13px; color:#cdbf9e; }
+.pp-champ-star{ display:inline-block; margin:12px 0 0; padding:7px 14px; border-radius:999px; background:#e9ba4c; color:#2a1c04; font-size:13px; }
+.pp-champ-road{ display:flex; gap:6px; margin-top:16px; padding:12px 0; border-top:1px solid rgba(226,180,74,0.35); }
+.pp-champ-road div{ flex:1; min-width:0; }
+.pp-champ-road span{ display:block; font-size:11px; color:#cdbf9e; }
+.pp-champ-road b{ display:block; margin-top:2px; font-family:var(--font-display); font-size:18px; color:#ffe7a3; }
+.pp-champ-podium{ display:grid; grid-template-columns:1fr 1.2fr 1fr; gap:6px; align-items:end; margin-top:6px; }
+.pp-champ-step{ display:flex; flex-direction:column; gap:3px; padding:10px 6px; border-radius:8px 8px 0 0; color:#1d1405; overflow-wrap:anywhere; }
+.pp-champ-step b{ font-family:var(--font-display); font-size:20px; }
+.pp-champ-step span{ font-size:12px; font-weight:700; }
+.pp-champ-step-1{ min-height:104px; background:linear-gradient(180deg, #ffe9a6, #d9a233); }
+.pp-champ-step-2{ min-height:80px; background:linear-gradient(180deg, #eef1f3, #a9b2b9); }
+.pp-champ-step-3{ min-height:66px; background:linear-gradient(180deg, #e9bd94, #b27a48); }
+@media (max-width:360px){ .pp-champ-road{ gap:2px; } .pp-champ-road span{ font-size:10px; letter-spacing:-0.2px; } }
+.pp-champ-confetti{ position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.pp-champ-confetti i{ position:absolute; top:-16px; width:7px; height:12px; border-radius:1px; background:#f4c95a; opacity:0; animation:pp-champ-fall 4s linear 2; }
+.pp-champ-confetti i:nth-child(3n){ background:#fff6dc; }
+.pp-champ-confetti i:nth-child(4n){ background:#3ee07a; }
+.pp-champ-confetti i:nth-child(5n){ background:#ff7a30; }
+.pp-champ-mine .pp-champ-cup{ animation:pp-champ-lift 0.8s cubic-bezier(.2,1.5,.4,1) both; }
+@keyframes pp-champ-fall{ 0%{ opacity:1; transform:none; } 85%{ opacity:1; } 100%{ opacity:0; transform:translate(var(--drift, 0), 620px) rotate(720deg); } }
+@keyframes pp-champ-lift{ from{ opacity:0; transform:translateY(30px) scale(0.6); } to{ opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce){ .pp-champ-confetti{ display:none; } .pp-champ-mine .pp-champ-cup{ animation:none; } }
 .pp-po-mine-head{ font-family:var(--font-display); font-size:18px; margin:4px 0 0; color:var(--text); }
 .pp-po-mine-text{ margin:8px 0 0; line-height:1.5; color:var(--text-dim); font-size:13.5px; }
 .pp-po-mine-stats{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:12px; text-align:center; }

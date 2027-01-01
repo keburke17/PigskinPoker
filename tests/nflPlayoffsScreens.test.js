@@ -9,10 +9,11 @@ import {
   NFL_TEAM_ABBR, ONE_FOR_ONE_TITLE, createDefaultState, dealRosters, isChampionship, pickableUnits, playoffsTable, processSchemes, roundPeriod, seededRng,
 } from "../src/engine/index.js";
 import { WeekActivityCard } from "../src/components/activity.jsx";
+import { PlayoffsChampionCard } from "../src/components/championBanner.jsx";
 import { gameDoor } from "../src/components/gameDoor.js";
 import { gameNameParts, leagueStatus } from "../src/components/homeStatus.js";
 import { LeagueHomeTab } from "../src/components/LeagueHomeTab.jsx";
-import { NextRoundCard, nextDealWords, PlayoffFormatPicker, PlayoffSchemeForm, PlayoffsWelcome } from "../src/components/nflPlayoffs.jsx";
+import { KnockedOutCard, NextRoundCard, nextDealWords, PlayoffFormatPicker, PlayoffSchemeForm, PlayoffsWelcome } from "../src/components/nflPlayoffs.jsx";
 import { RulesTab } from "../src/components/RulesTab.jsx";
 import { weekMoves } from "../src/components/weekMoves.js";
 
@@ -158,5 +159,42 @@ describe("the date of the next deal", () => {
     expect(at(1)).toMatch(/^Friday, Jan 15 at 6am/);
     expect(at(3)).toMatch(/^Friday, Jan 29 at 6am/);
     expect(at(4)).toMatch(/^Friday, Feb 12 at 6am/);
+  });
+});
+
+describe("the champion's banner", () => {
+  const won = (a, b) => {
+    const s = league(4, 2, 2);
+    const period = { type: "playoff", number: 4 };
+    const row = (teamId, rank, rawScore) => ({ id: teamId, period, teamId, teamName: teamId, rank, rawScore, bestPlayer: { name: "Star " + teamId, position: "WR", points: 31.2 } });
+    return {
+      ...s, currentPeriod: { ...s.currentPeriod, phase: "finalized" }, weeklyResults: [row("t1", 1, a), row("t0", 2, b)],
+      playoffConfig: { ...s.playoffConfig, completed: true, champion: "t1", activeTeamIds: ["t0", "t1"] },
+    };
+  };
+  const banner = (s, i) => html(createElement(PlayoffsChampionCard, { state: s, myTeam: s.teams[i] }));
+
+  it("celebrates on the winner's screen and names the winner on everybody else's", () => {
+    const s = won(120.4, 101.1);
+    expect(banner(s, 1)).toContain("You won it all");
+    expect(banner(s, 1)).toContain("pp-champ-confetti");
+    expect(banner(s, 0)).not.toContain("You won it all");
+    expect(banner(s, 0)).not.toContain("pp-champ-confetti");
+    for (const i of [0, 1]) {
+      expect(banner(s, i)).toContain("Team 1");
+      expect(banner(s, i)).toContain("Won the Championship by 19.3");
+      expect(banner(s, i)).toContain("Star t1");
+    }
+  });
+
+  it("says a level final was won on a tiebreaker", () => {
+    expect(banner(won(99, 99), 1)).toContain("on a tiebreaker");
+  });
+
+  it("is on the winner's My Team, and nobody else's", () => {
+    const s = won(120.4, 101.1);
+    const mine = (i) => html(createElement(KnockedOutCard, { state: s, team: s.teams[i] }));
+    expect(mine(1)).toContain("You won it all");
+    expect(mine(0)).toContain("You played for the championship");
   });
 });
