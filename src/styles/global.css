@@ -1862,20 +1862,7 @@
 .pp-po-places td{ padding:6px 8px; border-top:1px solid var(--border); vertical-align:top; }
 .pp-po-places td:first-child{ white-space:nowrap; width:78px; font-weight:700; }
 
-.pp-po-champ{ text-align:center; border-color:var(--gold); background:radial-gradient(circle at 50% 0%, rgba(232,194,90,0.28) 0%, var(--surface-2) 70%); padding-top:20px; }
-.pp-po-champ-trophy{ color:var(--gold-bright); }
-.pp-po-champ-name{ font-family:var(--font-display); font-size:30px; color:var(--gold-bright); margin:4px 0 2px; }
-.pp-po-podium{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; align-items:end; margin-top:16px; }
-.pp-po-step{ border:1px solid var(--border); border-bottom:0; border-radius:8px 8px 0 0; padding:10px 6px; background:var(--surface-3); display:flex; flex-direction:column; gap:4px; }
-.pp-po-step b{ font-family:var(--font-display); font-size:18px; }
-.pp-po-step span{ font-size:12px; font-weight:700; overflow-wrap:anywhere; }
-.pp-po-step-1{ min-height:96px; border-color:var(--gold); background:rgba(232,194,90,0.22); }
-.pp-po-step-1 b{ color:var(--gold-bright); font-size:22px; }
-.pp-po-step-2{ min-height:74px; }
-.pp-po-step-2 b{ color:#d4dde2; }
-.pp-po-step-3{ min-height:62px; }
-.pp-po-step-3 b{ color:#e0b088; }
-/* Grab Bag - Playoffs' champion banner (championBanner.jsx). Fixed gold on black in every
+/* The champion banner (championBanner.jsx). Fixed gold on black in every
  * colour scheme, the light ones included. Movement is the winner's only, and stops. */
 .pp-champ{ position:relative; overflow:hidden; margin-bottom:16px; border-radius:14px; border:2px solid #e2b44a; color:#f6eedb; text-align:center; background:linear-gradient(180deg, #2b1f08 0%, #120e07 48%, #080705 100%); box-shadow:0 0 0 4px rgba(226,180,74,0.16), 0 14px 34px rgba(0,0,0,0.45); }
 .pp-champ-lights{ position:absolute; inset:0; background:
@@ -1893,6 +1880,7 @@ button.pp-champ-cupbtn{ cursor:pointer; }
   .pp-champ-name{ background:linear-gradient(180deg, #fff6d2 8%, #f4c95a 52%, #c48a1f 100%); -webkit-background-clip:text; background-clip:text; color:transparent; }
 }
 .pp-champ .pp-owner{ color:#d9ccae; }
+.pp-champ-podium .pp-owner{ font-weight:500; color:#3a2a0c; }
 .pp-champ-score{ margin:12px 0 0; font-size:15px; color:#e9dfc8; }
 .pp-champ-score b{ font-family:var(--font-display); font-size:22px; color:#ffe7a3; }
 .pp-champ-score span{ display:block; margin-top:2px; font-size:13px; color:#cdbf9e; }

@@ -4,7 +4,11 @@
  * everybody else plays for final place, and final places come in groups by how far a team
  * got. A stat correction moves teams between groups with no re-deal. */
 
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect } from "vitest";
+import { MyTeamTab } from "../src/components/MyTeamTab.jsx";
+import { SeasonChampionCard } from "../src/components/championBanner.jsx";
 import {
   consolationGroups,
   dealRosters,
@@ -262,5 +266,42 @@ describe("season write-ups", () => {
       });
       expect(headlines.size).toBe(n);
     });
+  });
+});
+
+describe("the champion's banner", () => {
+  /* team_3 wins every round; the final is team_3 over team_0. */
+  const played = () => {
+    let s = twelve();
+    for (let round = 1; round <= 3; round++) s = playRound(s, scoresOf([40, 12, 11, 50, 9, 8, 7, 6, 5, 4, 3, 2]), round * 10);
+    return s;
+  };
+  const banner = (s, id) => renderToStaticMarkup(createElement(SeasonChampionCard, { state: s, myTeam: team(s, id) }));
+
+  it("says nothing before there is a champion", () => {
+    expect(banner(twelve(), "team_3")).toBe("");
+  });
+
+  it("celebrates for the winner and names the winner to everybody else", () => {
+    const s = played();
+    expect(s.playoffConfig).toMatchObject({ completed: true, champion: "team_3" });
+    const [mine, other] = [banner(s, "team_3"), banner(s, "team_0")];
+    expect(mine).toContain("You won it all");
+    expect(mine).toContain("pp-champ-confetti");
+    expect(other).not.toContain("You won it all");
+    expect(other).not.toContain("pp-champ-confetti");
+    const names = playoffPicture(s).places.map((p) => p.name);
+    for (const html of [mine, other]) {
+      expect(html).toContain("<b>20</b> to <b>16</b> over " + team(s, "team_0").name);
+      expect(html.match(/Round \d|Week \d+/g)).toHaveLength(3);
+      names.slice(0, 3).forEach((n) => expect(html).toContain(n));
+    }
+  });
+
+  it("is on the winner's My Team, and nobody else's", () => {
+    const s = played();
+    const tab = (id) => renderToStaticMarkup(createElement(MyTeamTab, { state: s, team: team(s, id) }));
+    expect(tab("team_3")).toContain("You won it all");
+    expect(tab("team_0")).not.toContain("pp-champ");
   });
 });

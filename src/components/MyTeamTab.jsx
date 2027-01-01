@@ -12,6 +12,7 @@ import { SchemeStatus } from "./atoms.jsx";
 import { LineupEditor } from "./lineup.jsx";
 import { SchemeForm } from "./scheme.jsx";
 import { KnockedOutCard, NextRoundCard, mySeasonState } from "./nflPlayoffs.jsx";
+import { SeasonChampionCard } from "./championBanner.jsx";
 import { YourSeasonCard } from "./playoffs.jsx";
 import { SchemeBox, schemesOpenFor } from "./schemeTicket.jsx";
 
@@ -27,6 +28,7 @@ export function MyTeamTab({ state, team, onSwap, onMoveStarter, onSubmitScheme, 
   if (state.playoffConfig && state.playoffConfig.completed) {
     return (
       <div>
+        {state.playoffConfig.champion === team.id ? <SeasonChampionCard state={state} myTeam={team} /> : null}
         <YourSeasonCard state={state} myTeam={team} onFinalStandings={onFinalStandings} />
         <p className="pp-sub" style={{ marginTop: 8 }}>Your last lineup, and every week before it, is on the Rosters tab.</p>
       </div>

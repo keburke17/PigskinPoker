@@ -1,5 +1,5 @@
-/* Grab Bag - Playoffs: the champion's banner (Scott, 2027-01-01: "more glamorous for the
- * winner"). Stadium lights, a gold cup, the final score, every round on the way there and
+/* The champion's banner, in Grab Bag - Playoffs and Full Season (Scott, 2027-01-01: "more
+ * glamorous for the winner"). Stadium lights, a gold cup, the final score, every round on the way there and
  * the podium. The winner's own screen says so and rains confetti; tapping the cup runs it
  * again.
  *
@@ -9,7 +9,7 @@
  */
 
 import { useState } from "react";
-import { FINAL_ROUND, placeWord, playoffsTable, roundPoints, roundsOf } from "../engine/index.js";
+import { FINAL_ROUND, placeWord, playoffPicture, playoffsTable, roundPoints, roundsOf } from "../engine/index.js";
 import { OwnerName } from "./profile.jsx";
 
 const PIECES = 36;
@@ -56,18 +56,16 @@ function Cup() {
   );
 }
 
-/** `myTeam` is the reader's own: the winner's screen is the one that celebrates. */
-export function PlayoffsChampionCard({ state, myTeam }) {
+/**
+ * The banner itself. `mine` is the winner's own screen, the one that celebrates.
+ * `places` are the finishers in order, [{ teamId, name }]; `scores` the final's two;
+ * `road` is [{ key, label, score }], every round on the way.
+ */
+export function ChampionBanner({ eyebrow, mine, places, scores, star, road }) {
   const [again, setAgain] = useState(0);
-  const { rows } = playoffsTable(state);
-  const [first, second] = rows;
-  const mine = Boolean(myTeam && myTeam.id === first.teamId);
-  const year = (state._meta && state._meta.seasonYear) || "";
-  const score = (r) => (r ? r.scores[FINAL_ROUND] : null);
-  const [won, lost] = [score(first), score(second)];
-  const margin = won != null && lost != null ? roundPoints(won - lost) : null;
-  const final = (state.weeklyResults || []).find((r) => r.teamId === first.teamId && r.period && r.period.type === "playoff" && r.period.number === FINAL_ROUND);
-  const star = final && final.bestPlayer && final.bestPlayer.name ? final.bestPlayer : null;
+  const [first, second] = places;
+  const [won, lost] = scores;
+  const margin = second && won != null && lost != null ? roundPoints(won - lost) : null;
   return (
     <section className={"pp-champ" + (mine ? " pp-champ-mine" : "")} aria-label="Champion">
       <div className="pp-champ-lights" aria-hidden="true" />
@@ -76,30 +74,68 @@ export function PlayoffsChampionCard({ state, myTeam }) {
         {mine
           ? <button type="button" className="pp-champ-cupbtn" aria-label="Celebrate again" onClick={() => setAgain(again + 1)}><Cup /></button>
           : <div className="pp-champ-cupbtn"><Cup /></div>}
-        <div className="pp-champ-eb">{year ? year + " " : ""}Grab Bag Playoffs</div>
+        <div className="pp-champ-eb">{eyebrow}</div>
         <div className="pp-champ-word">{mine ? "You won it all" : "Champion"}</div>
         <h2 className="pp-champ-name">{first.name}</h2>
         <OwnerName teamId={first.teamId} />
         {margin != null ? (
           <p className="pp-champ-score">
-            <b>{won}</b> to <b>{lost}</b> over {second.name}
+            <b>{roundPoints(won)}</b> to <b>{roundPoints(lost)}</b> over {second.name}
             {margin > 0 ? <span>Won the Championship by {margin}</span> : <span>Won the Championship on a tiebreaker</span>}
           </p>
         ) : null}
-        {star ? <p className="pp-champ-star">Championship MVP <b>{star.name}</b> {roundPoints(star.points)} pts</p> : null}
+        {star && star.name ? <p className="pp-champ-star">Championship MVP <b>{star.name}</b> {roundPoints(star.points)} pts</p> : null}
         <div className="pp-champ-road">
-          {roundsOf(state).filter((r) => first.scores[r.number] != null).map((r) => (
-            <div key={r.number}><span>{r.name}</span><b>{first.scores[r.number]}</b></div>
-          ))}
+          {road.map((r) => <div key={r.key}><span>{r.label}</span><b>{roundPoints(r.score)}</b></div>)}
         </div>
         <div className="pp-champ-podium">
-          {[1, 0, 2].map((i) => rows[i]).filter(Boolean).map((r) => (
-            <div key={r.teamId} className={"pp-champ-step pp-champ-step-" + r.place}>
-              <b>{placeWord(r.place)}</b><span>{r.name}</span>
+          {[1, 0, 2].filter((i) => places[i]).map((i) => (
+            <div key={places[i].teamId} className={"pp-champ-step pp-champ-step-" + (i + 1)}>
+              <b>{placeWord(i + 1)}</b><span>{places[i].name}</span><OwnerName teamId={places[i].teamId} />
             </div>
           ))}
         </div>
       </div>
     </section>
+  );
+}
+
+const yearOf = (state) => (state._meta && state._meta.seasonYear ? state._meta.seasonYear + " " : "");
+const resultsOf = (state, round) => (state.weeklyResults || []).filter((r) => r.period && r.period.type === "playoff" && r.period.number === round);
+
+/** Grab Bag - Playoffs. */
+export function PlayoffsChampionCard({ state, myTeam }) {
+  const { rows } = playoffsTable(state);
+  const [first, second] = rows;
+  const final = resultsOf(state, FINAL_ROUND).find((r) => r.teamId === first.teamId);
+  return (
+    <ChampionBanner
+      eyebrow={yearOf(state) + "Grab Bag Playoffs"}
+      mine={Boolean(myTeam && myTeam.id === first.teamId)}
+      places={rows}
+      scores={[first, second].map((r) => (r ? r.scores[FINAL_ROUND] : null))}
+      star={final && final.bestPlayer}
+      road={roundsOf(state).filter((r) => first.scores[r.number] != null).map((r) => ({ key: r.number, label: r.name, score: first.scores[r.number] }))}
+    />
+  );
+}
+
+/** Grab Bag - Full Season: the same banner, from its own bracket and final standings. */
+export function SeasonChampionCard({ state, myTeam }) {
+  const pic = playoffPicture(state);
+  if (!pic || !pic.completed || !pic.places.length) return null;
+  const first = pic.places[0];
+  const final = resultsOf(state, pic.round).sort((a, b) => a.rank - b.rank);
+  const start = Number(state.playoffConfig.startNflWeek) || null;
+  return (
+    <ChampionBanner
+      eyebrow={yearOf(state) + "Week to Week"}
+      mine={Boolean(myTeam && myTeam.id === first.teamId)}
+      places={pic.places}
+      scores={[0, 1].map((i) => (final[i] ? final[i].rawScore : null))}
+      star={final[0] && final[0].bestPlayer}
+      road={Object.entries(first.rounds).filter(([, r]) => r.score != null)
+        .map(([n, r]) => ({ key: n, label: start ? "Week " + (start + Number(n) - 1) : "Round " + n, score: r.score }))}
+    />
   );
 }

@@ -27,6 +27,7 @@ import {
 } from "../engine/index.js";
 import { seasonWriteUps } from "../recap/season.js";
 import { EmptyState } from "./atoms.jsx";
+import { SeasonChampionCard } from "./championBanner.jsx";
 import { OwnerName } from "./profile.jsx";
 
 export function TrophyIcon({ size = 18, stroke = 1.8 }) {
@@ -475,32 +476,9 @@ export function FinalStandingsPanel({ state, myTeam }) {
 
 /** The Week tab once the champion is crowned: the trophy, the podium, and your season. */
 export function ChampionCard({ state, myTeam, onFinalStandings }) {
-  const pic = playoffPicture(state);
-  if (!pic || !pic.completed || !pic.places.length) return null;
-  const year = (state._meta && state._meta.seasonYear) || "";
-  const [first, second, third] = pic.places;
-  const finalRows = (state.weeklyResults || [])
-    .filter((r) => r.period && r.period.type === "playoff" && r.period.number === pic.round)
-    .sort((a, b) => a.rank - b.rank);
-  const wk = roundNflWeek(state, pic.round);
   return (
     <div>
-      <div className="pp-card pp-po-champ">
-        <div className="pp-po-champ-trophy"><TrophyIcon size={56} stroke={1.4} /></div>
-        <div className="pp-eyebrow">{year ? year + " " : ""}Week to Week Champion</div>
-        <h2 className="pp-po-champ-name">{first.name}</h2>
-        <OwnerName teamId={first.teamId} />
-        {finalRows.length >= 2 ? (
-          <div className="pp-sub">
-            {roundPoints(finalRows[0].rawScore)} to {roundPoints(finalRows[1].rawScore)} in the {wk ? "Week " + wk + " " : ""}championship
-          </div>
-        ) : null}
-        <div className="pp-po-podium">
-          {second ? <div className="pp-po-step pp-po-step-2"><b>2nd</b><span>{second.name}<OwnerName teamId={second.teamId} /></span></div> : <div />}
-          <div className="pp-po-step pp-po-step-1"><b>1st</b><span>{first.name}<OwnerName teamId={first.teamId} /></span></div>
-          {third ? <div className="pp-po-step pp-po-step-3"><b>3rd</b><span>{third.name}<OwnerName teamId={third.teamId} /></span></div> : <div />}
-        </div>
-      </div>
+      <SeasonChampionCard state={state} myTeam={myTeam} />
       <YourSeasonCard state={state} myTeam={myTeam} onFinalStandings={onFinalStandings} />
     </div>
   );
