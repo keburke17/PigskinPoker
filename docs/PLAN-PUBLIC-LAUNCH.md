@@ -8,11 +8,11 @@ message at the end of the piece, and finish it before starting the next.
 |---|---|---|---|
 | 0 | Merge Grab Bag - Playoffs | Everything below builds on it | Scott's OK, Kyle's `db:push` |
 | 1 | **The clock** | The site cannot grow past a few leagues without it | 0 |
-| 1b | **Signing in without waiting on an email** | A link that never comes is a lost player | 0 |
+| 1b | Google sign-in - **ON HOLD** (Scott, 2027-01-02) | Takes sign-ins off email | Scott |
 | 2 | Playoffs scoring | Half PPR, turnovers | 0 |
 | 3 | Terms and privacy pages | Before strangers sign up | 0 |
 | 4 | Automatic chat and name rules | Nobody has time to read thousands of chats | 0 |
-| 5 | Public leagues | Anybody can join and play | 1, 1b, 3, 4 |
+| 5 | Public leagues | Anybody can join and play | 1, 3, 4 |
 
 **Dates.** The Wild Card deal is Friday 2027-01-15, 6am Eastern; the Divisional deal is
 2027-01-22. Scoring has to be live before the first playoffs deal. Pieces 1 to 4 come before
@@ -32,11 +32,14 @@ Supabase sends only 30 sign-in emails an hour by default with its own SMTP set u
 whole site, until somebody raises it** (Authentication -> Rate Limits). Check that one first:
 paying Resend does not change it.
 
-**Scott is leaning toward one league email a week** plus the sign-in email (2027-01-02, "thinking
-of", not decided). Suggested: the roster email, which would also say how you finished last round
-and when schemes close; a knocked-out team gets one last email with its place. That takes a
-12-team playoffs league from about 100 emails to about 40. What goes is the scheme reminder, the
-scheme results and the separate result email.
+**One league email a week, in every game, until the limits are known (Scott, 2027-01-02).** It
+goes out the morning rosters are dealt and says three things: your new roster, how you did last
+week, and when schemes close. Each game keeps its own times: Grab Bag - Playoffs is dealt Friday
+6am and closes Saturday 3am; Full Season and Weekly are dealt Tuesday 6am and close Thursday
+3am (Wednesday 3am in a week with a Wednesday game). The scheme reminder, the scheme results and
+the separate round result stop. A team knocked out of a playoffs league gets that morning's email
+once more with its final place, and the last round's result still has to reach the two finalists.
+A 12-team playoffs league goes from about 100 emails to about 40. Not built: do it with piece 1.
 
 ---
 
@@ -107,11 +110,14 @@ it needs a Netlify background function or a paid plan, that is Kyle's: say so ea
 > built in, and hold up with thousands of people watching live scores. Show me the numbers
 > before and after, and what Kyle needs to pay for at each size.
 
-## 1b. Signing in
+## 1b. Signing in - ON HOLD
+
+**Scott, 2027-01-02: holding off on this.** Do not build it until he asks. Until then sign-in is
+the emailed link, so its limits (top of this page) matter more.
 
 Scott, 2027-01-02: "if we hit limits and new people are clicking sign in and the link never
-shows, that's a problem. A big problem." Today the emailed link is the only way in. **He has
-not chosen yet**; this is the recommendation.
+shows, that's a problem. A big problem." Today the emailed link is the only way in. What follows is
+the recommendation, for if he comes back to it.
 
 - **Continue with Google**, first on the sign-in screen. No email is sent at all. Somebody who
   already has an account must land on that SAME account and leagues when the address matches:
