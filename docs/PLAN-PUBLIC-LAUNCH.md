@@ -1,0 +1,189 @@
+# Plan: opening the site to everybody
+
+Written 2027-01-02, from Scott's messages that day. **Nothing here is built.** He wants each
+piece done in its own session, the way the admin console was: open a new chat, paste the
+message at the end of the piece, and finish it before starting the next.
+
+| | Piece | Why | Waits on |
+|---|---|---|---|
+| 0 | Merge Grab Bag - Playoffs | Everything below builds on it | Scott's OK, Kyle's `db:push` |
+| 1 | **The clock** | The site cannot grow past a few leagues without it | 0 |
+| 2 | Playoffs scoring | Half PPR, turnovers | 0 |
+| 3 | Terms and privacy pages | Before strangers sign up | 0 |
+| 4 | Automatic chat and name rules | Nobody has time to read 1,000 chats | 0 |
+| 5 | Public leagues | Anybody can join and play | 1, 3, 4 |
+
+**Dates.** The Wild Card deal is Friday 2027-01-15, 6am Eastern; the Divisional deal is
+2027-01-22. Scoring has to be live before the first playoffs deal. Pieces 1 to 4 come before
+5: opening the door to strangers on the clock as it stands is the failure Scott described.
+
+**For Kyle, outside the code:** the email plan (Resend's free plan is 100 a day for the whole
+site, sign-in links included - `docs/EMAIL-SETUP.md`), Supabase's own sign-in email limit,
+each `db:push`, and trying live stats on last January's games with the real key. Check the
+monthly email allowance too: 100 ten-team leagues at about two emails a person a round is
+about 2,000 emails in one weekend.
+
+---
+
+## 1. The clock
+
+**What is wrong.** `scheduledWeeklyCycle` (server/operations.js) runs once an hour and goes
+through EVERY automatic league one after another, in no fixed order, inside one scheduled
+function. Our notes put Netlify's limit at about 30 seconds.
+
+Measured 2027-01-02: the playoffs database test's 6-team league, with 25ms added to every
+database request to stand in for the hosted one. An estimate, not a reading of production.
+
+| What the league needed that hour | Seconds |
+|---|---|
+| Nothing | 0.8 to 1.1 |
+| Schemes | about 2.1 |
+| A deal | about 2.5 |
+| Scoring | about 3.0 |
+
+That leaves out the emails, which are sent one at a time inside the same run (`drain`,
+server/notify.js) - perhaps another 3 seconds for a full 12-team league. So:
+
+- **about 5 to 10 leagues can be dealt in one run**, and a playoffs Friday makes them all due
+  at the same minute;
+- **even leagues with nothing due cost about a second each**, so past about 30 automatic
+  leagues on the whole site, every game counted, a run can end before reaching the last of
+  them. With no fixed order there is no promise the next hour reaches them either;
+- a run cut off mid-step can leave a league half done.
+
+The stats pull, injury and checker jobs loop over every league the same way.
+
+**What to build.** Steps 5, 6 and 10 of `docs/PLAN-AUTOMATIC-LEAGUES.md`, in this order:
+
+1. One cheap query that finds only the leagues with something due. An idle league costs
+   nothing.
+2. Longest-waiting first, several at once, and never start a league there is no time to
+   finish. Run every few minutes rather than hourly.
+3. Each league on its own: one that fails or is slow holds up nobody, and is retried.
+4. Deal, schemes and scoring each all-or-nothing, so a run cut off leaves no league half
+   done.
+5. Email sent by its own job, never inside the deal. Sign-in links must never lose out to
+   league email.
+6. The same treatment for the other hourly jobs.
+7. **Prove it**: 1,000 playoffs leagues due at the same 6am, on the local stack with a
+   realistic delay on every request. Target: all dealt within 15 minutes, each exactly once,
+   including with runs overlapping and runs killed halfway.
+
+Keep the claim in `runLifecycle`, `samePeriodStill` and `wrongPhase`. No new npm package. If
+it needs a Netlify background function or a paid plan, that is Kyle's: say so early.
+
+> Read docs/PLAN-PUBLIC-LAUNCH.md and build piece 1, the clock. It has to deal, run schemes
+> and score 1,000 leagues due at the same time without missing or doubling one. Show me the
+> numbers before and after, and tell me early if Kyle needs to change anything.
+
+## 2. Playoffs scoring
+
+Scott, 2027-01-02: "What I would do for sure is add in at least a half PPR", and negative
+points for interceptions and fumbles. **Not confirmed by him yet: the sizes.** Proposed: half
+a point a catch, -2 an interception, -2 a fumble lost. Grab Bag - Playoffs only; Full Season,
+Weekly and the parity test must not move.
+
+Replayed on the real January 2026 playoffs, 1,000 leagues, the other teams' schemes chosen at
+random:
+
+| | Now | Half PPR, -2 | Full PPR, -2 |
+|---|---|---|---|
+| RB, WR, TE and FLEX starters under 1 point | 12.7% | 7.5% | 7.3% |
+| Average QB | 18.2 | 15.4 | 15.4 |
+| Average team | 47.9 | 50.8 | 56.8 |
+
+The three categories default to 0 everywhere else. Catches and turnovers must not count as
+yards or TDs in the tiebreakers. nflverse's weekly file has the columns (`receptions`,
+`passing_interceptions`, and `rushing_`, `receiving_` and `sack_fumbles_lost`). It reaches the
+feed reader, the live numbers, the stat lines (a migration), the scoring screens, the rules,
+the player sheet, the write-ups and the sample league. Any playoffs league already made and
+not dealt should get the new scoring too. Record it in `docs/OPEN-QUESTIONS.md`.
+
+> Read docs/PLAN-PUBLIC-LAUNCH.md and build piece 2, the playoffs scoring: half a point per
+> catch, -2 for an interception, -2 for a lost fumble. Grab Bag - Playoffs only.
+
+## 3. Terms and privacy pages
+
+The site has none today, and no age line. Not legal advice: a lawyer should read these before
+the site takes money, runs paid contests or grows large.
+
+- **Terms**: a free game for fun; not a gambling site; no entry fees, no prizes and no money
+  moves through the site; any arrangement between players is their own business and the site
+  is not responsible for it; 13 or older; chat rules, and that an account can be removed;
+  scores can be corrected; provided as is.
+- **Not affiliated with, endorsed by or sponsored by the NFL, its teams or the NFLPA**, on the
+  Terms page and in small type at the foot of the homepage.
+- **Privacy**: what is kept (email, name, league activity, page counts), why, the companies
+  that handle it, and how to have an account deleted. Check each claim against the code.
+- **A box to tick, unticked, on the first sign-in**: "I'm 13 or older and agree to the Terms
+  and Privacy Policy", both linked, with the date and version stored. Never ask a birthday.
+  People who already have accounts see it once.
+- Links in the homepage footer and the initials menu. Scott approves the wording.
+
+> Read docs/PLAN-PUBLIC-LAUNCH.md and build piece 3, the Terms and Privacy pages and the box
+> people tick when they sign up. Show me the wording before you finish.
+
+## 4. Automatic chat and name rules
+
+Scott: in open leagues, no slurs **and no swearing**, and it has to run without him or Kyle
+reading anything. Private leagues keep OQ-49's rule (slurs refused, swearing allowed).
+
+Today: chat checks slurs only, a report does nothing until an admin looks, and **team names,
+league names, people's names and bios are not checked at all**, in any game.
+
+- **Public chat uses the stricter list** Beat the Champ's usernames use
+  (`src/champ/username.js`), tuned so ordinary football talk gets through. No links, emails,
+  phone numbers or payment handles: that is where scams between strangers start.
+- **Reports act by themselves.** A message reported by 2 different people disappears. Someone
+  with 3 messages removed that way cannot type in public chat for the rest of the league.
+  They can still play. Starting numbers; Scott may change them.
+- **Names are checked everywhere**: slurs refused in every league, swearing too in a public
+  one. A name refused for a public league is replaced by asking for another.
+- **No word list catches everything.** The one thing that needs no watching at all is public
+  chat with only the ready-made trash talk and no typing. Make that a switch the admins can
+  flip for all public leagues at once, so it is there if typing goes badly.
+
+> Read docs/PLAN-PUBLIC-LAUNCH.md and build piece 4, the automatic chat and name rules. Public
+> leagues: no swearing, no slurs, and reports that act by themselves.
+
+## 5. Public leagues
+
+Scott's rules, 2027-01-02:
+
+- Fixed leagues. **No custom scoring and no custom format.** Tables of 6, 8, 10 and 12.
+- **No commissioner.** Nobody can remove or rename another team, change a setting or delete
+  the league. It runs itself.
+- Somebody clicks join, makes their account, and is in.
+- Private leagues keep every choice they have now.
+
+| Table | Wild Card | Divisional | Conference | Championship |
+|---|---|---|---|---|
+| 12 | to 8 | to 4 | to 2 | champion |
+| 10 | to 8 | to 4 | to 2 | champion |
+| 8 | nobody out | to 4 | to 2 | champion |
+| 6 | nobody out | to 4 | to 2 | champion |
+
+**How it would work.** A Join a Public League button on the homepage shows the open table of
+each size and its seats left. Joining takes a seat; when a table fills, a new one of that size
+opens by itself. Nobody creates one.
+
+**Still Scott's to decide** (suggestions first):
+
+- **Tables that do not fill by the deal**: short tables are combined; then any with 5 or more
+  plays with who it has; the rest move to the Divisional round.
+- **How many sizes to open at once**: start with 10 alone and add the rest once it fills
+  quickly. Four sizes split early players across four half-empty tables.
+- **Leaving**: allowed until the deal, which frees the seat. After it, a team nobody is
+  running plays the lineup it was dealt.
+- **Tables per person**: one of each size.
+- **Afterwards**: a public league closes and is not renewed.
+
+**For the build.** A public league has no `role = 'commissioner'` member, and much of the code
+assumes there is one: create, invite, hand-over, delete, renewal, the removal job, chat delete
+and the league emails all need checking. `leagues.visibility = 'public'` already exists and
+means "anybody may read it", which is a different thing; do not reuse it. Two people taking
+the last seat at once must not both get it. The admin console needs public leagues counted and
+filtered, never a list to work through. Playoffs first; Weekly and Full Season later.
+
+> Read docs/PLAN-PUBLIC-LAUNCH.md and build piece 5, public leagues, for Grab Bag - Playoffs.
+> Ask me the open questions in it first, and show me mockups before you build.
