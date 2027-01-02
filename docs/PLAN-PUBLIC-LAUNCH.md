@@ -32,6 +32,12 @@ Supabase sends only 30 sign-in emails an hour by default with its own SMTP set u
 whole site, until somebody raises it** (Authentication -> Rate Limits). Check that one first:
 paying Resend does not change it.
 
+**Scott is leaning toward one league email a week** plus the sign-in email (2027-01-02, "thinking
+of", not decided). Suggested: the roster email, which would also say how you finished last round
+and when schemes close; a knocked-out team gets one last email with its place. That takes a
+12-team playoffs league from about 100 emails to about 40. What goes is the scheme reminder, the
+scheme results and the separate result email.
+
 ---
 
 ## 1. The clock
