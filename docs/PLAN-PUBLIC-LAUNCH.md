@@ -8,10 +8,11 @@ message at the end of the piece, and finish it before starting the next.
 |---|---|---|---|
 | 0 | Merge Grab Bag - Playoffs | Everything below builds on it | Scott's OK, Kyle's `db:push` |
 | 1 | **The clock** | The site cannot grow past a few leagues without it | 0 |
+| 1b | **Signing in without waiting on an email** | A link that never comes is a lost player | 0 |
 | 2 | Playoffs scoring | Half PPR, turnovers | 0 |
 | 3 | Terms and privacy pages | Before strangers sign up | 0 |
 | 4 | Automatic chat and name rules | Nobody has time to read thousands of chats | 0 |
-| 5 | Public leagues | Anybody can join and play | 1, 3, 4 |
+| 5 | Public leagues | Anybody can join and play | 1, 1b, 3, 4 |
 
 **Dates.** The Wild Card deal is Friday 2027-01-15, 6am Eastern; the Divisional deal is
 2027-01-22. Scoring has to be live before the first playoffs deal. Pieces 1 to 4 come before
@@ -91,6 +92,35 @@ it needs a Netlify background function or a paid plan, that is Kyle's: say so ea
 > and score 5,000 leagues due at the same time without missing or doubling one, with no ceiling
 > built in, and hold up with thousands of people watching live scores. Show me the numbers
 > before and after, and what Kyle needs to pay for at each size.
+
+## 1b. Signing in
+
+Scott, 2027-01-02: "if we hit limits and new people are clicking sign in and the link never
+shows, that's a problem. A big problem." Today the emailed link is the only way in. **He has
+not chosen yet**; this is the recommendation.
+
+- **Continue with Google**, first on the sign-in screen. No email is sent at all. Somebody who
+  already has an account must land on that SAME account and leagues when the address matches:
+  test it against a real magic-link account before shipping, do not assume it.
+- **Keep email, with a 6-digit code** beside the link in the same message. The code is typed
+  into the page they are already on.
+- **Email has to stay.** Google refuses to sign people in inside the browsers built into apps
+  such as Instagram and Facebook, which is where an ad gets tapped. There, show the email code
+  first and say to open the page in Safari or Chrome for Google.
+- **Sign-in email gets its own allowance**, which league email cannot touch.
+- **Say when it fails.** If the email could not be sent, the screen says so and offers Google,
+  rather than "check your inbox". The admin console counts sign-in emails asked for and failed.
+- An invite, a public league seat and a Beat the Champ hand must all survive the trip to Google
+  and back, as they do with the link.
+
+Not chosen: passwords (forgotten ones need an email anyway, and it is one more thing to keep
+safe), texts (charged per message), Apple (a paid yearly developer account; worth it later).
+
+**For Kyle:** a Google sign-in client, switching it on in Supabase, the sign-in email wording,
+and Supabase's own sign-in email limit. Google asks for a privacy page, which is piece 3.
+
+> Read docs/PLAN-PUBLIC-LAUNCH.md and build piece 1b, signing in with Google and with an
+> emailed 6-digit code. Show me the sign-in screen first, and list what Kyle has to set up.
 
 ## 2. Playoffs scoring
 
