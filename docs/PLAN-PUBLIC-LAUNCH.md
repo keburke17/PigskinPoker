@@ -4,15 +4,23 @@ Written 2027-01-02, from Scott's messages that day. **Nothing here is built.** H
 piece done in its own session, the way the admin console was: open a new chat, paste the
 message at the end of the piece, and finish it before starting the next.
 
-| | Piece | Why | Waits on |
-|---|---|---|---|
-| 0 | Merge Grab Bag - Playoffs | Everything below builds on it | Scott's OK, Kyle's `db:push` |
-| 1 | **The clock** | The site cannot grow past a few leagues without it | 0 |
-| 1b | Google sign-in - **ON HOLD** (Scott, 2027-01-02) | Takes sign-ins off email | Scott |
-| 2 | Playoffs scoring | Half PPR, turnovers | 0 |
-| 3 | Terms and privacy pages | Before strangers sign up | 0 |
-| 4 | Automatic chat and name rules | Nobody has time to read thousands of chats | 0 |
-| 5 | Public leagues | Anybody can join and play | 1, 3, 4 |
+**The order (Scott, 2027-01-02). No pull request until he has played the finished game and says he
+likes it.** Tick these off here as they are done.
+
+- [ ] 1. Playoffs scoring: half PPR, -2 an interception, -2 a lost fumble (piece 2)
+- [ ] 2. Scott plays the updated tryout and asks for changes, until he says it is final
+- [ ] 3. The pull request; Kyle's `db:push`, live-score test and merge (piece 0)
+- [ ] 4. The clock (piece 1). It can be built while Scott is still on step 2
+- [ ] 5. League emails cut to one a week - only once the game is final
+- [ ] 6. Terms and privacy (piece 3)
+- [ ] 7. Automatic chat and name rules (piece 4)
+- [ ] 8. Public leagues (piece 5), live by about January 11
+- [ ] 9. A last check of everything on the live site, then advertise
+
+Any time: Kyle reports the email limits. On hold: Google sign-in (1b).
+
+**Until step 3 is merged, every new session must start from the branch
+`claude/eager-thompson-y0jtq6`**, not `main`: the playoffs game and this plan are only there.
 
 **Dates.** The Wild Card deal is Friday 2027-01-15, 6am Eastern; the Divisional deal is
 2027-01-22. Scoring has to be live before the first playoffs deal. Pieces 1 to 4 come before
@@ -39,7 +47,8 @@ week, and when schemes close. Each game keeps its own times: Grab Bag - Playoffs
 3am (Wednesday 3am in a week with a Wednesday game). The scheme reminder, the scheme results and
 the separate round result stop. A team knocked out of a playoffs league gets that morning's email
 once more with its final place, and the last round's result still has to reach the two finalists.
-A 12-team playoffs league goes from about 100 emails to about 40. Not built: do it with piece 1.
+A 12-team playoffs league goes from about 100 emails to about 40. Not built, and **not to be built until the
+playoffs game is final** (Scott, same day).
 
 ---
 
@@ -145,8 +154,8 @@ and Supabase's own sign-in email limit. Google asks for a privacy page, which is
 ## 2. Playoffs scoring
 
 Scott, 2027-01-02: "What I would do for sure is add in at least a half PPR", and negative
-points for interceptions and fumbles. **Not confirmed by him yet: the sizes.** Proposed: half
-a point a catch, -2 an interception, -2 a fumble lost. Grab Bag - Playoffs only; Full Season,
+points for interceptions and fumbles. **Confirmed the same day: half a point a catch, -2 an
+interception, -2 a fumble.** Built as a fumble LOST, the usual fantasy rule; tell him so. Grab Bag - Playoffs only; Full Season,
 Weekly and the parity test must not move.
 
 Replayed on the real January 2026 playoffs, 1,000 leagues, the other teams' schemes chosen at
