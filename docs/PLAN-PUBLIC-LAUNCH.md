@@ -10,7 +10,7 @@ message at the end of the piece, and finish it before starting the next.
 | 1 | **The clock** | The site cannot grow past a few leagues without it | 0 |
 | 2 | Playoffs scoring | Half PPR, turnovers | 0 |
 | 3 | Terms and privacy pages | Before strangers sign up | 0 |
-| 4 | Automatic chat and name rules | Nobody has time to read 1,000 chats | 0 |
+| 4 | Automatic chat and name rules | Nobody has time to read thousands of chats | 0 |
 | 5 | Public leagues | Anybody can join and play | 1, 3, 4 |
 
 **Dates.** The Wild Card deal is Friday 2027-01-15, 6am Eastern; the Divisional deal is
@@ -65,16 +65,32 @@ The stats pull, injury and checker jobs loop over every league the same way.
 5. Email sent by its own job, never inside the deal. Sign-in links must never lose out to
    league email.
 6. The same treatment for the other hourly jobs.
-7. **Prove it**: 1,000 playoffs leagues due at the same 6am, on the local stack with a
-   realistic delay on every request. Target: all dealt within 15 minutes, each exactly once,
-   including with runs overlapping and runs killed halfway.
+7. **Prove it at 5,000 leagues, with no ceiling built in.** Scott, 2027-01-02: a couple of
+   thousand is realistic and "I need to make sure that those work". The work must spread out
+   as leagues are added, so the limit is the size of the plans paid for and never the code.
+   Test at 1,000, 2,500, 5,000 and then 10,000 to find what gives first, on the local stack
+   with a realistic delay on every request: all due at the same 6am, runs overlapping, runs
+   killed halfway. Target at 5,000: all dealt within 15 minutes, each exactly once. At about
+   2.5 seconds a deal that is around 15 to 20 leagues at once, more with room to spare.
+8. **The people, not only the leagues.** 5,000 ten-team leagues is 50,000 people.
+   - During games every open screen asks for live scores once a minute, and the `liveStats`
+     route reads the whole league from the database to answer. The stats company is asked once
+     whatever the number of leagues; our own database is not. Make that answer cheap and
+     shared, then test it with thousands of screens open.
+   - Everybody opens the app after the 6am deal, and hundreds may make or join leagues in the
+     last hours before the first one. Test both.
+9. **Say what it costs.** A table for Kyle: at 100, 1,000 and 5,000 leagues, which Netlify,
+   Supabase and Resend plan each needs, with prices checked that day. One roster email to
+   50,000 people is 50,000 emails. Add a warning in the admin console when a limit is close,
+   early enough to act on.
 
 Keep the claim in `runLifecycle`, `samePeriodStill` and `wrongPhase`. No new npm package. If
 it needs a Netlify background function or a paid plan, that is Kyle's: say so early.
 
 > Read docs/PLAN-PUBLIC-LAUNCH.md and build piece 1, the clock. It has to deal, run schemes
-> and score 1,000 leagues due at the same time without missing or doubling one. Show me the
-> numbers before and after, and tell me early if Kyle needs to change anything.
+> and score 5,000 leagues due at the same time without missing or doubling one, with no ceiling
+> built in, and hold up with thousands of people watching live scores. Show me the numbers
+> before and after, and what Kyle needs to pay for at each size.
 
 ## 2. Playoffs scoring
 

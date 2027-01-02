@@ -616,7 +616,7 @@ it. `docs/DEPLOYMENT.md` explains the whole failure mode.
 | Document | For |
 |---|---|
 | `docs/OPEN-QUESTIONS.md` | **Decisions waiting on Scott.** Start here if you are him. |
-| `docs/PLAN-PUBLIC-LAUNCH.md` | **What is next (Scott, 2027-01-02, not built).** Five pieces, one session each: the clock for 1,000 leagues, playoffs scoring, terms and privacy, automatic chat rules, public leagues |
+| `docs/PLAN-PUBLIC-LAUNCH.md` | **What is next (Scott, 2027-01-02, not built).** Five pieces, one session each: the clock for thousands of leagues, playoffs scoring, terms and privacy, automatic chat rules, public leagues |
 | `docs/PLAN-AUTOMATIC-LEAGUES.md` | **The next big piece (OQ-41, not built).** Every league on the clock, an admin console, one job per league |
 | `docs/FOR-THE-DESIGNER.md` | Scott's own guide - setup, and what working with you looks like |
 | `docs/LIVE-DATA.md` | **The stats-feed plan.** Provider survey, what it would take, and what it waits on |
