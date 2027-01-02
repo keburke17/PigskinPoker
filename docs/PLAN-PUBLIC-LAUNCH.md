@@ -24,6 +24,14 @@ each `db:push`, and trying live stats on last January's games with the real key.
 monthly email allowance too: 100 ten-team leagues at about two emails a person a round is
 about 2,000 emails in one weekend.
 
+**Email, looked up 2027-01-02 (third-party price pages; check Resend's own).** Free: 3,000 a
+month, 100 a day. Pro: $20 a month for 50,000, no daily limit, then about $0.90 per extra
+1,000 if overage is switched on. A 12-team playoffs league sends up to about 100 emails from
+first deal to champion, so 50,000 is roughly 500 leagues, sign-in emails aside. **Separately,
+Supabase sends only 30 sign-in emails an hour by default with its own SMTP set up, for the
+whole site, until somebody raises it** (Authentication -> Rate Limits). Check that one first:
+paying Resend does not change it.
+
 ---
 
 ## 1. The clock
